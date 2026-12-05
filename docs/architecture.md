@@ -34,3 +34,11 @@
 - Seat hold expiry và concurrency strategy.
 - Booking/payment state machine.
 - Authentication token transport và refresh behavior.
+
+## Frontend shell milestone
+
+- Dùng npm workspaces với `apps/web` là workspace hiện tại; root lockfile để cài lặp lại bằng npm ci.
+- React 19 + Vite, JavaScript ES modules; Data Router 8 qua createBrowserRouter, layout lồng nhau và lazy page module.
+- URL frontend và đề xuất prefix core `/api/v1` ở README và OpenAPI. Các protected screens hiện chỉ là preview; auth/backend nằm ở task sau.
+- Contract 0.1-draft mô tả đề xuất hold TTL, state machine, token transport và S2S; nhóm cần review trước triển khai.
+- Chưa có Docker/service runtime hoặc database trong milestone này.

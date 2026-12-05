@@ -1,1 +1,94 @@
-# CSC13008-Group11: Cinema Ticket Booking System
+# Cinema Ticket Booking System · Nhóm 11
+
+React SPA và ba dịch vụ Express theo kiến trúc SOA cho đồ án CSC13008.
+
+## Khởi chạy frontend
+
+Yêu cầu: Node.js 22.12+ trong nhánh 22 LTS (đã kiểm tra trên 22.23.4), npm 10+.
+Chạy các lệnh sau **từ thư mục gốc repo**:
+
+```bash
+npm ci
+cp apps/web/.env.example apps/web/.env.local
+npm run dev
+```
+
+Mở http://127.0.0.1:5173. Frontend hiện chạy độc lập, chưa cần backend hoặc PostgreSQL.
+`VITE_API_BASE_URL` là cấu hình công khai dự kiến cho tích hợp; bản khung chưa gọi API.
+Không đặt secret trong biến `VITE_*`.
+
+```bash
+npm run lint
+npm run contract:lint
+npm run build
+npm run preview
+```
+
+`preview` phục vụ bản build ở http://127.0.0.1:4173, cần chạy `build` trước.
+Cổng bận thì Vite có thể chọn cổng kế tiếp; xem URL in trong terminal.
+
+## Kiểm tra route bằng trình duyệt
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright tự chạy Vite ở 5173, kiểm tra truy cập trực tiếp và tải lại mọi route đã khai báo, 404, điều hướng và bố cục 360/768/1280 px. Có thể cần `npx playwright install --with-deps chromium` trên Linux mới.
+
+## Phạm vi hiện tại
+
+- Vite, React 19, JavaScript ES modules, React Router 8 Data Router.
+- Tailwind CSS 4; Button theo mẫu shadcn/ui (Radix Slot/CVA), mã nguồn nằm trong repo.
+- Layout khách hàng và layout workspace cho admin, manager, staff.
+- Trang chủ, các trang tạm, trạng thái lỗi và 404; route module tải lazy.
+- Contract OpenAPI 3.1, phân tích yêu cầu và smoke test frontend trong CI.
+
+Các trang quản trị/tài khoản hiện là **preview công khai**, chưa có xác thực, API hoặc thao tác nghiệp vụ. Không dùng làm phân quyền production. Không có tính năng thanh toán/đặt vé thật ở milestone này.
+
+## Đường dẫn
+
+| Nhóm | URL |
+| --- | --- |
+| Khách hàng | `/`, `/movies`, `/movies/:movieId`, `/showtimes`, `/cinemas`, `/booking-lookup` |
+| Đặt vé | `/booking/:showtimeId/seats`, `/combos`, `/checkout`, `/payment` (cùng tiền tố `/booking/:showtimeId`) |
+| Kết quả | `/bookings/:bookingId/success` |
+| Tài khoản | `/auth/login`, `/auth/register`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password`, `/account/profile`, `/account/bookings` |
+| Admin | `/admin`, `/admin/cinemas`, `/admin/rooms`, `/admin/movies`, `/admin/showtimes`, `/admin/pricing`, `/admin/combos`, `/admin/bookings`, `/admin/users`, `/admin/reports` |
+| Manager | `/manager`, `/manager/showtimes`, `/manager/bookings`, `/manager/reports` |
+| Staff | `/staff`, `/staff/showtimes/:showtimeId/attendees` |
+
+Ví dụ: http://127.0.0.1:5173/booking/demo-showtime/seats. ID demo chỉ phục vụ trang tạm; API contract yêu cầu UUID thật.
+
+## Cấu trúc
+
+```text
+apps/web/src/
+  app/             # route catalog và route objects
+  components/ui/   # thành phần giao diện dùng chung
+  layouts/         # layout khách hàng/workspace và error boundary
+  pages/           # home, placeholder, 404
+  lib/             # tiện ích UI
+services/{api,payment,notification}/  # phần việc backend của nhóm
+packages/shared/                    # schema/constants dùng chung về sau
+docs/api/openapi.json                # contract FE/core API dạng draft
+e2e/                                # kiểm tra route và responsive
+```
+
+Khi nhận task tính năng: thay route tạm trong `apps/web/src/app/router.jsx` bằng module riêng, giữ layout và URL đã thống nhất. `handle` chứa title/description; `routes.js` là danh mục màn hình. Khi làm booking, dùng Context + useReducer cho lựa chọn trong luồng; server state dùng TanStack Query, bộ lọc nằm trên URL. Chưa thêm thư viện chưa dùng như form/query vào bundle của shell.
+
+## API và phối hợp nhóm
+
+- [Phân tích yêu cầu và phạm vi task](docs/requirements-analysis.md)
+- [API/service contract, ví dụ, chính sách cần review](docs/service-contracts.md)
+- [OpenAPI 3.1](docs/api/openapi.json): import file vào Swagger Editor/Postman để đọc hoặc sinh client sau khi nhóm chốt.
+- [Kiến trúc](docs/architecture.md) · [Git workflow](docs/workflow.md)
+
+Backend chưa triển khai trong task này. `npm run contract:lint` chỉ xác minh đặc tả hợp lệ, không chứng minh backend đã tuân thủ contract.
+
+## Triển khai SPA
+
+Build command từ root: `npm ci && npm run build`; output directory: `apps/web/dist`.
+Host phải rewrite URL không phải file tĩnh về `index.html` để deep link và refresh hoạt động.
+Vercel: chọn Root Directory `apps/web`; file `apps/web/vercel.json` đã có SPA rewrite.
+Docker Compose, Express, database, SSR share page và cloud deploy thuộc các task sau; không có lệnh giả định chúng đã hoạt động ở milestone frontend này.
