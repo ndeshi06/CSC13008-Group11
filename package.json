@@ -1,0 +1,24 @@
+{
+  "name": "cinema-ticket-booking-system",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0 <23 || >=24"
+  },
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @cinema/web --",
+    "build": "npm run build --workspace @cinema/web",
+    "preview": "npm run preview --workspace @cinema/web --",
+    "lint": "npm run lint --workspace @cinema/web",
+    "test:e2e": "playwright test",
+    "contract:lint": "redocly lint docs/api/openapi.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@redocly/cli": "^2.0.0"
+  }
+}

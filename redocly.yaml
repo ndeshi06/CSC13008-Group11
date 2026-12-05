@@ -1,0 +1,5 @@
+extends:
+  - recommended
+rules:
+  # Local-only draft: no deployed backend URL exists yet.
+  no-server-example.com: off
