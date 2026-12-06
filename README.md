@@ -60,6 +60,7 @@ Với Docker Compose, chạy từ thư mục gốc:
 cp .env.example .env
 cp services/api/.env.example services/api/.env
 docker compose up -d --build
+docker compose wait core-db-init
 docker compose logs core-db-init
 ```
 
@@ -86,7 +87,22 @@ kiểm tra kết nối trước khi mở cổng HTTP. Dùng
 `npm run db:rollback --workspace @cinema/api` để hoàn tác batch migration gần nhất
 trên database dev/test. Hoàn tác migration catalog sẽ xóa các bảng và dữ liệu của
 chúng. Seed có thể chạy lại để bổ sung các bản ghi demo còn thiếu.
+[Kiểm thử PostgreSQL](#kiểm-thử-postgresql) dùng database riêng và được chạy trong CI.
 [ERD và các quyết định cần review](docs/database-erd.md).
+
+### Kiểm thử PostgreSQL
+
+Tạo database test riêng trên PostgreSQL 17, rồi chạy từ thư mục gốc:
+
+```bash
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/cinema_core_test npm run test:db
+```
+
+Bộ test tạo schema riêng cho mỗi lần chạy và dọn schema đó khi kết thúc.
+Khi nâng cấp từ migration catalog ban đầu, migration tiếp theo tự bổ sung poster
+mặc định cho phim đang thiếu ảnh. Nếu database đã có nhiều bảng giá đang hoạt
+động cho cùng rạp, định dạng và loại ghế, chọn một bảng giá giữ hoạt động
+trước khi chạy migration.
 
 ## Kiểm tra route bằng trình duyệt
 
