@@ -27,6 +27,29 @@ npm run preview
 `preview` phục vụ bản build ở http://127.0.0.1:4173, cần chạy `build` trước.
 Cổng bận thì Vite có thể chọn cổng kế tiếp; xem URL in trong terminal.
 
+## Khởi chạy Core API
+
+Chạy từ thư mục gốc repo:
+
+```bash
+npm ci
+npm run dev:api
+```
+
+API mặc định lắng nghe tại `127.0.0.1:3000`. Để đổi địa chỉ hoặc cổng, sao chép
+`services/api/.env.example` thành `services/api/.env` rồi sửa `HOST` hoặc `PORT`.
+Chạy `npm run start --workspace @cinema/api` để khởi động ở chế độ thường.
+
+Kiểm tra API từ terminal thứ hai:
+
+```bash
+curl -i http://localhost:3000/api/v1/health
+```
+
+Health trả HTTP 200 và JSON gồm `status: "ok"`, `service: "api"` và `timestamp`
+theo ISO 8601 UTC. Endpoint kiểm tra tiến trình API và chạy độc lập với PostgreSQL.
+Header `X-Request-Id` dùng để đối chiếu phản hồi với log JSON trong terminal.
+
 ## Kiểm tra route bằng trình duyệt
 
 ```bash
@@ -42,6 +65,7 @@ Playwright tự chạy Vite ở 5173, kiểm tra truy cập trực tiếp và t�
 - Tailwind CSS 4; Button theo mẫu shadcn/ui (Radix Slot/CVA), mã nguồn nằm trong repo.
 - Layout khách hàng và layout workspace cho admin, manager, staff.
 - Trang chủ, các trang tạm, trạng thái lỗi và 404; route module tải lazy.
+- Core API Express với endpoint health, cấu hình môi trường, ghi log và xử lý lỗi JSON.
 - Contract OpenAPI 3.1, phân tích yêu cầu và smoke test frontend trong CI.
 
 Các trang quản trị/tài khoản hiện là **preview công khai**, chưa có xác thực, API hoặc thao tác nghiệp vụ. Không dùng làm phân quyền production. Không có tính năng thanh toán/đặt vé thật ở milestone này.
@@ -69,7 +93,8 @@ apps/web/src/
   layouts/         # layout khách hàng/workspace và error boundary
   pages/           # home, placeholder, 404
   lib/             # tiện ích UI
-services/{api,payment,notification}/  # phần việc backend của nhóm
+services/api/                       # Core API Express
+services/{payment,notification}/    # dịch vụ thanh toán và thông báo
 packages/shared/                    # schema/constants dùng chung về sau
 docs/api/openapi.json                # contract FE/core API dạng draft
 e2e/                                # kiểm tra route và responsive
@@ -84,11 +109,12 @@ Khi nhận task tính năng: thay route tạm trong `apps/web/src/app/router.jsx
 - [OpenAPI 3.1](docs/api/openapi.json): import file vào Swagger Editor/Postman để đọc hoặc sinh client sau khi nhóm chốt.
 - [Kiến trúc](docs/architecture.md) · [Git workflow](docs/workflow.md)
 
-Backend chưa triển khai trong task này. `npm run contract:lint` chỉ xác minh đặc tả hợp lệ, không chứng minh backend đã tuân thủ contract.
+Health là endpoint đầu tiên của Core API. Các endpoint nghiệp vụ trong OpenAPI
+đang ở dạng draft. `npm run contract:lint` kiểm tra đặc tả OpenAPI.
 
 ## Triển khai SPA
 
 Build command từ root: `npm ci && npm run build`; output directory: `apps/web/dist`.
 Host phải rewrite URL không phải file tĩnh về `index.html` để deep link và refresh hoạt động.
 Vercel: chọn Root Directory `apps/web`; file `apps/web/vercel.json` đã có SPA rewrite.
-Docker Compose, Express, database, SSR share page và cloud deploy thuộc các task sau; không có lệnh giả định chúng đã hoạt động ở milestone frontend này.
+Docker Compose, database, SSR share page và triển khai backend thuộc các task sau.

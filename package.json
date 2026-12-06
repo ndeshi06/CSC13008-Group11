@@ -10,9 +10,11 @@
     "apps/web",
     "services/payment",
     "services/notification"
+    "services/api"
   ],
   "scripts": {
     "dev": "npm run dev --workspace @cinema/web --",
+    "dev:api": "npm run dev --workspace @cinema/api --",
     "build": "npm run build --workspace @cinema/web",
     "preview": "npm run preview --workspace @cinema/web --",
     "lint": "npm run lint --workspace @cinema/web",
