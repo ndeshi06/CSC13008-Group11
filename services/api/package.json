@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "db:check": "node db/cli.js check"
+    "db:check": "node db/cli.js check",
+    "db:migrate": "node db/cli.js migrate",
+    "db:rollback": "node db/cli.js rollback",
+    "db:seed": "node db/cli.js seed"
   },
   "dependencies": {
     "express": "^5.1.0",
