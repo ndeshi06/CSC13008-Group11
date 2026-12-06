@@ -34,6 +34,7 @@ export async function seed(db) {
       synopsis: 'Một chuyến đi bất ngờ qua những ga tàu ven biển.',
       duration_minutes: durationMinutes,
       age_rating: 'P',
+      poster_url: 'https://placehold.co/600x900/png?text=Chuyen+tau+dem',
       release_date: '2026-12-01',
       status: 'now_showing',
     }).onConflict('id').ignore();
