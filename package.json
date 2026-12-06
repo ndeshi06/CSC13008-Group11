@@ -7,7 +7,9 @@
     "node": ">=22.12.0 <23 || >=24"
   },
   "workspaces": [
-    "apps/web"
+    "apps/web",
+    "services/payment",
+    "services/notification"
   ],
   "scripts": {
     "dev": "npm run dev --workspace @cinema/web --",
@@ -15,7 +17,8 @@
     "preview": "npm run preview --workspace @cinema/web --",
     "lint": "npm run lint --workspace @cinema/web",
     "test:e2e": "playwright test",
-    "contract:lint": "redocly lint docs/api/openapi.json"
+    "contract:lint": "redocly lint docs/api/openapi.json",
+    "test:api": "node --test services/payment/test/health.test.js services/notification/test/health.test.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
