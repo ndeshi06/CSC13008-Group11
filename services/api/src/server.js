@@ -1,10 +1,8 @@
 import { createApp } from './app.js';
+import { loadApiEnv } from './config.js';
+import { createDatabase } from './db.js';
 
-try {
-  process.loadEnvFile(new URL('../.env', import.meta.url));
-} catch (error) {
-  if (error.code !== 'ENOENT') throw error;
-}
+loadApiEnv();
 
 const host = (process.env.HOST ?? '127.0.0.1').trim();
 const portValue = process.env.PORT ?? '3000';
@@ -15,13 +13,36 @@ if (!/^\d+$/.test(portValue) || port < 1 || port > 65535) {
   throw new Error('PORT must be an integer between 1 and 65535.');
 }
 
-const server = createApp().listen(port, host);
+const app = createApp();
+const db = process.env.DATABASE_URL !== undefined || process.env.PGHOST !== undefined
+  ? createDatabase()
+  : undefined;
+
+if (db) {
+  try {
+    await db.raw('select 1');
+    app.locals.db = db;
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'api.database_error', code: error.code ?? error.name }));
+    await db.destroy();
+    process.exit(1);
+  }
+}
+
+const server = app.listen(port, host);
 
 server.once('listening', () => {
   console.log(JSON.stringify({ event: 'api.listening', host, port }));
 });
 
-server.once('error', (error) => {
+server.once('error', async (error) => {
   console.error(JSON.stringify({ event: 'api.listen_error', code: error.code, host, port }));
   process.exitCode = 1;
+  await db?.destroy();
 });
+
+server.once('close', () => db?.destroy());
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => server.close());
+}
