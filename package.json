@@ -8,6 +8,8 @@
   },
   "workspaces": [
     "apps/web",
+    "services/payment",
+    "services/notification",
     "services/api"
   ],
   "scripts": {
@@ -17,7 +19,8 @@
     "preview": "npm run preview --workspace @cinema/web --",
     "lint": "npm run lint --workspace @cinema/web",
     "test:e2e": "playwright test",
-    "contract:lint": "redocly lint docs/api/openapi.json"
+    "contract:lint": "redocly lint docs/api/openapi.json",
+    "test:api": "node --test services/payment/test/health.test.js services/notification/test/health.test.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

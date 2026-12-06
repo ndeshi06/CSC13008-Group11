@@ -124,12 +124,278 @@ SPA chỉ gọi core; service payment không public cho browser. Service sở h�
 - Payment callback POST core `/internal/v1/payments/webhook`: `{ eventId, paymentSessionId, bookingId, status, amount, currency, occurredAt }`. Headers `X-Event-Id`, `X-Timestamp` (Unix giây), `X-Signature` HMAC-SHA256 hex của `${timestamp}.${rawBody}`; verify raw bytes constant-time, eventId khớp body, lệch tối đa 5 phút. 401 sai signature/time, 409 nội dung lệch booking/amount, 204 event đã xử lý hoặc được xử lý thành công.
 - Core lưu eventId unique, kiểm tra amount/currency/expiry trước transaction confirm + tạo vé + ghi outbox notification. Lỗi callback retry cùng eventId, có reconciliation; không mất email/vé nếu notification lỗi. Quyết định refund/late-success cần chốt: mặc định không confirm ghế đã hết hạn, ghi nhận để xử lý/refund giả lập.
 
+### Ví dụ request/response của Payment Service
+
+#### 1. Tạo phiên thanh toán
+
+Request:
+
+```http
+POST /internal/v1/payment-sessions
+Content-Type: application/json
+X-API-Key: <service-api-key>
+Authorization: Bearer <service-jwt>
+Idempotency-Key: 8b04a1bc-af8f-4f20-86c4-542c4f910001
+```
+
+```json
+{
+  "bookingId": "8b04a1bc-af8f-4f20-86c4-542c4f910002",
+  "amount": 150000,
+  "currency": "VND",
+  "expiresAt": "2026-12-20T12:05:00Z"
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "id": "8b04a1bc-af8f-4f20-86c4-542c4f910003",
+  "bookingId": "8b04a1bc-af8f-4f20-86c4-542c4f910002",
+  "status": "pending",
+  "amount": 150000,
+  "currency": "VND",
+  "expiresAt": "2026-12-20T12:05:00Z"
+}
+```
+
+#### 2. Mô phỏng kết quả thanh toán
+
+Request:
+
+```http
+POST /internal/v1/payment-sessions/{id}/simulate
+Content-Type: application/json
+X-API-Key: <service-api-key>
+Authorization: Bearer <service-jwt>
+Idempotency-Key: 8b04a1bc-af8f-4f20-86c4-542c4f910004
+```
+
+```json
+{
+  "outcome": "succeeded"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "id": "8b04a1bc-af8f-4f20-86c4-542c4f910003",
+  "status": "succeeded",
+  "amount": 150000,
+  "currency": "VND"
+}
+```
+
+Endpoint này chỉ phục vụ mục đích demo, không thay thế việc xác minh webhook thanh toán thực tế.
+
+#### 3. Ví dụ webhook thanh toán gửi về Core API
+
+Payment Service gửi request đến Core API:
+
+```http
+POST /internal/v1/payments/webhook
+Content-Type: application/json
+X-Event-Id: event-payment-001
+X-Timestamp: 1797768060
+X-Signature: <hmac-sha256-signature>
+```
+
+Request body:
+
+```json
+{
+  "eventId": "event-payment-001",
+  "paymentSessionId": "8b04a1bc-af8f-4f20-86c4-542c4f910003",
+  "bookingId": "8b04a1bc-af8f-4f20-86c4-542c4f910002",
+  "status": "succeeded",
+  "amount": 150000,
+  "currency": "VND",
+  "occurredAt": "2026-12-20T12:01:00Z"
+}
+```
+
+Core API trả về `204 No Content` khi sự kiện được xử lý thành công hoặc đã được xử lý trước đó.
+
+#### 4. Các trường hợp lỗi của Payment Service
+
+| HTTP | Error code | Ý nghĩa |
+| --- | --- | --- |
+| 400 | INVALID_REQUEST | Request không đúng định dạng |
+| 401 | INVALID_SERVICE_CREDENTIALS | Thông tin xác thực service không hợp lệ |
+| 404 | PAYMENT_SESSION_NOT_FOUND | Không tìm thấy phiên thanh toán |
+| 409 | IDEMPOTENCY_CONFLICT | Trùng Idempotency-Key nhưng payload khác |
+| 409 | PAYMENT_SESSION_EXPIRED | Phiên thanh toán đã hết hạn |
+| 422 | INVALID_PAYMENT_AMOUNT | Số tiền thanh toán không hợp lệ |
+| 422 | CURRENCY_NOT_SUPPORTED | Đơn vị tiền tệ không được hỗ trợ |
+| 429 | RATE_LIMITED | Vượt quá giới hạn request |
+| 500 | INTERNAL_ERROR | Lỗi nội bộ service |
+| 503 | PAYMENT_UNAVAILABLE | Payment Service tạm thời không khả dụng |
+
+Ví dụ response lỗi:
+
+```json
+{
+  "error": {
+    "code": "PAYMENT_SESSION_EXPIRED",
+    "message": "Phiên thanh toán đã hết hạn."
+  },
+  "requestId": "req-payment-001"
+}
+```
+
+#### 5. Quy định timeout và retry
+
+- Timeout cho mỗi request từ Core API đến Payment Service là 5 giây.
+- Tối đa 2 lần retry sau lần gọi đầu tiên.
+- Chỉ retry khi xảy ra lỗi mạng hoặc HTTP 5xx.
+- Sử dụng exponential backoff giữa các lần retry.
+- Các lần retry phải sử dụng cùng `Idempotency-Key` và payload ban đầu.
+- Không retry các lỗi HTTP 4xx, đặc biệt là lỗi validation và idempotency conflict.
+- Tổng thời gian xử lý phải có giới hạn, không được retry vô hạn.
+- Nếu không xác định được kết quả thanh toán cuối cùng, Core API có thể truy vấn lại payment session để đối soát trạng thái.
+- Đối với webhook gửi từ Payment Service về Core API, phải sử dụng lại cùng `eventId` khi retry để tránh xử lý thanh toán trùng lặp.
+
 ## Core ↔ notification service (đề xuất nội bộ)
 
 - POST `/internal/v1/notifications`: `{ eventId, template: "booking-confirmed" | "verify-email" | "reset-password", recipientEmail, data }`. `data` theo template: booking `{ bookingId, bookingCode, tickets }`; email auth `{ actionUrl, expiresAt }`. Không nhận template HTML tùy ý từ client.
 - 202 `{ id, status: "queued" }`; GET `/internal/v1/notifications/{id}` → `{ id, status: "queued" | "sent" | "failed", sentAt }`. Status/error chỉ gửi core; không lộ recipient trong public response.
 - `X-API-Key` + service JWT Ed25519 `aud=notification`, scope `notifications:write/read`, exp 60s. EventId/Idempotency-Key deduplicate ≥24h. Timeout 5s, tối đa 2 retry mạng/5xx cùng key; core outbox tiếp tục retry có giới hạn, lưu trạng thái cần xử lý khi hết retry.
 - Nodemailer/qrcode + Mailpit cho demo. Escape dữ liệu trong email; actionUrl chỉ dùng origin cấu hình, không nhận URL từ browser. Không ghi token xác thực vào log. Notification thất bại không rollback booking đã confirmed.
+
+### Ví dụ request/response của Notification Service
+
+#### 1. Tạo thông báo
+
+Request:
+
+```http
+POST /internal/v1/notifications
+Content-Type: application/json
+X-API-Key: <service-api-key>
+Authorization: Bearer <service-jwt>
+Idempotency-Key: 8b04a1bc-af8f-4f20-86c4-542c4f910005
+```
+
+```json
+{
+  "eventId": "event-booking-001",
+  "template": "booking-confirmed",
+  "recipientEmail": "customer@example.com",
+  "data": {
+    "bookingId": "8b04a1bc-af8f-4f20-86c4-542c4f910002",
+    "bookingCode": "CNM8A24B",
+    "tickets": [
+      {
+        "movieTitle": "Demo Movie",
+        "cinemaName": "Cinema Demo",
+        "showtime": "2026-12-20T12:00:00Z",
+        "seat": "A5"
+      }
+    ]
+  }
+}
+```
+
+Response `202 Accepted`:
+
+```json
+{
+  "id": "notification-001",
+  "status": "queued"
+}
+```
+
+`202 Accepted` có nghĩa là thông báo đã được tiếp nhận để xử lý bất đồng bộ, không đồng nghĩa email đã gửi thành công.
+
+#### 2. Truy vấn trạng thái thông báo
+
+Request:
+
+```http
+GET /internal/v1/notifications/notification-001
+```
+
+Response `200 OK`:
+
+```json
+{
+  "id": "notification-001",
+  "status": "sent",
+  "sentAt": "2026-12-20T12:02:00Z"
+}
+```
+
+Các trạng thái có thể có:
+
+- `queued`: Thông báo đang chờ xử lý.
+- `sent`: Thông báo đã được gửi thành công.
+- `failed`: Gửi thông báo thất bại sau khi thực hiện retry theo chính sách.
+
+Trường `sentAt` có giá trị `null` khi thông báo chưa được gửi thành công.
+
+#### 3. Ví dụ dữ liệu theo template
+
+Đối với template `verify-email`:
+
+```json
+{
+  "eventId": "event-verify-001",
+  "template": "verify-email",
+  "recipientEmail": "customer@example.com",
+  "data": {
+    "actionUrl": "https://example.com/verify?token=demo-token",
+    "expiresAt": "2026-12-20T13:00:00Z"
+  }
+}
+```
+
+Đối với template `reset-password` cũng sử dụng cấu trúc `data` gồm `actionUrl` và `expiresAt`.
+
+Service chỉ chấp nhận các template được định nghĩa trước, không nhận nội dung HTML tùy ý từ client.
+
+#### 4. Các trường hợp lỗi của Notification Service
+
+| HTTP | Error code | Ý nghĩa |
+| --- | --- | --- |
+| 400 | INVALID_REQUEST | Request không đúng định dạng |
+| 401 | INVALID_SERVICE_CREDENTIALS | Thông tin xác thực service không hợp lệ |
+| 404 | NOTIFICATION_NOT_FOUND | Không tìm thấy thông báo |
+| 409 | IDEMPOTENCY_CONFLICT | Trùng Idempotency-Key nhưng payload khác |
+| 422 | INVALID_TEMPLATE | Template thông báo không được hỗ trợ |
+| 422 | INVALID_TEMPLATE_DATA | Dữ liệu truyền vào template không hợp lệ |
+| 429 | RATE_LIMITED | Vượt quá giới hạn request |
+| 500 | INTERNAL_ERROR | Lỗi nội bộ service |
+| 503 | DELIVERY_UNAVAILABLE | Notification Service tạm thời không khả dụng |
+
+Ví dụ response lỗi:
+
+```json
+{
+  "error": {
+    "code": "INVALID_TEMPLATE",
+    "message": "Template thông báo không được hỗ trợ."
+  },
+  "requestId": "req-notification-001"
+}
+```
+
+Các request có cùng `eventId` và cùng payload phải được nhận diện để tránh gửi thông báo trùng lặp. Nếu cùng Idempotency-Key nhưng payload khác, service trả về HTTP 409.
+
+#### 5. Quy định timeout và retry
+
+- Timeout cho mỗi request từ Core API đến Notification Service là 5 giây.
+- Tối đa 2 lần retry sau lần gọi đầu tiên.
+- Chỉ retry khi xảy ra lỗi mạng hoặc HTTP 5xx.
+- Sử dụng exponential backoff giữa các lần retry.
+- Các lần retry phải sử dụng cùng `eventId`, `Idempotency-Key` và payload ban đầu.
+- Không retry các lỗi HTTP 4xx và idempotency conflict.
+- Tổng thời gian xử lý phải có giới hạn, không được retry vô hạn.
+- Việc gửi thông báo được thực hiện bất đồng bộ. Core API sử dụng notification ID để truy vấn trạng thái khi cần thiết.
+- Gửi thông báo thất bại không được làm rollback booking đã xác nhận.
+- Core API cần giữ lại các sự kiện thất bại trong outbox để retry có giới hạn và đối soát sau đó.
 
 ## Quy trình đổi contract
 
