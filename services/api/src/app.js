@@ -36,7 +36,7 @@ function sendError(res, status, code, message) {
   });
 }
 
-function handleError(error, req, res, next) {
+function handleError(error, _req, res, next) {
   if (res.headersSent) return next(error);
 
   const bodyError = bodyErrors.get(error.type);

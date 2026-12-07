@@ -1,0 +1,33 @@
+services:
+  core-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: cinema_core
+      POSTGRES_USER: cinema
+      POSTGRES_PASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+    ports:
+      - "127.0.0.1:${CORE_DB_PORT:-5432}:5432"
+    volumes:
+      - core-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cinema", "-d", "cinema_core"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  core-db-init:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile.db-init
+    depends_on:
+      core-db:
+        condition: service_healthy
+    environment:
+      PGHOST: core-db
+      PGPORT: "5432"
+      PGUSER: cinema
+      PGDATABASE: cinema_core
+      PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+
+volumes:
+  core-db-data:

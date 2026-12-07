@@ -17,10 +17,11 @@
     "dev:api": "npm run dev --workspace @cinema/api --",
     "build": "npm run build --workspace @cinema/web",
     "preview": "npm run preview --workspace @cinema/web --",
-    "lint": "npm run lint --workspace @cinema/web",
+    "lint": "npm run lint --workspaces --if-present",
     "test:e2e": "playwright test",
     "contract:lint": "redocly lint docs/api/openapi.json",
-    "test:api": "node --test services/payment/test/health.test.js services/notification/test/health.test.js"
+    "test:api": "node --test services/payment/test/health.test.js services/notification/test/health.test.js",
+    "test:db": "node --test services/api/test/database.test.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

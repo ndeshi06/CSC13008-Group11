@@ -36,8 +36,9 @@ npm ci
 npm run dev:api
 ```
 
-API mặc định lắng nghe tại `127.0.0.1:3000`. Để đổi địa chỉ hoặc cổng, sao chép
-`services/api/.env.example` thành `services/api/.env` rồi sửa `HOST` hoặc `PORT`.
+API mặc định lắng nghe tại `127.0.0.1:3000`. Đặt `HOST` hoặc `PORT` trong
+`services/api/.env` để đổi địa chỉ hoặc cổng. Xem mục PostgreSQL bên dưới để
+thiết lập `DATABASE_URL` khi dùng database.
 Chạy `npm run start --workspace @cinema/api` để khởi động ở chế độ thường.
 
 Kiểm tra API từ terminal thứ hai:
@@ -47,8 +48,61 @@ curl -i http://localhost:3000/api/v1/health
 ```
 
 Health trả HTTP 200 và JSON gồm `status: "ok"`, `service: "api"` và `timestamp`
-theo ISO 8601 UTC. Endpoint kiểm tra tiến trình API và chạy độc lập với PostgreSQL.
+theo ISO 8601 UTC. Dùng endpoint này để kiểm tra tiến trình API và dùng `db:check`
+để kiểm tra kết nối PostgreSQL.
 Header `X-Request-Id` dùng để đối chiếu phản hồi với log JSON trong terminal.
+
+## PostgreSQL cho Core API
+
+Với Docker Compose, chạy từ thư mục gốc:
+
+```bash
+cp .env.example .env
+cp services/api/.env.example services/api/.env
+docker compose up -d --build
+docker compose wait core-db-init
+docker compose logs core-db-init
+```
+
+`core-db` chạy PostgreSQL 17 tại `127.0.0.1:5432`. Sau khi database sẵn sàng,
+`core-db-init` chạy migration và seed rồi thoát với mã `0`. Kiểm tra mã thoát bằng
+`docker compose ps -a core-db-init`. Nếu đổi `CORE_DB_PASSWORD` hoặc `CORE_DB_PORT`,
+cập nhật `DATABASE_URL` trong `services/api/.env` cho khớp. Mật khẩu chứa ký tự đặc
+biệt cần được mã hóa theo cú pháp URL ở biến `DATABASE_URL`. Mật khẩu khởi tạo chỉ
+được áp dụng khi volume PostgreSQL còn trống.
+
+Với PostgreSQL 17 đã cài sẵn, tạo database cho Core API và cập nhật
+`services/api/.env`. Dùng một database riêng khi kiểm thử. Chạy các lệnh sau từ root:
+
+```bash
+npm ci
+npm run db:check --workspace @cinema/api
+npm run db:migrate --workspace @cinema/api
+npm run db:seed --workspace @cinema/api
+```
+
+`db:check` xác minh kết nối và in `statement_timeout`. Giá trị mặc định là 5000 ms
+và có thể cấu hình qua `DB_STATEMENT_TIMEOUT_MS`. Khi có `DATABASE_URL`, Core API
+kiểm tra kết nối trước khi mở cổng HTTP. Dùng
+`npm run db:rollback --workspace @cinema/api` để hoàn tác batch migration gần nhất
+trên database dev/test. Hoàn tác migration catalog sẽ xóa các bảng và dữ liệu của
+chúng. Seed có thể chạy lại để bổ sung các bản ghi demo còn thiếu.
+[Kiểm thử PostgreSQL](#kiểm-thử-postgresql) dùng database riêng và được chạy trong CI.
+[ERD và các quyết định cần review](docs/database-erd.md).
+
+### Kiểm thử PostgreSQL
+
+Tạo database test riêng trên PostgreSQL 17, rồi chạy từ thư mục gốc:
+
+```bash
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/cinema_core_test npm run test:db
+```
+
+Bộ test tạo schema riêng cho mỗi lần chạy và dọn schema đó khi kết thúc.
+Khi nâng cấp từ migration catalog ban đầu, migration tiếp theo tự bổ sung poster
+mặc định cho phim đang thiếu ảnh. Nếu database đã có nhiều bảng giá đang hoạt
+động cho cùng rạp, định dạng và loại ghế, chọn một bảng giá giữ hoạt động
+trước khi chạy migration.
 
 ## Kiểm tra route bằng trình duyệt
 
@@ -117,4 +171,5 @@ Health là endpoint đầu tiên của Core API. Các endpoint nghiệp vụ tro
 Build command từ root: `npm ci && npm run build`; output directory: `apps/web/dist`.
 Host phải rewrite URL không phải file tĩnh về `index.html` để deep link và refresh hoạt động.
 Vercel: chọn Root Directory `apps/web`; file `apps/web/vercel.json` đã có SPA rewrite.
-Docker Compose, database, SSR share page và triển khai backend thuộc các task sau.
+Docker Compose hiện cung cấp database cho Core API. Compose cho cả hệ thống,
+SSR share page và triển khai backend nằm ở các task sau.
