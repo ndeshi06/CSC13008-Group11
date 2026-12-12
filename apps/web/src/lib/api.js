@@ -1,0 +1,81 @@
+const DEFAULT_API_BASE_URL = "http://localhost:3000/api/v1";
+
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
+).replace(/\/+$/, "");
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = "REQUEST_FAILED", details, requestId } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    this.requestId = requestId;
+  }
+}
+
+export function buildQueryString(params = {}) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(key, String(value));
+    }
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+export async function apiGet(path, { params, signal } = {}) {
+  const url = `${API_BASE_URL}${path}${buildQueryString(params)}`;
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new ApiError("Không thể kết nối đến máy chủ. Vui lòng thử lại.", {
+      code: "NETWORK_ERROR",
+    });
+  }
+
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) {
+    const apiMessage =
+      body?.error?.message ||
+      (response.status === 404
+        ? "Không tìm thấy dữ liệu yêu cầu."
+        : "Máy chủ trả về lỗi. Vui lòng thử lại sau.");
+    throw new ApiError(apiMessage, {
+      status: response.status,
+      code: body?.error?.code || `HTTP_${response.status}`,
+      details: body?.error?.details,
+      requestId: body?.requestId || response.headers.get("X-Request-Id") || undefined,
+    });
+  }
+
+  return body;
+}
+
+export function fetchMovies({ q, status, sort, page, pageSize } = {}, options = {}) {
+  return apiGet("/movies", {
+    params: { q, status, sort, page, pageSize },
+    signal: options.signal,
+  });
+}
+
+export function fetchMovie(movieId, options = {}) {
+  return apiGet(`/movies/${encodeURIComponent(movieId)}`, {
+    signal: options.signal,
+  });
+}

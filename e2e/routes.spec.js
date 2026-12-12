@@ -5,6 +5,100 @@ import {
   managerPages,
   staffPages,
 } from "../apps/web/src/app/routes.js";
+
+const DEMO_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000004";
+const SECOND_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000099";
+
+const DEMO_POSTER_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="#183e39"/><text x="50%" y="50%" fill="#f8f9f5" font-size="36" text-anchor="middle" font-family="sans-serif">CINEMA</text></svg>',
+  );
+
+const MOCK_MOVIES = [
+  {
+    id: DEMO_MOVIE_ID,
+    title: "Chuyến tàu đêm",
+    slug: "chuyen-tau-dem",
+    synopsis: "Một chuyến đi bất ngờ qua những ga tàu ven biển.",
+    durationMinutes: 105,
+    ageRating: "P",
+    genres: ["Phiêu lưu"],
+    posterUrl: DEMO_POSTER_SVG,
+    releaseDate: "2026-12-01",
+    status: "now_showing",
+  },
+  {
+    id: SECOND_MOVIE_ID,
+    title: "Ánh đèn sân khấu",
+    slug: "anh-den-san-khau",
+    synopsis: "Câu chuyện về những người trẻ theo đuổi điện ảnh.",
+    durationMinutes: 118,
+    ageRating: "T13",
+    genres: ["Tâm lý", "Âm nhạc"],
+    posterUrl: DEMO_POSTER_SVG,
+    releaseDate: "2026-12-20",
+    status: "coming_soon",
+  },
+];
+
+async function mockMoviesApi(page, movies = MOCK_MOVIES) {
+  await page.route("**/api/v1/movies**", async (route) => {
+    const url = new URL(route.request().url());
+    const pathname = url.pathname;
+
+    if (/\/api\/v1\/movies\/[^/]+$/.test(pathname)) {
+      const id = decodeURIComponent(pathname.split("/").pop());
+      const movie = movies.find((item) => item.id === id);
+      if (!movie) {
+        return route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "NOT_FOUND", message: "Không tìm thấy phim." },
+            requestId: "req-e2e-404",
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(movie),
+      });
+    }
+
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const status = url.searchParams.get("status") ?? "";
+    const sort = url.searchParams.get("sort") ?? "releaseDate";
+    const pageNum = Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1;
+    const pageSize = Number.parseInt(url.searchParams.get("pageSize") ?? "12", 10) || 12;
+
+    let filtered = movies.filter((m) => {
+      const matchQuery = !q || m.title.toLowerCase().includes(q);
+      const matchStatus = !status || m.status === status;
+      return matchQuery && matchStatus;
+    });
+
+    filtered = [...filtered].sort((a, b) =>
+      sort === "title"
+        ? a.title.localeCompare(b.title, "vi")
+        : b.releaseDate.localeCompare(a.releaseDate),
+    );
+
+    const start = (pageNum - 1) * pageSize;
+    const paged = filtered.slice(start, start + pageSize);
+
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: paged,
+        pagination: { page: pageNum, pageSize, total: filtered.length },
+      }),
+    });
+  });
+}
+
 const routes = [
   ...customerPages.map((p) => ["/" + p.path, p.title]),
   ...[
@@ -15,6 +109,7 @@ const routes = [
     pages.map((p) => [`/${base}${p.path ? "/" + p.path : ""}`, p.title]),
   ),
 ];
+
 for (const [path, title] of routes) {
   test(`direct route and reload: ${path}`, async ({ page }) => {
     const errors = [];
@@ -22,23 +117,30 @@ for (const [path, title] of routes) {
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
+    await mockMoviesApi(page);
+
+    const expectedHeading =
+      path === "/movies/:movieId" ? MOCK_MOVIES[0].title : title;
+
     await page.goto(
       path
-        .replace(":movieId", "demo-movie")
+        .replace(":movieId", DEMO_MOVIE_ID)
         .replace(":showtimeId", "demo-showtime")
         .replace(":bookingId", "demo-booking"),
     );
     await expect(
-      page.getByRole("heading", { level: 1, name: title, exact: true }),
+      page.getByRole("heading", { level: 1, name: expectedHeading, exact: true }),
     ).toBeVisible();
     await page.reload();
     await expect(
-      page.getByRole("heading", { level: 1, name: title, exact: true }),
+      page.getByRole("heading", { level: 1, name: expectedHeading, exact: true }),
     ).toBeVisible();
     expect(errors).toEqual([]);
   });
 }
+
 test("home navigation and unknown route", async ({ page }) => {
+  await mockMoviesApi(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "Hẹn nhau",
@@ -55,8 +157,81 @@ test("home navigation and unknown route", async ({ page }) => {
   await page.getByRole("link", { name: "Về trang chủ" }).click();
   await expect(page).toHaveURL("/");
 });
+
+test("movies list, search/filter URL persistence, detail and showtimes link", async ({
+  page,
+}) => {
+  await mockMoviesApi(page);
+  await page.goto("/movies");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Khám phá phim" }),
+  ).toBeVisible();
+  await expect(page.getByAltText("Poster phim Chuyến tàu đêm")).toBeVisible();
+
+  // Autocomplete & search persisted in URL across reload
+  const searchBox = page.getByLabel("Tìm theo tên phim");
+  await searchBox.fill("Chuyến");
+  await expect(
+    page.getByRole("listbox", { name: "Gợi ý phim" }).getByText("Chuyến tàu đêm"),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await expect(page).toHaveURL(/q=Chuy/);
+  await page.getByLabel("Trạng thái").selectOption("now_showing");
+  await expect(page).toHaveURL(/status=now_showing/);
+
+  await page.reload();
+  await expect(page.getByLabel("Tìm theo tên phim")).toHaveValue("Chuyến");
+  await expect(page.getByLabel("Trạng thái")).toHaveValue("now_showing");
+  await expect(page.getByRole("heading", { level: 2, name: "Chuyến tàu đêm" })).toBeVisible();
+  await expect(page.getByText("Ánh đèn sân khấu")).toHaveCount(0);
+
+  // Navigate to detail and then to showtimes filtered by movieId
+  await page.getByRole("link", { name: "Chuyến tàu đêm", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/movies/${DEMO_MOVIE_ID}$`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Chuyến tàu đêm" }),
+  ).toBeVisible();
+  await expect(page.getByAltText("Poster phim Chuyến tàu đêm")).toBeVisible();
+
+  await page.getByRole("link", { name: /Xem lịch chiếu phim này/i }).click();
+  await expect(page).toHaveURL(new RegExp(`/showtimes\\?movieId=${DEMO_MOVIE_ID}$`));
+});
+
+test("movies empty, API error and 404 detail states", async ({ page }) => {
+  await mockMoviesApi(page);
+  await page.goto("/movies?q=khong-co-phim-nay");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Không tìm thấy bộ phim phù hợp" }),
+  ).toBeVisible();
+
+  await page.goto("/movies/00000000-0000-0000-0000-000000000000");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Không tìm thấy phim" }),
+  ).toBeVisible();
+
+  await page.unroute("**/api/v1/movies**");
+  await page.route("**/api/v1/movies**", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "INTERNAL_ERROR", message: "Máy chủ tạm bận." },
+        requestId: "req-e2e-500",
+      }),
+    }),
+  );
+  await page.goto("/movies");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Không thể tải danh sách phim" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Thử lại/i })).toBeVisible();
+});
+
 for (const width of [360, 768, 1280]) {
   test(`layout and navigation at ${width}px`, async ({ page }) => {
+    await mockMoviesApi(page);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -65,6 +240,31 @@ for (const width of [360, 768, 1280]) {
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
+
+    await page
+      .getByRole("navigation", { name: "Điều hướng chính" })
+      .getByRole("link", { name: "Phim", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Khám phá phim" }),
+    ).toBeVisible();
+    await expect(page.getByAltText("Poster phim Chuyến tàu đêm")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
+    await page.goto(`/movies/${DEMO_MOVIE_ID}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Chuyến tàu đêm" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
     await page
       .getByRole("navigation", { name: "Điều hướng chính" })
       .getByRole("link", { name: "Lịch chiếu", exact: true })
