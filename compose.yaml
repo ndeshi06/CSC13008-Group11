@@ -29,5 +29,30 @@ services:
       PGDATABASE: cinema_core
       PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
 
+  core-api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    depends_on:
+      core-db:
+        condition: service_healthy
+      core-db-init:
+        condition: service_completed_successfully
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      PGHOST: core-db
+      PGPORT: "5432"
+      PGUSER: cinema
+      PGDATABASE: cinema_core
+      PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+    ports:
+      - "127.0.0.1:${CORE_API_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   core-db-data:

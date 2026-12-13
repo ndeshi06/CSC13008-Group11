@@ -32,6 +32,7 @@ export async function seed(db) {
       { id: demoId(11), room_id: roomId, row_label: 'A', seat_number: 2, seat_type: 'vip' },
       { id: demoId(12), room_id: roomId, row_label: 'B', seat_number: 1, seat_type: 'couple', pair_id: pairId },
       { id: demoId(13), room_id: roomId, row_label: 'B', seat_number: 2, seat_type: 'couple', pair_id: pairId },
+      ...Array.from({ length: 8 }, (_, index) => ({ id: demoId(70 + index), room_id: roomId, row_label: 'C', seat_number: index + 1, seat_type: 'standard' })),
       { id: demoId(62), room_id: secondRoomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
     ]).onConflict('id').ignore();
     await trx('genres').insert([
