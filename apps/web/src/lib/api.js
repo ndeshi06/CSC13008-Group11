@@ -84,6 +84,21 @@ export function fetchMovies({ q, status, sort, page, pageSize } = {}, options = 
   });
 }
 
+export async function fetchAllMovies(options = {}) {
+  const pageSize = 100;
+  const firstPage = await fetchMovies({ page: 1, pageSize, sort: "title" }, options);
+  const movies = [...(firstPage?.data ?? [])];
+  const total = firstPage?.pagination?.total ?? movies.length;
+  const totalPages = Math.min(10, Math.ceil(total / pageSize));
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await fetchMovies({ page, pageSize, sort: "title" }, options);
+    movies.push(...(nextPage?.data ?? []));
+  }
+
+  return movies;
+}
+
 export function fetchMovie(movieId, options = {}) {
   return apiGet(`/movies/${encodeURIComponent(movieId)}`, {
     signal: options.signal,

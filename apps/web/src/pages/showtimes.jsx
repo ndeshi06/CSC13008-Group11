@@ -17,8 +17,8 @@ import { Button } from "../components/ui/button";
 import { ShowtimeFilters } from "../components/showtimes/showtime-filters";
 import {
   fetchAllCinemas,
+  fetchAllMovies,
   fetchMovie,
-  fetchMovies,
   fetchShowtimes,
 } from "../lib/api";
 import {
@@ -133,6 +133,8 @@ export function Component() {
     queryKey: ["showtimes", queryParams],
     queryFn: ({ signal }) => fetchShowtimes(queryParams, { signal }),
     enabled: !hasUrlErrors,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 
   const cinemasQuery = useQuery({
@@ -149,13 +151,13 @@ export function Component() {
   });
 
   const moviesCatalogQuery = useQuery({
-    queryKey: ["movies", { page: 1, pageSize: 100, sort: "title" }],
-    queryFn: ({ signal }) => fetchMovies({ page: 1, pageSize: 100, sort: "title" }, { signal }),
+    queryKey: ["movies", "all"],
+    queryFn: ({ signal }) => fetchAllMovies({ signal }),
     staleTime: 5 * 60_000,
   });
 
   const showtimes = showtimesQuery.data?.data ?? [];
-  const catalogMovies = moviesCatalogQuery.data?.data ?? [];
+  const catalogMovies = moviesCatalogQuery.data ?? [];
   const catalogMoviesById = new Map(catalogMovies.map((movie) => [movie.id, movie]));
 
   // Derive unique movieIds missing from the catalog list so we reuse #14's ["movie", movieId] cache without duplicate requests.
@@ -266,7 +268,7 @@ export function Component() {
         appliedFilters={filters}
         urlErrors={urlErrors}
         apiFieldErrors={apiFieldErrors}
-        movies={catalogMovies}
+        movies={Array.from(moviesById.values())}
         selectedMovie={selectedMovie}
         cinemas={cinemas}
         discoveredCinemaIds={discoveredCinemaIds}
