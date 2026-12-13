@@ -7,16 +7,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createDatabase } from '../src/db.js';
+import { checkShowtimes } from './showtimes-cases.js';
 
 const catalogCounts = {
-  cinemas: 1,
-  rooms: 1,
-  seats: 4,
-  genres: 1,
-  movies: 2,
-  movie_genres: 1,
-  showtimes: 3,
-  pricing_rules: 9,
+  cinemas: 2,
+  rooms: 2,
+  seats: 5,
+  genres: 2,
+  movies: 4,
+  movie_genres: 3,
+  showtimes: 4,
+  pricing_rules: 10,
   combos: 1,
 };
 
@@ -30,10 +31,24 @@ async function availablePort() {
   return port;
 }
 
-async function checkApi(t, databaseUrl) {
+async function assertApiError(response, status, code) {
+  assert.equal(response.status, status);
+  assert.match(response.headers.get('content-type'), /^application\/json\b/);
+  const { error, requestId } = await response.json();
+  assert.equal(error.code, code);
+  assert.ok(error.message);
+  assert.ok(requestId);
+  assert.equal(requestId, response.headers.get('x-request-id'));
+  return error;
+}
+
+async function startApi(t, databaseUrl, timezone) {
   const port = await availablePort();
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/server.js', import.meta.url))], {
-    env: { ...process.env, DATABASE_URL: databaseUrl, HOST: '127.0.0.1', PORT: String(port) },
+    env: {
+      ...process.env, DATABASE_URL: databaseUrl, HOST: '127.0.0.1', PORT: String(port),
+      TZ: timezone,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -55,11 +70,115 @@ async function checkApi(t, databaseUrl) {
     await delay(100);
   }
   assert.match(output, /"event":"api.listening"/);
-  const response = await fetch(`http://127.0.0.1:${port}/api/v1/health`, {
+  return (path) => fetch(`http://127.0.0.1:${port}/api/v1${path}`, {
     signal: AbortSignal.timeout(5_000),
   });
+}
+
+async function checkApi(t, databaseUrl) {
+  const get = await startApi(t, databaseUrl, 'Asia/Ho_Chi_Minh');
+  const response = await get('/health');
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, 'ok');
+
+  const demoMovie = {
+    id: '5db5b71b-e7bd-4708-a970-000000000004',
+    title: 'Chuyến tàu đêm',
+    slug: 'chuyen-tau-dem',
+    synopsis: 'Một chuyến đi bất ngờ qua những ga tàu ven biển.',
+    durationMinutes: 105,
+    ageRating: 'P',
+    genres: ['Phiêu lưu'],
+    posterUrl: 'https://placehold.co/600x900/png?text=Chuyen+tau+dem',
+    releaseDate: '2026-12-01',
+    status: 'now_showing',
+  };
+
+  await t.test('lists the catalog using the default order and movie DTO', async () => {
+    const response = await get('/movies');
+    assert.equal(response.status, 200);
+    const { data, pagination } = await response.json();
+    assert.deepEqual(pagination, { page: 1, pageSize: 20, total: 4 });
+    assert.deepEqual(data.map((movie) => movie.releaseDate), [
+      '2026-12-20', '2026-12-01', '2026-12-01', '2026-11-15',
+    ]);
+    const tiedIds = data.slice(1, 3).map((movie) => movie.id);
+    assert.deepEqual(tiedIds, tiedIds.toSorted());
+    assert.deepEqual(data.find((movie) => movie.id === demoMovie.id), demoMovie);
+    assert.deepEqual(data[0].genres, ['Phiêu lưu', 'Tâm lý']);
+    assert.deepEqual(data.at(-1).genres, []);
+  });
+
+  await t.test('combines case-insensitive title search and status filtering', async () => {
+    const params = new URLSearchParams({ q: 'TÀU ĐÊM', status: 'now_showing', pageSize: '1' });
+    const response = await get(`/movies?${params}`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      data: [demoMovie],
+      pagination: { page: 1, pageSize: 1, total: 1 },
+    });
+
+    params.set('status', 'ended');
+    const unmatched = await get(`/movies?${params}`);
+    assert.equal(unmatched.status, 200);
+    assert.deepEqual(await unmatched.json(), {
+      data: [], pagination: { page: 1, pageSize: 1, total: 0 },
+    });
+  });
+
+  await t.test('sorts by title and paginates with the unpaged total', async () => {
+    const titles = [];
+    for (const page of [1, 2, 3]) {
+      const response = await get(`/movies?sort=title&page=${page}&pageSize=2`);
+      assert.equal(response.status, 200);
+      const { data, pagination } = await response.json();
+      assert.deepEqual(pagination, { page, pageSize: 2, total: 4 });
+      assert.equal(data.length, page < 3 ? 2 : 0);
+      titles.push(...data.map((movie) => movie.title));
+    }
+    assert.deepEqual(titles, [demoMovie.title, 'Ga cuối mùa đông', 'Legacy movie', 'Trạm ký ức']);
+  });
+
+  await t.test('returns an empty page when literal title search has no match', async () => {
+    for (const q of ['%', '_', '\\', '\0', '🎬'.repeat(100)]) {
+      const response = await get(`/movies?${new URLSearchParams({ q })}`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        data: [], pagination: { page: 1, pageSize: 20, total: 0 },
+      });
+    }
+  });
+
+  await t.test('rejects invalid list parameters with field details', async () => {
+    const invalidQueries = [
+      ['page=0', 'page'],
+      ['page=1.5', 'page'],
+      ['page=9007199254740992', 'page'],
+      ['pageSize=101', 'pageSize'],
+      ['status=draft', 'status'],
+      ['sort=slug', 'sort'],
+      ['q=one&q=two', 'q'],
+      [`q=${'x'.repeat(101)}`, 'q'],
+    ];
+    for (const [query, field] of invalidQueries) {
+      const error = await assertApiError(await get(`/movies?${query}`), 400, 'BAD_REQUEST');
+      assert.deepEqual(error.details.map((detail) => detail.field), [field]);
+    }
+  });
+
+  await t.test('gets the exact movie DTO by UUID', async () => {
+    const response = await get(`/movies/${demoMovie.id.toUpperCase()}`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), demoMovie);
+  });
+
+  await t.test('returns JSON errors for an invalid or missing movie UUID', async () => {
+    await assertApiError(await get('/movies/invalid-uuid'), 400, 'BAD_REQUEST');
+    await assertApiError(await get('/movies/%ZZ'), 400, 'BAD_REQUEST');
+    await assertApiError(
+      await get('/movies/00000000-0000-4000-8000-000000000001'), 404, 'NOT_FOUND',
+    );
+  });
 }
 
 test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
@@ -121,6 +240,19 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     assert.equal(new URL(demo.poster_url).protocol, 'https:');
   });
 
+  await t.test('refreshes an expired demo showtime and keeps the future schedules', async () => {
+    const before = await db('showtimes').orderBy('id');
+    await db('showtimes').where('id', before[0].id).update({
+      starts_at: db.raw("now() - interval '2 days'"),
+      ends_at: db.raw("now() - interval '2 days' + interval '105 minutes'"),
+    });
+    await db.seed.run();
+    const showtimes = await db('showtimes').orderBy('id');
+    assert.equal(showtimes[0].id, before[0].id);
+    assert.equal((await db('showtimes').where('starts_at', '>', db.fn.now()).count('* as count').first()).count, '4');
+    assert.deepEqual(showtimes.slice(1), before.slice(1));
+  });
+
   await t.test('rejects duplicate seats, negative prices and duplicate active pricing', async () => {
     const seat = await db('seats').first('room_id', 'row_label', 'seat_number', 'seat_type', 'pair_id');
     await assert.rejects(async () => db('seats').insert(seat), { code: '23505' });
@@ -135,7 +267,14 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     await db('pricing_rules').insert({ ...price, is_active: false });
   });
 
-  await t.test('starts Core API with the configured database', (apiTest) => checkApi(apiTest, url.href));
+  await t.test('serves Core API requests using the configured database', (apiTest) => checkApi(apiTest, url.href));
+
+  await t.test('serves the public showtime list', async (apiTest) => {
+    const showtimeUrl = new URL(url);
+    showtimeUrl.searchParams.set('options', `${url.searchParams.get('options')} -c TimeZone=Pacific/Auckland`);
+    const get = await startApi(apiTest, showtimeUrl.href, 'America/Los_Angeles');
+    await checkShowtimes(apiTest, db, get, assertApiError);
+  });
 
   await t.test('rolls the catalog back', async () => {
     await db.migrate.rollback(undefined, true);

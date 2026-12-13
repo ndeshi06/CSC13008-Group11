@@ -783,6 +783,7 @@
           "Catalog"
         ],
         "summary": "Tìm phim và autocomplete",
+        "description": "Trả về danh sách phim và tổng số kết quả khớp trước phân trang. Trang vượt quá số kết quả có data rỗng. Tham số truy vấn không hợp lệ trả về 400 BAD_REQUEST.",
         "responses": {
           "200": {
             "description": "Thành công.",
@@ -830,9 +831,10 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
+              "maximum": 9007199254740991,
               "default": 1
             },
-            "description": "page"
+            "description": "Số trang, bắt đầu từ 1."
           },
           {
             "name": "pageSize",
@@ -843,7 +845,7 @@
               "maximum": 100,
               "default": 20
             },
-            "description": "pageSize"
+            "description": "Số phim tối đa trong một trang."
           },
           {
             "name": "q",
@@ -852,7 +854,7 @@
               "type": "string",
               "maxLength": 100
             },
-            "description": "q"
+            "description": "Tìm chuỗi con theo tiêu đề, không phân biệt hoa thường. Chuỗi rỗng trả về mọi tiêu đề."
           },
           {
             "name": "status",
@@ -865,7 +867,7 @@
                 "ended"
               ]
             },
-            "description": "status"
+            "description": "Chỉ lấy phim có trạng thái được chỉ định. Bỏ qua tham số để lấy mọi trạng thái."
           },
           {
             "name": "sort",
@@ -878,7 +880,7 @@
               ],
               "default": "releaseDate"
             },
-            "description": "sort"
+            "description": "releaseDate sắp ngày phát hành mới nhất trước, title sắp tiêu đề tăng dần. Khi bằng nhau, sắp id tăng dần."
           }
         ]
       }
@@ -890,6 +892,7 @@
           "Catalog"
         ],
         "summary": "Đọc chi tiết phim",
+        "description": "UUID sai định dạng trả về 400 BAD_REQUEST. UUID hợp lệ không khớp phim nào trả về 404 NOT_FOUND.",
         "responses": {
           "200": {
             "description": "Thành công.",
@@ -1031,6 +1034,7 @@
           "Catalog"
         ],
         "summary": "Tra lịch chiếu",
+        "description": "Kết hợp các bộ lọc đã truyền và sắp xếp theo startsAt tăng dần, sau đó theo id. Chỉ trả suất on_sale chưa bắt đầu theo đồng hồ PostgreSQL, thuộc phim chưa ended và phòng hoạt động có hỗ trợ định dạng. fromPrice là giá nguyên VND thấp nhất từ bảng giá đang hoạt động khớp rạp, định dạng và loại ghế đang hoạt động trong phòng. Suất thiếu giá áp dụng bị loại. Bộ lọc ngày và giờ dùng Asia/Ho_Chi_Minh, timestamp phản hồi dùng ISO 8601 UTC. total đếm tất cả kết quả sau lọc và trước phân trang. Trang vượt phạm vi trả data rỗng. Tham số sai hoặc lặp lại trả 400 BAD_REQUEST.",
         "responses": {
           "200": {
             "description": "Thành công.",
@@ -1038,12 +1042,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShowtimeList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "5db5b71b-e7bd-4708-a970-000000000020",
+                      "movieId": "5db5b71b-e7bd-4708-a970-000000000004",
+                      "cinemaId": "5db5b71b-e7bd-4708-a970-000000000001",
+                      "roomId": "5db5b71b-e7bd-4708-a970-000000000002",
+                      "roomName": "Phòng 1",
+                      "startsAt": "2026-12-15T12:00:00.000Z",
+                      "endsAt": "2026-12-15T13:45:00.000Z",
+                      "format": "2D",
+                      "status": "on_sale",
+                      "fromPrice": 80000
+                    }
+                  ],
+                  "pagination": {
+                    "page": 1,
+                    "pageSize": 20,
+                    "total": 1
+                  }
                 }
               }
             }
           },
           "400": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Tham số truy vấn không hợp lệ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Invalid showtime list query.",
+                    "details": [
+                      {
+                        "field": "date",
+                        "message": "Must be a valid date in YYYY-MM-DD format."
+                      }
+                    ]
+                  },
+                  "requestId": "a29687c6-ee5c-4b46-869b-000000000001"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/ApiError"
@@ -1078,9 +1123,10 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
+              "maximum": 9007199254740991,
               "default": 1
             },
-            "description": "page"
+            "description": "Số trang, bắt đầu từ 1."
           },
           {
             "name": "pageSize",
@@ -1091,7 +1137,7 @@
               "maximum": 100,
               "default": 20
             },
-            "description": "pageSize"
+            "description": "Số suất chiếu tối đa trong một trang."
           },
           {
             "name": "movieId",
@@ -1100,7 +1146,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "movieId"
+            "description": "UUID của phim. UUID hợp lệ không khớp suất nào trả danh sách rỗng."
           },
           {
             "name": "cinemaId",
@@ -1109,7 +1155,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "cinemaId"
+            "description": "UUID của rạp được xác định qua phòng chiếu."
           },
           {
             "name": "date",
@@ -1118,7 +1164,8 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Ngày địa phương tại Asia/Ho_Chi_Minh."
+            "description": "Ngày lịch hợp lệ theo YYYY-MM-DD tại Asia/Ho_Chi_Minh. Lọc startsAt từ 00:00 ngày này (bao gồm) đến 00:00 ngày kế tiếp (loại trừ).",
+            "example": "2026-12-15"
           },
           {
             "name": "format",
@@ -1131,7 +1178,7 @@
                 "IMAX"
               ]
             },
-            "description": "format"
+            "description": "Định dạng của suất chiếu, phân biệt chữ hoa và chữ thường."
           },
           {
             "name": "timeFrom",
@@ -1140,7 +1187,8 @@
               "type": "string",
               "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
             },
-            "description": "timeFrom"
+            "description": "Cận dưới HH:mm của giờ bắt đầu tại Asia/Ho_Chi_Minh, bao gồm phút đã nhập. Có thể dùng riêng. Khi bỏ date, áp dụng theo giờ địa phương của từng ngày.",
+            "example": "18:00"
           },
           {
             "name": "timeTo",
@@ -1149,7 +1197,8 @@
               "type": "string",
               "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
             },
-            "description": "timeTo"
+            "description": "Cận trên HH:mm, bao gồm cả phút đã nhập. Có thể dùng riêng và áp dụng cho từng ngày nếu bỏ date. Khi truyền cả hai cận, timeTo phải lớn hơn hoặc bằng timeFrom. Khung qua nửa đêm trả 400.",
+            "example": "20:00"
           }
         ]
       }
