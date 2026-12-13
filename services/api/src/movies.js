@@ -1,31 +1,14 @@
+import { parsePagination } from './query-validation.js';
+
 const statuses = new Set(['coming_soon', 'now_showing', 'ended']);
 const sortOrders = new Map([
   ['releaseDate', ['movies.release_date', 'desc']],
   ['title', ['movies.title', 'asc']],
 ]);
 
-function parsePositiveInteger(value, fallback, maximum = Number.MAX_SAFE_INTEGER) {
-  if (value === undefined) return fallback;
-  if (typeof value !== 'string' || !/^\d+$/.test(value)) return undefined;
-  const number = Number(value);
-  if (number >= 1 && number <= maximum) return number;
-}
-
 export function parseMovieQuery({ page, pageSize, q = '', status, sort = 'releaseDate' }) {
-  const options = {
-    page: parsePositiveInteger(page, 1),
-    pageSize: parsePositiveInteger(pageSize, 20, 100),
-    q,
-    status,
-    sort,
-  };
-  const details = [];
-  if (options.page === undefined) {
-    details.push({ field: 'page', message: 'Must be a positive safe integer.' });
-  }
-  if (options.pageSize === undefined) {
-    details.push({ field: 'pageSize', message: 'Must be an integer between 1 and 100.' });
-  }
+  const { pagination, details } = parsePagination({ page, pageSize });
+  const options = { ...pagination, q, status, sort };
   if (typeof q !== 'string' || [...q].length > 100) {
     details.push({ field: 'q', message: 'Must be a string of at most 100 characters.' });
   }
@@ -36,10 +19,6 @@ export function parseMovieQuery({ page, pageSize, q = '', status, sort = 'releas
     details.push({ field: 'sort', message: 'Must be releaseDate or title.' });
   }
   return { options, details };
-}
-
-export function isMovieId(value) {
-  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function movieColumns(db) {
