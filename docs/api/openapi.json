@@ -783,6 +783,7 @@
           "Catalog"
         ],
         "summary": "Tìm phim và autocomplete",
+        "description": "Trả về danh sách phim và tổng số kết quả khớp trước phân trang. Trang vượt quá số kết quả có data rỗng. Tham số truy vấn không hợp lệ trả về 400 BAD_REQUEST.",
         "responses": {
           "200": {
             "description": "Thành công.",
@@ -830,9 +831,10 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
+              "maximum": 9007199254740991,
               "default": 1
             },
-            "description": "page"
+            "description": "Số trang, bắt đầu từ 1."
           },
           {
             "name": "pageSize",
@@ -843,7 +845,7 @@
               "maximum": 100,
               "default": 20
             },
-            "description": "pageSize"
+            "description": "Số phim tối đa trong một trang."
           },
           {
             "name": "q",
@@ -852,7 +854,7 @@
               "type": "string",
               "maxLength": 100
             },
-            "description": "q"
+            "description": "Tìm chuỗi con theo tiêu đề, không phân biệt hoa thường. Chuỗi rỗng trả về mọi tiêu đề."
           },
           {
             "name": "status",
@@ -865,7 +867,7 @@
                 "ended"
               ]
             },
-            "description": "status"
+            "description": "Chỉ lấy phim có trạng thái được chỉ định. Bỏ qua tham số để lấy mọi trạng thái."
           },
           {
             "name": "sort",
@@ -878,7 +880,7 @@
               ],
               "default": "releaseDate"
             },
-            "description": "sort"
+            "description": "releaseDate sắp ngày phát hành mới nhất trước, title sắp tiêu đề tăng dần. Khi bằng nhau, sắp id tăng dần."
           }
         ]
       }
@@ -890,6 +892,7 @@
           "Catalog"
         ],
         "summary": "Đọc chi tiết phim",
+        "description": "UUID sai định dạng trả về 400 BAD_REQUEST. UUID hợp lệ không khớp phim nào trả về 404 NOT_FOUND.",
         "responses": {
           "200": {
             "description": "Thành công.",
