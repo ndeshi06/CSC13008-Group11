@@ -13,9 +13,10 @@ cp apps/web/.env.example apps/web/.env.local
 npm run dev
 ```
 
-Mở http://127.0.0.1:5173. Frontend hiện chạy độc lập, chưa cần backend hoặc PostgreSQL.
-`VITE_API_BASE_URL` là cấu hình công khai dự kiến cho tích hợp; bản khung chưa gọi API.
-Không đặt secret trong biến `VITE_*`.
+Mở http://127.0.0.1:5173. Vite tự proxy `/api/v1` sang Core API ở
+`http://127.0.0.1:3000` (cả `dev` và `preview`) để tránh lỗi CORS ở local.
+`VITE_API_BASE_URL` mặc định là `/api/v1` cho tích hợp cùng origin; có thể đổi sang
+URL công khai khi triển khai. Không đặt secret trong biến `VITE_*`.
 
 ```bash
 npm run lint

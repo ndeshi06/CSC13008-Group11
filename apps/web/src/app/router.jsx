@@ -7,11 +7,15 @@ import {
 } from "../layouts/layouts";
 import { customerPages, adminPages, managerPages, staffPages } from "./routes";
 const lazyPlaceholder = () => import("../pages/placeholder");
-const pageRoutes = (pages) =>
+const customerRouteModules = {
+  movies: () => import("../pages/movies"),
+  "movies/:movieId": () => import("../pages/movie-detail"),
+};
+const pageRoutes = (pages, modules = {}) =>
   pages.map(({ path, ...page }) => ({
     ...(path ? { path } : { index: true }),
     handle: page,
-    lazy: lazyPlaceholder,
+    lazy: modules[path] ?? lazyPlaceholder,
   }));
 export const router = createBrowserRouter([
   {
@@ -21,7 +25,7 @@ export const router = createBrowserRouter([
     HydrateFallback: RouteLoading,
     children: [
       { index: true, lazy: () => import("../pages/home") },
-      ...pageRoutes(customerPages),
+      ...pageRoutes(customerPages, customerRouteModules),
       { path: "*", lazy: () => import("../pages/not-found") },
     ],
   },
