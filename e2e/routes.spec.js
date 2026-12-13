@@ -235,6 +235,39 @@ test("movies list, search/filter URL persistence, detail and showtimes link", as
   await expect(page).toHaveURL(new RegExp(`/showtimes\\?movieId=${DEMO_MOVIE_ID}$`));
 });
 
+test("showtimes deep link preserves movieId after reload", async ({
+  page,
+}, testInfo) => {
+  await mockMoviesApi(page);
+
+  const showtimesUrl = `/showtimes?movieId=${DEMO_MOVIE_ID}`;
+
+  await page.goto(showtimesUrl);
+
+  await expect(page).toHaveURL(
+    new RegExp(`/showtimes\\?movieId=${DEMO_MOVIE_ID}$`),
+  );
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Lịch chiếu" }),
+  ).toBeVisible();
+
+  await page.screenshot({
+    path: testInfo.outputPath("showtimes-deep-link.png"),
+    fullPage: true,
+  });
+
+  await page.reload();
+
+  await expect(page).toHaveURL(
+    new RegExp(`/showtimes\\?movieId=${DEMO_MOVIE_ID}$`),
+  );
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Lịch chiếu" }),
+  ).toBeVisible();
+});
+
 test("movies keyboard autocomplete, pagination recovery, invalid UUID and ended movie", async ({
   page,
 }) => {
