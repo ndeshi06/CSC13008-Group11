@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = "http://localhost:3000/api/v1";
+const DEFAULT_API_BASE_URL = "/api/v1";
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
@@ -44,10 +44,12 @@ export async function apiGet(path, { params, signal } = {}) {
   }
 
   let body = null;
+  let invalidJson = false;
   try {
     body = await response.json();
   } catch {
     body = null;
+    invalidJson = true;
   }
 
   if (!response.ok) {
@@ -61,6 +63,14 @@ export async function apiGet(path, { params, signal } = {}) {
       code: body?.error?.code || `HTTP_${response.status}`,
       details: body?.error?.details,
       requestId: body?.requestId || response.headers.get("X-Request-Id") || undefined,
+    });
+  }
+
+  if (invalidJson || body === null) {
+    throw new ApiError("Phản hồi từ máy chủ không hợp lệ. Vui lòng thử lại.", {
+      status: response.status,
+      code: "INVALID_RESPONSE",
+      requestId: response.headers.get("X-Request-Id") || undefined,
     });
   }
 
