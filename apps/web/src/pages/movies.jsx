@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -128,20 +128,25 @@ function MovieCard({ movie }) {
 }
 
 export function Component() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = readMovieFilters(searchParams);
   const [searchInput, setSearchInput] = useState(filters.q);
   const [syncedQuery, setSyncedQuery] = useState(filters.q);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const suggestionsId = useId();
+  const catalogUrl = `${location.pathname}${location.search}`;
 
   if (filters.q !== syncedQuery) {
     setSyncedQuery(filters.q);
     setSearchInput(filters.q);
   }
 
-  const trimmedInput = searchInput.trim();
+  const trimmedInput = limitCodePoints(searchInput.trim(), 100);
   const debouncedInput = useDebouncedValue(trimmedInput, 300);
+  const isDebounceSettled = debouncedInput === trimmedInput;
 
   const queryParams = {
     q: filters.q || undefined,
@@ -156,16 +161,33 @@ export function Component() {
     queryFn: ({ signal }) => fetchMovies(queryParams, { signal }),
   });
 
+  const autocompleteParams = {
+    q: debouncedInput,
+    status: filters.status || undefined,
+    page: 1,
+    pageSize: 5,
+  };
+
   const autocompleteQuery = useQuery({
-    queryKey: ["movies-autocomplete", debouncedInput],
-    queryFn: ({ signal }) =>
-      fetchMovies({ q: debouncedInput, page: 1, pageSize: 5 }, { signal }),
-    enabled: suggestionsOpen && debouncedInput.length >= 2,
+    queryKey: ["movies-autocomplete", autocompleteParams],
+    queryFn: ({ signal }) => fetchMovies(autocompleteParams, { signal }),
+    enabled: suggestionsOpen && isDebounceSettled && debouncedInput.length >= 2,
   });
 
-  const suggestions = autocompleteQuery.data?.data ?? [];
+  const suggestions = isDebounceSettled ? (autocompleteQuery.data?.data ?? []) : [];
   const showSuggestions =
-    suggestionsOpen && debouncedInput.length >= 2 && (autocompleteQuery.isFetching || suggestions.length > 0);
+    suggestionsOpen &&
+    isDebounceSettled &&
+    debouncedInput.length >= 2 &&
+    (autocompleteQuery.isFetching || suggestions.length > 0);
+  const clampedActiveIndex =
+    showSuggestions && activeSuggestionIndex >= 0 && activeSuggestionIndex < suggestions.length
+      ? activeSuggestionIndex
+      : -1;
+  const activeSuggestion = clampedActiveIndex >= 0 ? suggestions[clampedActiveIndex] : null;
+  const activeOptionId = activeSuggestion
+    ? `${suggestionsId}-option-${activeSuggestion.id}`
+    : undefined;
 
   function updateUrlParams(updates) {
     const next = new URLSearchParams(searchParams);
@@ -179,15 +201,23 @@ export function Component() {
     setSearchParams(next);
   }
 
+  function selectSuggestion(movie) {
+    setSuggestionsOpen(false);
+    setActiveSuggestionIndex(-1);
+    navigate(`/movies/${movie.id}`, { state: { fromCatalog: catalogUrl } });
+  }
+
   function handleSearchSubmit(event) {
     event.preventDefault();
     setSuggestionsOpen(false);
+    setActiveSuggestionIndex(-1);
     updateUrlParams({ q: limitCodePoints(searchInput.trim(), 100), page: 1 });
   }
 
   function handleResetFilters() {
     setSearchInput("");
     setSuggestionsOpen(false);
+    setActiveSuggestionIndex(-1);
     setSearchParams(new URLSearchParams());
   }
 
@@ -229,6 +259,7 @@ export function Component() {
               onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget)) {
                   setSuggestionsOpen(false);
+                  setActiveSuggestionIndex(-1);
                 }
               }}
             >
@@ -241,15 +272,36 @@ export function Component() {
                 aria-autocomplete="list"
                 aria-expanded={showSuggestions}
                 aria-controls={suggestionsId}
+                aria-activedescendant={activeOptionId}
                 autoComplete="off"
                 value={searchInput}
                 onFocus={() => setSuggestionsOpen(true)}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
                   setSuggestionsOpen(true);
+                  setActiveSuggestionIndex(-1);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") setSuggestionsOpen(false);
+                  if (e.key === "Escape") {
+                    setSuggestionsOpen(false);
+                    setActiveSuggestionIndex(-1);
+                    return;
+                  }
+                  if (!showSuggestions || suggestions.length === 0) return;
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setActiveSuggestionIndex((prev) =>
+                      prev < suggestions.length - 1 ? prev + 1 : 0,
+                    );
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setActiveSuggestionIndex((prev) =>
+                      prev > 0 ? prev - 1 : suggestions.length - 1,
+                    );
+                  } else if (e.key === "Enter" && activeSuggestion) {
+                    e.preventDefault();
+                    selectSuggestion(activeSuggestion);
+                  }
                 }}
                 placeholder="Nhập tên phim, ví dụ: Chuyến tàu đêm..."
                 maxLength={100}
@@ -262,6 +314,7 @@ export function Component() {
                   onClick={() => {
                     setSearchInput("");
                     setSuggestionsOpen(false);
+                    setActiveSuggestionIndex(-1);
                     if (filters.q) updateUrlParams({ q: "", page: 1 });
                   }}
                 >
@@ -278,20 +331,26 @@ export function Component() {
                   {autocompleteQuery.isFetching && suggestions.length === 0 ? (
                     <li className="search-suggestion-status">Đang tìm gợi ý…</li>
                   ) : (
-                    suggestions.map((movie) => (
-                      <li key={movie.id} role="option" aria-selected={false}>
-                        <Link
-                          to={`/movies/${movie.id}`}
-                          className="search-suggestion-item"
-                          onClick={() => setSuggestionsOpen(false)}
+                    suggestions.map((movie, index) => {
+                      const isActive = index === clampedActiveIndex;
+                      return (
+                        <li
+                          key={movie.id}
+                          id={`${suggestionsId}-option-${movie.id}`}
+                          role="option"
+                          aria-selected={isActive}
+                          className={`search-suggestion-item${isActive ? " is-active" : ""}`}
+                          onMouseEnter={() => setActiveSuggestionIndex(index)}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => selectSuggestion(movie)}
                         >
                           <span className="suggestion-title">{movie.title}</span>
                           <span className="suggestion-meta">
                             {movie.ageRating} · {getMovieStatusLabel(movie.status)}
                           </span>
-                        </Link>
-                      </li>
-                    ))
+                        </li>
+                      );
+                    })
                   )}
                 </ul>
               )}

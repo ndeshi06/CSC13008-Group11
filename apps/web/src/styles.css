@@ -817,11 +817,18 @@ footer {
   padding: 10px 12px;
   border-radius: 8px;
   font-size: 13px;
+  cursor: pointer;
 }
 
 .search-suggestion-item:hover,
+.search-suggestion-item.is-active,
 .search-suggestion-item:focus-visible {
   background: #edf2e8;
+}
+
+.search-suggestion-item.is-active {
+  outline: 2px solid #287467;
+  outline-offset: -2px;
 }
 
 .suggestion-title {
