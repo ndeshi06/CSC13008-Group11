@@ -6,6 +6,9 @@ export async function seed(db) {
   const genreId = demoId(3);
   const movieId = demoId(4);
   const pairId = demoId(5);
+  const comingSoonId = demoId(6);
+  const endedId = demoId(7);
+  const dramaGenreId = demoId(8);
   const formats = ['2D', '3D', 'IMAX'];
   const seatTypes = ['standard', 'vip', 'couple'];
   const durationMinutes = 105;
@@ -26,20 +29,50 @@ export async function seed(db) {
       { id: demoId(12), room_id: roomId, row_label: 'B', seat_number: 1, seat_type: 'couple', pair_id: pairId },
       { id: demoId(13), room_id: roomId, row_label: 'B', seat_number: 2, seat_type: 'couple', pair_id: pairId },
     ]).onConflict('id').ignore();
-    await trx('genres').insert({ id: genreId, name: 'Phiêu lưu' }).onConflict('id').ignore();
-    await trx('movies').insert({
-      id: movieId,
-      title: 'Chuyến tàu đêm',
-      slug: 'chuyen-tau-dem',
-      synopsis: 'Một chuyến đi bất ngờ qua những ga tàu ven biển.',
-      duration_minutes: durationMinutes,
-      age_rating: 'P',
-      poster_url: 'https://placehold.co/600x900/png?text=Chuyen+tau+dem',
-      release_date: '2026-12-01',
-      status: 'now_showing',
-    }).onConflict('id').ignore();
-    await trx('movie_genres').insert({ movie_id: movieId, genre_id: genreId })
-      .onConflict(['movie_id', 'genre_id']).ignore();
+    await trx('genres').insert([
+      { id: genreId, name: 'Phiêu lưu' },
+      { id: dramaGenreId, name: 'Tâm lý' },
+    ]).onConflict('id').ignore();
+    await trx('movies').insert([
+      {
+        id: movieId,
+        title: 'Chuyến tàu đêm',
+        slug: 'chuyen-tau-dem',
+        synopsis: 'Một chuyến đi bất ngờ qua những ga tàu ven biển.',
+        duration_minutes: durationMinutes,
+        age_rating: 'P',
+        poster_url: 'https://placehold.co/600x900/png?text=Chuyen+tau+dem',
+        release_date: '2026-12-01',
+        status: 'now_showing',
+      },
+      {
+        id: comingSoonId,
+        title: 'Ga cuối mùa đông',
+        slug: 'ga-cuoi-mua-dong',
+        synopsis: 'Hai người bạn gặp lại nhau tại một ga tàu miền núi.',
+        duration_minutes: 112,
+        age_rating: 'T13',
+        poster_url: 'https://placehold.co/600x900/png?text=Ga+cuoi+mua+dong',
+        release_date: '2026-12-20',
+        status: 'coming_soon',
+      },
+      {
+        id: endedId,
+        title: 'Trạm ký ức',
+        slug: 'tram-ky-uc',
+        synopsis: 'Một nhiếp ảnh gia trở về quê nhà để tìm lại những bức ảnh cũ.',
+        duration_minutes: 96,
+        age_rating: 'P',
+        poster_url: 'https://placehold.co/600x900/png?text=Tram+ky+uc',
+        release_date: '2026-11-15',
+        status: 'ended',
+      },
+    ]).onConflict('id').ignore();
+    await trx('movie_genres').insert([
+      { movie_id: movieId, genre_id: genreId },
+      { movie_id: comingSoonId, genre_id: genreId },
+      { movie_id: comingSoonId, genre_id: dramaGenreId },
+    ]).onConflict(['movie_id', 'genre_id']).ignore();
 
     await trx('showtimes').insert(formats.map((format, index) => {
       const startsAt = new Date(tomorrow);
