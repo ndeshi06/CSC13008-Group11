@@ -95,7 +95,9 @@ jobs:
           test "$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq core-db-init)")" = 0
           test "$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q core-db)")" = healthy
           demo_movies=$(docker compose exec -T core-db psql -U cinema -d cinema_core -v ON_ERROR_STOP=1 -Atc "select count(*) from movies where slug = 'chuyen-tau-dem' and poster_url is not null")
-          test "$demo_movies" = 1
+	  test "$demo_movies" = 1
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:3000/api/v1/health
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/v1/movies
       - name: Show database logs on failure
         if: failure()
         run: docker compose logs --no-color
