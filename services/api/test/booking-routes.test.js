@@ -73,3 +73,9 @@ test('booking errors are mapped and holds are rate limited', async (t) => {
   assert.ok(limited.headers.get('retry-after'));
   await assertError(limited, 429, 'RATE_LIMITED');
 });
+
+test('requests with invalid bodies count toward the hold limit', async (t) => {
+  const base = await start(t);
+  for (let i = 0; i < 10; i += 1) await assertError(await hold(base, { body: '{' }), 400, 'BAD_REQUEST');
+  await assertError(await hold(base, { body: '{' }), 429, 'RATE_LIMITED');
+});
