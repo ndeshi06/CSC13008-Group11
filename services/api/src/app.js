@@ -136,7 +136,7 @@ export function createApp({ bookings = bookingService } = {}) {
     return res.json(await bookings.getSeatMap(req.app.locals.db, { showtimeId: showtimeId.toLowerCase() }));
   });
 
-  api.post('/bookings/holds', noStore, holdLimit, async (req, res) => {
+  api.post('/bookings/holds', async (req, res) => {
     if (req.get('authorization') !== undefined) {
       return sendError(res, 401, 'UNAUTHENTICATED', 'Authentication is not supported yet.');
     }
@@ -158,6 +158,7 @@ export function createApp({ bookings = bookingService } = {}) {
     return res.status(201).json(result);
   });
 
+  app.post('/api/v1/bookings/holds', noStore, holdLimit);
   app.use('/api/v1', express.json({ limit: '100kb' }), api);
   app.use((_req, res) => sendError(res, 404, 'NOT_FOUND', 'Route not found.'));
   app.use(handleError);
