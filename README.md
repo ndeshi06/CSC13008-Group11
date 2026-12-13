@@ -52,6 +52,36 @@ theo ISO 8601 UTC. Dùng endpoint này để kiểm tra tiến trình API và d�
 để kiểm tra kết nối PostgreSQL.
 Header `X-Request-Id` dùng để đối chiếu phản hồi với log JSON trong terminal.
 
+### Tra lịch chiếu
+
+`GET /api/v1/showtimes` hỗ trợ kết hợp `movieId`, `cinemaId`, `date`, `format`,
+`timeFrom` và `timeTo`. Sau khi chạy seed, thử lọc các suất 3D buổi chiều:
+
+```bash
+curl -G http://localhost:3000/api/v1/showtimes \
+  --data-urlencode 'format=3D' \
+  --data-urlencode 'timeFrom=15:00' \
+  --data-urlencode 'timeTo=17:00'
+
+curl -i 'http://localhost:3000/api/v1/showtimes?date=2026-02-29'
+```
+
+`date` là ngày lịch `YYYY-MM-DD` tại `Asia/Ho_Chi_Minh`. Ví dụ, `2026-12-15`
+lọc `starts_at` từ `2026-12-14T17:00:00.000Z` (bao gồm) đến
+`2026-12-15T17:00:00.000Z` (loại trừ). Mỗi cận `HH:mm` dùng được độc lập và bao
+gồm cả phút đã nhập. Khi bỏ `date`, lọc theo giờ địa phương của từng ngày. Nếu
+`timeFrom` lớn hơn `timeTo`, API trả `400 BAD_REQUEST`. Timestamp trả về dùng UTC.
+
+API lấy các suất `on_sale` chưa bắt đầu, thuộc phim `now_showing` hoặc
+`coming_soon` và phòng hoạt động có hỗ trợ định dạng chiếu. `fromPrice` là giá
+VND thấp nhất trong các bảng giá đang hoạt động áp dụng cho loại ghế đang hoạt
+động trong phòng. Suất thiếu giá áp dụng bị loại.
+
+Kết quả sắp xếp theo thời điểm bắt đầu rồi ID. `page` mặc định là 1, `pageSize`
+mặc định là 20 và tối đa 100. `pagination.total` đếm toàn bộ suất khớp trước
+phân trang. API trả `data: []` khi không khớp hoặc trang vượt phạm vi. Xem
+[ví dụ JSON thành công và lỗi trong OpenAPI](docs/api/openapi.json).
+
 ## PostgreSQL cho Core API
 
 Với Docker Compose, chạy từ thư mục gốc:
@@ -86,7 +116,8 @@ và có thể cấu hình qua `DB_STATEMENT_TIMEOUT_MS`. Khi có `DATABASE_URL`,
 kiểm tra kết nối trước khi mở cổng HTTP. Dùng
 `npm run db:rollback --workspace @cinema/api` để hoàn tác batch migration gần nhất
 trên database dev/test. Hoàn tác migration catalog sẽ xóa các bảng và dữ liệu của
-chúng. Seed có thể chạy lại để bổ sung các bản ghi demo còn thiếu.
+chúng. Chạy lại seed để bổ sung các bản ghi demo còn thiếu và dời các suất demo
+đã qua còn ở trạng thái `on_sale` sang lịch tương lai.
 [Kiểm thử PostgreSQL](#kiểm-thử-postgresql) dùng database riêng và được chạy trong CI.
 [ERD và các quyết định cần review](docs/database-erd.md).
 

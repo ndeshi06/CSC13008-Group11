@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
-import { getMovie, isMovieId, listMovies, parseMovieQuery } from './movies.js';
+import { getMovie, listMovies, parseMovieQuery } from './movies.js';
+import { isUuid } from './query-validation.js';
+import { listShowtimes, parseShowtimeQuery } from './showtimes.js';
 
 const bodyErrors = new Map([
   ['entity.parse.failed', [400, 'BAD_REQUEST', 'Invalid JSON request body.']],
@@ -81,12 +83,20 @@ export function createApp() {
 
   api.get('/movies/:movieId', async (req, res) => {
     const { movieId } = req.params;
-    if (!isMovieId(movieId)) {
+    if (!isUuid(movieId)) {
       return sendError(res, 400, 'BAD_REQUEST', 'movieId must be a UUID.');
     }
     const movie = await getMovie(req.app.locals.db, movieId);
     if (!movie) return sendError(res, 404, 'NOT_FOUND', 'Movie not found.');
     return res.json(movie);
+  });
+
+  api.get('/showtimes', async (req, res) => {
+    const { options, details } = parseShowtimeQuery(req.query);
+    if (details.length) {
+      return sendError(res, 400, 'BAD_REQUEST', 'Invalid showtime list query.', details);
+    }
+    return res.json(await listShowtimes(req.app.locals.db, options));
   });
 
   app.use('/api/v1', express.json({ limit: '100kb' }), api);
