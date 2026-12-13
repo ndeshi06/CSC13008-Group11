@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { fetchMovies } from "../lib/api";
+import { limitCodePoints, parsePositivePage } from "../lib/validation";
 import {
   MOVIE_SORT_OPTIONS,
   MOVIE_STATUS_OPTIONS,
@@ -28,16 +29,15 @@ const ALLOWED_STATUSES = new Set(["now_showing", "coming_soon", "ended"]);
 const ALLOWED_SORTS = new Set(["releaseDate", "title"]);
 
 function readMovieFilters(searchParams) {
-  const rawQuery = (searchParams.get("q") ?? "").trim().slice(0, 100);
+  const rawQuery = limitCodePoints((searchParams.get("q") ?? "").trim(), 100);
   const rawStatus = searchParams.get("status") ?? "";
   const rawSort = searchParams.get("sort") ?? "releaseDate";
-  const parsedPage = Number.parseInt(searchParams.get("page") ?? "1", 10);
 
   return {
     q: rawQuery,
     status: ALLOWED_STATUSES.has(rawStatus) ? rawStatus : "",
     sort: ALLOWED_SORTS.has(rawSort) ? rawSort : "releaseDate",
-    page: Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1,
+    page: parsePositivePage(searchParams.get("page") ?? "1"),
   };
 }
 
@@ -182,7 +182,7 @@ export function Component() {
   function handleSearchSubmit(event) {
     event.preventDefault();
     setSuggestionsOpen(false);
-    updateUrlParams({ q: searchInput.trim().slice(0, 100), page: 1 });
+    updateUrlParams({ q: limitCodePoints(searchInput.trim(), 100), page: 1 });
   }
 
   function handleResetFilters() {
@@ -198,7 +198,19 @@ export function Component() {
     total: 0,
   };
   const totalPages = Math.max(1, Math.ceil(pagination.total / (pagination.pageSize || PAGE_SIZE)));
+  const isOutOfRangePage = !isPending && !isError && pagination.total > 0 && filters.page > totalPages;
   const hasActiveFilters = Boolean(filters.q || filters.status || filters.sort !== "releaseDate");
+
+  useEffect(() => {
+    if (!isOutOfRangePage) return;
+    const next = new URLSearchParams(searchParams);
+    if (totalPages <= 1) {
+      next.delete("page");
+    } else {
+      next.set("page", String(totalPages));
+    }
+    setSearchParams(next, { replace: true });
+  }, [isOutOfRangePage, searchParams, setSearchParams, totalPages]);
 
   return (
     <div className="container catalog-page">
@@ -329,7 +341,7 @@ export function Component() {
         </form>
       </section>
 
-      {isPending ? (
+      {isPending || isOutOfRangePage ? (
         <section aria-label="Đang tải danh sách phim" role="status">
           <p className="sr-only">Đang tải danh sách phim...</p>
           <div className="movie-grid">

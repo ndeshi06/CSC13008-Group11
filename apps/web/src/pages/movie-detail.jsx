@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { fetchMovie } from "../lib/api";
+import { isUuid } from "../lib/validation";
 import {
   formatDuration,
   formatReleaseDate,
@@ -45,12 +46,35 @@ function DetailPoster({ src, title }) {
 
 export function Component() {
   const { movieId = "" } = useParams();
+  const validMovieId = isUuid(movieId);
 
   const { data: movie, isPending, isError, error, refetch } = useQuery({
     queryKey: ["movie", movieId],
     queryFn: ({ signal }) => fetchMovie(movieId, { signal }),
-    enabled: Boolean(movieId),
+    enabled: validMovieId,
   });
+
+  if (!validMovieId) {
+    return (
+      <div className="container catalog-page">
+        <Link className="back-link" to="/movies">
+          <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách phim
+        </Link>
+        <section className="state-panel" role="alert">
+          <span className="empty-icon">
+            <AlertCircle size={28} aria-hidden="true" />
+          </span>
+          <h1>Đường dẫn phim không hợp lệ</h1>
+          <p>Mã phim trong địa chỉ không đúng định dạng. Vui lòng chọn lại từ danh sách phim.</p>
+          <div className="state-actions">
+            <Button asChild>
+              <Link to="/movies">Về danh sách phim</Link>
+            </Button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   if (isPending) {
     return (
@@ -73,7 +97,20 @@ export function Component() {
   }
 
   if (isError || !movie) {
-    const isNotFound = error?.status === 404 || error?.status === 400 || error?.status === 422;
+    const isNotFound = error?.status === 404;
+    const isBadRequest = error?.status === 400;
+    const canRetry = !isNotFound && !isBadRequest;
+    const heading = isBadRequest
+      ? "Đường dẫn phim không hợp lệ"
+      : isNotFound
+        ? "Không tìm thấy phim"
+        : "Không thể tải chi tiết phim";
+    const description = isBadRequest
+      ? "Mã phim trong địa chỉ không đúng định dạng."
+      : isNotFound
+        ? "Bộ phim này không tồn tại hoặc đã bị gỡ khỏi danh mục."
+        : error?.message || "Đã xảy ra lỗi khi kết nối tới máy chủ.";
+
     return (
       <div className="container catalog-page">
         <Link className="back-link" to="/movies">
@@ -83,22 +120,18 @@ export function Component() {
           <span className="empty-icon">
             <AlertCircle size={28} aria-hidden="true" />
           </span>
-          <h1>{isNotFound ? "Không tìm thấy phim" : "Không thể tải chi tiết phim"}</h1>
-          <p>
-            {isNotFound
-              ? "Bộ phim này không tồn tại hoặc đường dẫn không hợp lệ."
-              : error?.message || "Đã xảy ra lỗi khi kết nối tới máy chủ."}
-          </p>
+          <h1>{heading}</h1>
+          <p>{description}</p>
           {error?.requestId && (
             <p className="muted">Mã tra cứu lỗi: {error.requestId}</p>
           )}
           <div className="state-actions">
-            {!isNotFound && (
+            {canRetry && (
               <Button type="button" onClick={() => refetch()}>
                 <RotateCcw size={16} aria-hidden="true" /> Thử lại
               </Button>
             )}
-            <Button asChild variant={isNotFound ? "default" : "outline"}>
+            <Button asChild variant={canRetry ? "outline" : "default"}>
               <Link to="/movies">Về danh sách phim</Link>
             </Button>
           </div>
