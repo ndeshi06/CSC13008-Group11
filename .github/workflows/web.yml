@@ -92,7 +92,6 @@ jobs:
         run: docker compose up --detach --build
       - name: Verify initialization and seeded catalog
         run: |
-          timeout 120s docker compose wait core-db-init
           test "$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq core-db-init)")" = 0
           test "$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q core-db)")" = healthy
           demo_movies=$(docker compose exec -T core-db psql -U cinema -d cinema_core -v ON_ERROR_STOP=1 -Atc "select count(*) from movies where slug = 'chuyen-tau-dem' and poster_url is not null")
