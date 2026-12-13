@@ -1,0 +1,336 @@
+import { useEffect } from "react";
+import { Link, useSearchParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Film,
+  MapPin,
+  RotateCcw,
+  Ticket,
+} from "lucide-react";
+import { Button } from "../components/ui/button";
+import { ShowtimeFilters } from "../components/showtimes/showtime-filters";
+import { fetchShowtimes } from "../lib/api";
+import {
+  buildShowtimeSearchParams,
+  mapApiFieldErrors,
+  readShowtimeUrlState,
+} from "../lib/showtime-query";
+import {
+  formatFallbackCinemaLabel,
+  formatShowDateHeading,
+  formatShowTimeRange,
+  formatVnd,
+  getVietnamDateKey,
+} from "../lib/showtime-format";
+
+const PAGE_SIZE = 20;
+
+function groupShowtimesByVietnamDate(showtimes) {
+  const groups = new Map();
+  for (const showtime of showtimes) {
+    const dateKey = getVietnamDateKey(showtime.startsAt);
+    if (!groups.has(dateKey)) groups.set(dateKey, []);
+    groups.get(dateKey).push(showtime);
+  }
+  return Array.from(groups.entries()).map(([dateKey, items]) => ({
+    dateKey,
+    heading: formatShowDateHeading(dateKey),
+    items,
+  }));
+}
+
+function ShowtimeCard({ showtime, movie, cinema }) {
+  const movieTitle = movie?.title ?? "Phim đang cập nhật";
+  const cinemaName = cinema?.name ?? formatFallbackCinemaLabel(showtime.cinemaId);
+  const priceLabel = formatVnd(showtime.fromPrice);
+
+  return (
+    <article className="showtime-card">
+      <div className="showtime-card-top">
+        <div className="showtime-card-movie">
+          <h3 className="showtime-movie-title">
+            <Link to={`/movies/${showtime.movieId}`}>{movieTitle}</Link>
+          </h3>
+          {movie?.ageRating && (
+            <span className="movie-age-pill" aria-label={`Phân loại độ tuổi ${movie.ageRating}`}>
+              {movie.ageRating}
+            </span>
+          )}
+        </div>
+        <span className={`showtime-format-badge format-${showtime.format.toLowerCase()}`}>
+          {showtime.format}
+        </span>
+      </div>
+
+      <p className="showtime-venue">
+        <MapPin size={14} aria-hidden="true" />
+        <span>
+          {cinemaName} · {showtime.roomName}
+        </span>
+      </p>
+
+      <div className="showtime-time-row">
+        <Clock size={16} aria-hidden="true" />
+        <span className="showtime-clock">
+          {formatShowTimeRange(showtime.startsAt, showtime.endsAt)}
+        </span>
+      </div>
+
+      <div className="showtime-card-bottom">
+        <div className="showtime-price">
+          {priceLabel ? (
+            <>
+              <span className="showtime-price-label">Giá vé từ</span>
+              <strong>{priceLabel}</strong>
+            </>
+          ) : (
+            <span className="showtime-price-label">Giá đang cập nhật</span>
+          )}
+        </div>
+
+        <Button asChild className="showtime-book-btn">
+          <Link
+            to={`/booking/${encodeURIComponent(showtime.id)}/seats`}
+            aria-label={`Chọn ghế suất ${formatShowTimeRange(showtime.startsAt, showtime.endsAt)} phim ${movieTitle}`}
+          >
+            <Ticket size={15} aria-hidden="true" /> Chọn ghế
+          </Link>
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+export function Component() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlState = readShowtimeUrlState(searchParams);
+  const { filters, errors: urlErrors, hasErrors: hasUrlErrors } = urlState;
+
+  const queryParams = {
+    movieId: filters.movieId || undefined,
+    cinemaId: filters.cinemaId || undefined,
+    date: filters.date || undefined,
+    format: filters.format || undefined,
+    timeFrom: filters.timeFrom || undefined,
+    timeTo: filters.timeTo || undefined,
+    page: filters.page,
+    pageSize: PAGE_SIZE,
+  };
+
+  const showtimesQuery = useQuery({
+    queryKey: ["showtimes", queryParams],
+    queryFn: ({ signal }) => fetchShowtimes(queryParams, { signal }),
+    enabled: !hasUrlErrors,
+  });
+
+  const showtimes = showtimesQuery.data?.data ?? [];
+  const pagination = showtimesQuery.data?.pagination ?? {
+    page: filters.page,
+    pageSize: PAGE_SIZE,
+    total: 0,
+  };
+  const totalPages = Math.max(
+    1,
+    Math.ceil(pagination.total / (pagination.pageSize || PAGE_SIZE)),
+  );
+  const isOutOfRangePage =
+    !hasUrlErrors &&
+    !showtimesQuery.isPending &&
+    !showtimesQuery.isError &&
+    pagination.total > 0 &&
+    filters.page > totalPages;
+
+  useEffect(() => {
+    if (!isOutOfRangePage) return;
+    setSearchParams(buildShowtimeSearchParams({ ...filters, page: totalPages }), {
+      replace: true,
+    });
+  }, [filters, isOutOfRangePage, setSearchParams, totalPages]);
+
+  function handleApplyFilters(nextFilters) {
+    setSearchParams(buildShowtimeSearchParams(nextFilters));
+  }
+
+  function handleResetFilters() {
+    setSearchParams(new URLSearchParams());
+  }
+
+  function handlePageChange(nextPage) {
+    setSearchParams(buildShowtimeSearchParams({ ...filters, page: nextPage }));
+  }
+
+  const apiFieldErrors = mapApiFieldErrors(showtimesQuery.error?.details);
+  const groupedShowtimes = groupShowtimesByVietnamDate(showtimes);
+  const hasActiveFilters = Boolean(
+    filters.movieId ||
+      filters.cinemaId ||
+      filters.date ||
+      filters.format ||
+      filters.timeFrom ||
+      filters.timeTo,
+  );
+
+  return (
+    <div className="container catalog-page">
+      <div className="page-heading">
+        <p className="eyebrow">CINEMA / LỊCH CHIẾU</p>
+        <h1>Lịch chiếu</h1>
+        <p>Chọn rạp, ngày chiếu, định dạng và khung giờ phù hợp để đặt chỗ ngay.</p>
+      </div>
+
+      <ShowtimeFilters
+        appliedFilters={filters}
+        urlErrors={urlErrors}
+        apiFieldErrors={apiFieldErrors}
+        movies={[]}
+        selectedMovie={null}
+        cinemas={null}
+        discoveredCinemaIds={[]}
+        cinemasUnavailable={false}
+        cinemasError={false}
+        onRetryCinemas={() => {}}
+        onApply={handleApplyFilters}
+        onReset={handleResetFilters}
+      />
+
+      {hasUrlErrors ? (
+        <section className="state-panel" role="alert">
+          <span className="empty-icon">
+            <AlertCircle size={28} aria-hidden="true" />
+          </span>
+          <h2>Bộ lọc trên đường dẫn chưa hợp lệ</h2>
+          <p>
+            Vui lòng kiểm tra lại các trường báo đỏ ở trên hoặc đặt lại bộ lọc để xem toàn bộ lịch chiếu.
+          </p>
+          <div className="state-actions">
+            <Button type="button" onClick={handleResetFilters}>
+              Đặt lại bộ lọc
+            </Button>
+          </div>
+        </section>
+      ) : showtimesQuery.isPending || isOutOfRangePage ? (
+        <section aria-label="Đang tải lịch chiếu" role="status">
+          <p className="sr-only">Đang tải danh sách suất chiếu...</p>
+          <div className="showtime-grid">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="showtime-card showtime-card-skeleton" aria-hidden="true">
+                <div className="skeleton-line title" />
+                <div className="skeleton-line short" />
+                <div className="skeleton-line" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : showtimesQuery.isError ? (
+        <section className="state-panel" role="alert">
+          <span className="empty-icon">
+            <AlertCircle size={28} aria-hidden="true" />
+          </span>
+          <h2>Không thể tải lịch chiếu</h2>
+          <p>{showtimesQuery.error?.message || "Đã xảy ra lỗi khi kết nối tới máy chủ."}</p>
+          {showtimesQuery.error?.requestId && (
+            <p className="muted">Mã tra cứu lỗi: {showtimesQuery.error.requestId}</p>
+          )}
+          <div className="state-actions">
+            <Button type="button" onClick={() => showtimesQuery.refetch()}>
+              <RotateCcw size={16} aria-hidden="true" /> Thử lại
+            </Button>
+            {hasActiveFilters && (
+              <Button type="button" variant="outline" onClick={handleResetFilters}>
+                Xóa bộ lọc
+              </Button>
+            )}
+          </div>
+        </section>
+      ) : showtimes.length === 0 ? (
+        <section className="state-panel" role="status">
+          <span className="empty-icon">
+            <CalendarDays size={28} aria-hidden="true" />
+          </span>
+          <h2>Không có suất chiếu phù hợp</h2>
+          <p>
+            {hasActiveFilters
+              ? "Thử đổi ngày chiếu, định dạng, khung giờ hoặc bỏ bớt bộ lọc để xem thêm suất."
+              : "Hiện chưa có suất chiếu nào đang mở bán."}
+          </p>
+          <div className="state-actions">
+            {hasActiveFilters && (
+              <Button type="button" variant="outline" onClick={handleResetFilters}>
+                Xem tất cả suất chiếu
+              </Button>
+            )}
+            <Button asChild>
+              <Link to="/movies">
+                <Film size={16} aria-hidden="true" /> Khám phá phim <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <>
+          <div className="catalog-summary" aria-live="polite">
+            <span>
+              Hiển thị <strong>{showtimes.length}</strong> / <strong>{pagination.total}</strong> suất chiếu
+            </span>
+            {showtimesQuery.isFetching && <span className="muted">Đang cập nhật…</span>}
+          </div>
+
+          <div className="showtime-groups">
+            {groupedShowtimes.map((group) => (
+              <section
+                key={group.dateKey || "unknown"}
+                className="showtime-day-group"
+                aria-label={`Suất chiếu ngày ${group.heading}`}
+              >
+                <h2 className="showtime-day-heading">
+                  <CalendarDays size={18} aria-hidden="true" />
+                  <span>{group.heading}</span>
+                </h2>
+                <div className="showtime-grid">
+                  {group.items.map((showtime) => (
+                    <ShowtimeCard
+                      key={showtime.id}
+                      showtime={showtime}
+                      movie={null}
+                      cinema={null}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+
+          {totalPages > 1 && (
+            <nav className="pagination-bar" aria-label="Phân trang lịch chiếu">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={filters.page <= 1}
+                onClick={() => handlePageChange(filters.page - 1)}
+              >
+                <ChevronLeft size={16} aria-hidden="true" /> Trang trước
+              </Button>
+              <span className="pagination-info" aria-current="page">
+                Trang {filters.page} / {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={filters.page >= totalPages}
+                onClick={() => handlePageChange(filters.page + 1)}
+              >
+                Trang sau <ChevronRight size={16} aria-hidden="true" />
+              </Button>
+            </nav>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
