@@ -7,16 +7,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createDatabase } from '../src/db.js';
+import { checkShowtimes } from './showtimes-cases.js';
 
 const catalogCounts = {
-  cinemas: 1,
-  rooms: 1,
-  seats: 4,
+  cinemas: 2,
+  rooms: 2,
+  seats: 5,
   genres: 2,
   movies: 4,
   movie_genres: 3,
-  showtimes: 3,
-  pricing_rules: 9,
+  showtimes: 4,
+  pricing_rules: 10,
   combos: 1,
 };
 
@@ -41,12 +42,12 @@ async function assertApiError(response, status, code) {
   return error;
 }
 
-async function checkApi(t, databaseUrl) {
+async function startApi(t, databaseUrl, timezone) {
   const port = await availablePort();
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/server.js', import.meta.url))], {
     env: {
       ...process.env, DATABASE_URL: databaseUrl, HOST: '127.0.0.1', PORT: String(port),
-      TZ: 'Asia/Ho_Chi_Minh',
+      TZ: timezone,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -69,9 +70,13 @@ async function checkApi(t, databaseUrl) {
     await delay(100);
   }
   assert.match(output, /"event":"api.listening"/);
-  const get = (path) => fetch(`http://127.0.0.1:${port}/api/v1${path}`, {
+  return (path) => fetch(`http://127.0.0.1:${port}/api/v1${path}`, {
     signal: AbortSignal.timeout(5_000),
   });
+}
+
+async function checkApi(t, databaseUrl) {
+  const get = await startApi(t, databaseUrl, 'Asia/Ho_Chi_Minh');
   const response = await get('/health');
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, 'ok');
@@ -235,6 +240,19 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     assert.equal(new URL(demo.poster_url).protocol, 'https:');
   });
 
+  await t.test('refreshes an expired demo showtime and keeps the future schedules', async () => {
+    const before = await db('showtimes').orderBy('id');
+    await db('showtimes').where('id', before[0].id).update({
+      starts_at: db.raw("now() - interval '2 days'"),
+      ends_at: db.raw("now() - interval '2 days' + interval '105 minutes'"),
+    });
+    await db.seed.run();
+    const showtimes = await db('showtimes').orderBy('id');
+    assert.equal(showtimes[0].id, before[0].id);
+    assert.equal((await db('showtimes').where('starts_at', '>', db.fn.now()).count('* as count').first()).count, '4');
+    assert.deepEqual(showtimes.slice(1), before.slice(1));
+  });
+
   await t.test('rejects duplicate seats, negative prices and duplicate active pricing', async () => {
     const seat = await db('seats').first('room_id', 'row_label', 'seat_number', 'seat_type', 'pair_id');
     await assert.rejects(async () => db('seats').insert(seat), { code: '23505' });
@@ -250,6 +268,13 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
   });
 
   await t.test('serves Core API requests using the configured database', (apiTest) => checkApi(apiTest, url.href));
+
+  await t.test('serves the public showtime list', async (apiTest) => {
+    const showtimeUrl = new URL(url);
+    showtimeUrl.searchParams.set('options', `${url.searchParams.get('options')} -c TimeZone=Pacific/Auckland`);
+    const get = await startApi(apiTest, showtimeUrl.href, 'America/Los_Angeles');
+    await checkShowtimes(apiTest, db, get, assertApiError);
+  });
 
   await t.test('rolls the catalog back', async () => {
     await db.migrate.rollback(undefined, true);
