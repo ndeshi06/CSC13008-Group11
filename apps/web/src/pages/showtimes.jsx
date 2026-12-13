@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
@@ -15,7 +15,12 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { ShowtimeFilters } from "../components/showtimes/showtime-filters";
-import { fetchShowtimes } from "../lib/api";
+import {
+  fetchAllCinemas,
+  fetchMovie,
+  fetchMovies,
+  fetchShowtimes,
+} from "../lib/api";
 import {
   buildShowtimeSearchParams,
   mapApiFieldErrors,
@@ -109,6 +114,7 @@ function ShowtimeCard({ showtime, movie, cinema }) {
 
 export function Component() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [discoveredCinemaIds, setDiscoveredCinemaIds] = useState([]);
   const urlState = readShowtimeUrlState(searchParams);
   const { filters, errors: urlErrors, hasErrors: hasUrlErrors } = urlState;
 
@@ -129,7 +135,65 @@ export function Component() {
     enabled: !hasUrlErrors,
   });
 
+  const cinemasQuery = useQuery({
+    queryKey: ["cinemas", "all"],
+    queryFn: async ({ signal }) => {
+      try {
+        return await fetchAllCinemas({ signal });
+      } catch (error) {
+        if (error?.status === 404) return null;
+        throw error;
+      }
+    },
+    staleTime: 5 * 60_000,
+  });
+
+  const moviesCatalogQuery = useQuery({
+    queryKey: ["movies", { page: 1, pageSize: 100, sort: "title" }],
+    queryFn: ({ signal }) => fetchMovies({ page: 1, pageSize: 100, sort: "title" }, { signal }),
+    staleTime: 5 * 60_000,
+  });
+
   const showtimes = showtimesQuery.data?.data ?? [];
+  const catalogMovies = moviesCatalogQuery.data?.data ?? [];
+  const catalogMoviesById = new Map(catalogMovies.map((movie) => [movie.id, movie]));
+
+  // Derive unique movieIds missing from the catalog list so we reuse #14's ["movie", movieId] cache without duplicate requests.
+  const unresolvedMovieIds = Array.from(
+    new Set([
+      ...(filters.movieId ? [filters.movieId] : []),
+      ...showtimes.map((item) => item.movieId),
+    ]),
+  ).filter((movieId) => movieId && !catalogMoviesById.has(movieId));
+
+  const extraMovieQueries = useQueries({
+    queries: unresolvedMovieIds.map((movieId) => ({
+      queryKey: ["movie", movieId],
+      queryFn: ({ signal }) => fetchMovie(movieId, { signal }),
+      staleTime: 5 * 60_000,
+    })),
+  });
+
+  const moviesById = new Map(catalogMoviesById);
+  unresolvedMovieIds.forEach((movieId, index) => {
+    const movieData = extraMovieQueries[index]?.data;
+    if (movieData) moviesById.set(movieId, movieData);
+  });
+
+  const cinemas = Array.isArray(cinemasQuery.data) ? cinemasQuery.data : null;
+  const cinemasById = new Map((cinemas ?? []).map((cinema) => [cinema.id, cinema]));
+  const cinemasUnavailable =
+    cinemasQuery.data === null && !cinemasQuery.isPending && !cinemasQuery.isError;
+
+  // Keep discovered cinema IDs across filter selections when GET /cinemas is unavailable.
+  const incomingCinemaIds = showtimes.map((item) => item.cinemaId).filter(Boolean);
+  const missingDiscovered = incomingCinemaIds.filter((id) => !discoveredCinemaIds.includes(id));
+  if (missingDiscovered.length > 0) {
+    setDiscoveredCinemaIds((prev) => Array.from(new Set([...prev, ...missingDiscovered])));
+  }
+
+  const selectedMovie = filters.movieId ? (moviesById.get(filters.movieId) ?? null) : null;
+
   const pagination = showtimesQuery.data?.pagination ?? {
     page: filters.page,
     pageSize: PAGE_SIZE,
@@ -184,17 +248,31 @@ export function Component() {
         <p>Chọn rạp, ngày chiếu, định dạng và khung giờ phù hợp để đặt chỗ ngay.</p>
       </div>
 
+      {selectedMovie && (
+        <div className="selected-movie-banner" role="region" aria-label="Phim đang lọc">
+          <div className="selected-movie-info">
+            <span className="eyebrow">ĐANG XEM LỊCH CHIẾU PHIM</span>
+            <strong>{selectedMovie.title}</strong>
+          </div>
+          <div className="selected-movie-actions">
+            <Link className="text-link" to={`/movies/${selectedMovie.id}`}>
+              Xem chi tiết phim <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      )}
+
       <ShowtimeFilters
         appliedFilters={filters}
         urlErrors={urlErrors}
         apiFieldErrors={apiFieldErrors}
-        movies={[]}
-        selectedMovie={null}
-        cinemas={null}
-        discoveredCinemaIds={[]}
-        cinemasUnavailable={false}
-        cinemasError={false}
-        onRetryCinemas={() => {}}
+        movies={catalogMovies}
+        selectedMovie={selectedMovie}
+        cinemas={cinemas}
+        discoveredCinemaIds={discoveredCinemaIds}
+        cinemasUnavailable={cinemasUnavailable}
+        cinemasError={cinemasQuery.isError}
+        onRetryCinemas={() => cinemasQuery.refetch()}
         onApply={handleApplyFilters}
         onReset={handleResetFilters}
       />
@@ -297,8 +375,8 @@ export function Component() {
                     <ShowtimeCard
                       key={showtime.id}
                       showtime={showtime}
-                      movie={null}
-                      cinema={null}
+                      movie={moviesById.get(showtime.movieId) ?? null}
+                      cinema={cinemasById.get(showtime.cinemaId) ?? null}
                     />
                   ))}
                 </div>
