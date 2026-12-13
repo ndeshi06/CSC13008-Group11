@@ -9,6 +9,8 @@ export async function seed(db) {
   const comingSoonId = demoId(6);
   const endedId = demoId(7);
   const dramaGenreId = demoId(8);
+  const secondCinemaId = demoId(60);
+  const secondRoomId = demoId(61);
   const formats = ['2D', '3D', 'IMAX'];
   const seatTypes = ['standard', 'vip', 'couple'];
   const durationMinutes = 105;
@@ -17,17 +19,20 @@ export async function seed(db) {
   tomorrow.setUTCHours(12, 0, 0, 0);
 
   await db.transaction(async (trx) => {
-    await trx('cinemas').insert({
-      id: cinemaId, name: 'Cinema Demo', address: '12 Nguyễn Văn Cừ', city: 'TP. Hồ Chí Minh',
-    }).onConflict('id').ignore();
-    await trx('rooms').insert({
-      id: roomId, cinema_id: cinemaId, name: 'Phòng 1', supported_formats: formats,
-    }).onConflict('id').ignore();
+    await trx('cinemas').insert([
+      { id: cinemaId, name: 'Cinema Demo', address: '12 Nguyễn Văn Cừ', city: 'TP. Hồ Chí Minh' },
+      { id: secondCinemaId, name: 'Cinema Demo Đà Nẵng', address: '45 Bạch Đằng', city: 'Đà Nẵng' },
+    ]).onConflict('id').ignore();
+    await trx('rooms').insert([
+      { id: roomId, cinema_id: cinemaId, name: 'Phòng 1', supported_formats: formats },
+      { id: secondRoomId, cinema_id: secondCinemaId, name: 'Phòng 1', supported_formats: ['3D'] },
+    ]).onConflict('id').ignore();
     await trx('seats').insert([
       { id: demoId(10), room_id: roomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
       { id: demoId(11), room_id: roomId, row_label: 'A', seat_number: 2, seat_type: 'vip' },
       { id: demoId(12), room_id: roomId, row_label: 'B', seat_number: 1, seat_type: 'couple', pair_id: pairId },
       { id: demoId(13), room_id: roomId, row_label: 'B', seat_number: 2, seat_type: 'couple', pair_id: pairId },
+      { id: demoId(62), room_id: secondRoomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
     ]).onConflict('id').ignore();
     await trx('genres').insert([
       { id: genreId, name: 'Phiêu lưu' },
@@ -74,7 +79,7 @@ export async function seed(db) {
       { movie_id: comingSoonId, genre_id: dramaGenreId },
     ]).onConflict(['movie_id', 'genre_id']).ignore();
 
-    await trx('showtimes').insert(formats.map((format, index) => {
+    const showtimes = formats.map((format, index) => {
       const startsAt = new Date(tomorrow);
       startsAt.setUTCDate(startsAt.getUTCDate() + index);
       return {
@@ -86,7 +91,25 @@ export async function seed(db) {
         format,
         status: 'on_sale',
       };
-    })).onConflict('id').ignore();
+    });
+    const afternoon = new Date(tomorrow);
+    afternoon.setUTCHours(8, 30, 0, 0);
+    showtimes.push({
+      id: demoId(23),
+      room_id: secondRoomId,
+      movie_id: comingSoonId,
+      starts_at: afternoon,
+      ends_at: new Date(afternoon.getTime() + 112 * 60_000),
+      format: '3D',
+      status: 'on_sale',
+    });
+    // Keep future schedules and refresh expired occurrences of these seeded identities.
+    await trx('showtimes').insert(showtimes).onConflict('id').merge(['starts_at', 'ends_at'])
+      .where('showtimes.status', 'on_sale')
+      .whereColumn('showtimes.movie_id', 'excluded.movie_id')
+      .whereColumn('showtimes.room_id', 'excluded.room_id')
+      .whereColumn('showtimes.format', 'excluded.format')
+      .where('showtimes.starts_at', '<=', trx.fn.now());
 
     const pricingRules = formats.flatMap((format, formatIndex) => seatTypes.map((seatType, seatIndex) => ({
       id: demoId(30 + formatIndex * seatTypes.length + seatIndex),
@@ -96,6 +119,10 @@ export async function seed(db) {
       format,
       price: 80_000 + formatIndex * 20_000 + seatIndex * 15_000,
     })));
+    pricingRules.push({
+      id: demoId(39), cinema_id: secondCinemaId, name: '3D standard',
+      seat_type: 'standard', format: '3D', price: 105_000,
+    });
     await trx('pricing_rules').insert(pricingRules).onConflict('id').ignore();
     await trx('combos').insert({
       id: demoId(50), cinema_id: cinemaId, name: 'Combo bắp nước',
