@@ -1294,3 +1294,348 @@ footer {
     grid-template-columns: 1fr;
   }
 }
+
+/* Showtimes page: filters, day groups & cards */
+.selected-movie-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: #edf2e8;
+  border: 1px solid #d1ddca;
+}
+
+.selected-movie-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.selected-movie-info strong {
+  font-size: 18px;
+  color: #18302b;
+  overflow-wrap: anywhere;
+}
+
+.showtime-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.showtime-filter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.showtime-filter-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #183e39;
+}
+
+.showtime-tz-note {
+  font-size: 12px;
+  color: #5e7266;
+}
+
+.inline-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f2f5ee;
+  border: 1px solid #d8e1d3;
+  font-size: 12px;
+  color: #465b50;
+}
+
+.inline-notice-warn {
+  background: #fdf6e9;
+  border-color: #ead3a8;
+  color: #774e18;
+}
+
+.inline-notice-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inline-notice-action:focus-visible {
+  outline: 2px solid #287467;
+  outline-offset: 2px;
+}
+
+.showtime-filter-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.filter-field input[aria-invalid="true"],
+.filter-field select[aria-invalid="true"] {
+  border-color: #b43c32;
+  background: #fff9f8;
+}
+
+.field-error {
+  font-size: 12px;
+  color: #a93226;
+  line-height: 1.4;
+}
+
+.showtime-filter-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.time-preset-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.time-preset-btn {
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5ce;
+  background: #fff;
+  color: #365047;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.time-preset-btn:hover {
+  background: #edf2ed;
+}
+
+.time-preset-btn.is-active {
+  background: #183e39;
+  border-color: #183e39;
+  color: #fff;
+}
+
+.time-preset-btn:focus-visible {
+  outline: 2px solid #287467;
+  outline-offset: 2px;
+}
+
+.showtime-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.showtime-day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.showtime-day-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 650;
+  color: #183e39;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #dde3d9;
+}
+
+.showtime-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.showtime-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #dde3d9;
+  border-radius: 16px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.showtime-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px #183e3912;
+}
+
+.showtime-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.showtime-card-movie {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.showtime-movie-title {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: #18302b;
+  overflow-wrap: anywhere;
+}
+
+.showtime-movie-title a:hover {
+  color: #24574f;
+  text-decoration: underline;
+}
+
+.showtime-format-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.showtime-format-badge.format-2d {
+  background: #e9efe9;
+  color: #22443a;
+}
+
+.showtime-format-badge.format-3d {
+  background: #e3eef6;
+  color: #1c4c70;
+}
+
+.showtime-format-badge.format-imax {
+  background: #f6ead6;
+  color: #844e14;
+}
+
+.showtime-venue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #556a5f;
+  overflow-wrap: anywhere;
+}
+
+.showtime-time-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f5f7f2;
+  color: #183e39;
+}
+
+.showtime-clock {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+
+.showtime-card-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #edf1ea;
+}
+
+.showtime-price {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.showtime-price-label {
+  font-size: 11px;
+  color: #637068;
+}
+
+.showtime-price strong {
+  font-size: 16px;
+  font-weight: 700;
+  color: #183e39;
+}
+
+.showtime-book-btn {
+  padding: 10px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.showtime-card-skeleton {
+  min-height: 180px;
+  justify-content: center;
+}
+
+@media (max-width: 1080px) {
+  .showtime-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .showtime-filter-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .showtime-grid {
+    grid-template-columns: 1fr;
+  }
+  .showtime-filter-form {
+    grid-template-columns: 1fr;
+  }
+  .showtime-card-bottom {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .showtime-book-btn {
+    width: 100%;
+  }
+}
