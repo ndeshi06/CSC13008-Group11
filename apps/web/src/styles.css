@@ -1005,6 +1005,28 @@ footer {
   padding-top: 8px;
 }
 
+.movie-card-actions.is-single {
+  grid-template-columns: 1fr;
+}
+
+.movie-card-poster-link:focus-visible {
+  outline: 2px solid #287467;
+  outline-offset: -3px;
+}
+
+.movie-card-title,
+.movie-detail-copy h1,
+.suggestion-title,
+.movie-facts dd {
+  overflow-wrap: anywhere;
+}
+
+.movie-ended-note {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: #637068;
+}
+
 .movie-card-btn {
   padding: 9px 10px;
   font-size: 12px;
@@ -1223,6 +1245,15 @@ footer {
   .filter-field-search,
   .filter-submit-group {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 900px) {
+  .movie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .movie-facts {
+    grid-template-columns: 1fr;
   }
 }
 

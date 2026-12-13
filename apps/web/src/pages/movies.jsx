@@ -75,10 +75,19 @@ function MoviePoster({ src, title }) {
   );
 }
 
-function MovieCard({ movie }) {
+function MovieCard({ movie, catalogUrl }) {
+  const detailState = { fromCatalog: catalogUrl };
+  const isEnded = movie.status === "ended";
+
   return (
     <article className="movie-card">
-      <Link to={`/movies/${movie.id}`} className="movie-card-poster-link">
+      <Link
+        to={`/movies/${movie.id}`}
+        state={detailState}
+        className="movie-card-poster-link"
+        tabIndex={-1}
+        aria-hidden="true"
+      >
         <div className="movie-poster-frame">
           <MoviePoster src={movie.posterUrl} title={movie.title} />
           <span className="movie-age-badge" aria-label={`Phân loại độ tuổi ${movie.ageRating}`}>
@@ -99,7 +108,9 @@ function MovieCard({ movie }) {
         </div>
 
         <h2 className="movie-card-title">
-          <Link to={`/movies/${movie.id}`}>{movie.title}</Link>
+          <Link to={`/movies/${movie.id}`} state={detailState}>
+            {movie.title}
+          </Link>
         </h2>
 
         {movie.genres?.length > 0 && (
@@ -110,17 +121,26 @@ function MovieCard({ movie }) {
           Khởi chiếu: {formatReleaseDate(movie.releaseDate)}
         </p>
 
-        <div className="movie-card-actions">
+        <div className={`movie-card-actions${isEnded ? " is-single" : ""}`}>
           <Button asChild variant="outline" className="movie-card-btn">
-            <Link to={`/movies/${movie.id}`}>
+            <Link
+              to={`/movies/${movie.id}`}
+              state={detailState}
+              aria-label={`Xem chi tiết phim ${movie.title}`}
+            >
               Chi tiết <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </Button>
-          <Button asChild className="movie-card-btn">
-            <Link to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}>
-              <CalendarDays size={15} aria-hidden="true" /> Lịch chiếu
-            </Link>
-          </Button>
+          {!isEnded && (
+            <Button asChild className="movie-card-btn">
+              <Link
+                to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}
+                aria-label={`Xem lịch chiếu phim ${movie.title}`}
+              >
+                <CalendarDays size={15} aria-hidden="true" /> Lịch chiếu
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
     </article>
@@ -463,7 +483,7 @@ export function Component() {
 
           <section aria-label="Danh sách phim" className="movie-grid">
             {movies.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} />
+              <MovieCard key={movie.id} movie={movie} catalogUrl={catalogUrl} />
             ))}
           </section>
 

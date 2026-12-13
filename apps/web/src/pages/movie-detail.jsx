@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -46,6 +46,12 @@ function DetailPoster({ src, title }) {
 
 export function Component() {
   const { movieId = "" } = useParams();
+  const location = useLocation();
+  const fromCatalog =
+    typeof location.state?.fromCatalog === "string" &&
+    location.state.fromCatalog.startsWith("/movies")
+      ? location.state.fromCatalog
+      : "/movies";
   const validMovieId = isUuid(movieId);
 
   const { data: movie, isPending, isError, error, refetch } = useQuery({
@@ -57,7 +63,7 @@ export function Component() {
   if (!validMovieId) {
     return (
       <div className="container catalog-page">
-        <Link className="back-link" to="/movies">
+        <Link className="back-link" to={fromCatalog}>
           <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách phim
         </Link>
         <section className="state-panel" role="alert">
@@ -68,7 +74,7 @@ export function Component() {
           <p>Mã phim trong địa chỉ không đúng định dạng. Vui lòng chọn lại từ danh sách phim.</p>
           <div className="state-actions">
             <Button asChild>
-              <Link to="/movies">Về danh sách phim</Link>
+              <Link to={fromCatalog}>Về danh sách phim</Link>
             </Button>
           </div>
         </section>
@@ -79,7 +85,7 @@ export function Component() {
   if (isPending) {
     return (
       <div className="container catalog-page" role="status" aria-label="Đang tải thông tin phim">
-        <Link className="back-link" to="/movies">
+        <Link className="back-link" to={fromCatalog}>
           <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách phim
         </Link>
         <div className="movie-detail-layout movie-detail-skeleton" aria-hidden="true">
@@ -113,7 +119,7 @@ export function Component() {
 
     return (
       <div className="container catalog-page">
-        <Link className="back-link" to="/movies">
+        <Link className="back-link" to={fromCatalog}>
           <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách phim
         </Link>
         <section className="state-panel" role="alert">
@@ -132,7 +138,7 @@ export function Component() {
               </Button>
             )}
             <Button asChild variant={canRetry ? "outline" : "default"}>
-              <Link to="/movies">Về danh sách phim</Link>
+              <Link to={fromCatalog}>Về danh sách phim</Link>
             </Button>
           </div>
         </section>
@@ -140,9 +146,11 @@ export function Component() {
     );
   }
 
+  const isEnded = movie.status === "ended";
+
   return (
     <div className="container catalog-page">
-      <Link className="back-link" to="/movies">
+      <Link className="back-link" to={fromCatalog}>
         <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách phim
       </Link>
 
@@ -191,13 +199,17 @@ export function Component() {
           </section>
 
           <div className="movie-detail-actions">
-            <Button asChild>
-              <Link to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}>
-                <CalendarDays size={17} aria-hidden="true" /> Xem lịch chiếu phim này
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/movies">Khám phá phim khác</Link>
+            {isEnded ? (
+              <p className="movie-ended-note">Phim này đã kết thúc lịch chiếu tại hệ thống rạp.</p>
+            ) : (
+              <Button asChild>
+                <Link to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}>
+                  <CalendarDays size={17} aria-hidden="true" /> Xem lịch chiếu phim này
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant={isEnded ? "default" : "outline"}>
+              <Link to={fromCatalog}>Khám phá phim khác</Link>
             </Button>
           </div>
         </div>
