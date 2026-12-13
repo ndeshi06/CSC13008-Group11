@@ -12,7 +12,7 @@ import { checkShowtimes } from './showtimes-cases.js';
 const catalogCounts = {
   cinemas: 2,
   rooms: 2,
-  seats: 5,
+  seats: 13,
   genres: 2,
   movies: 4,
   movie_genres: 3,

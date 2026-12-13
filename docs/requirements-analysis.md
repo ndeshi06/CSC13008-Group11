@@ -48,7 +48,7 @@ Trang chủ có nội dung giới thiệu; mọi trang tính năng hiển thị 
 ## Những việc cần nhóm chốt
 
 1. Review prefix `/api/v1`, UUID, envelope, status/error codes trong contract.
-2. TTL hold 5 phút, giới hạn 8 ghế, quy tắc ghế lẻ/ghế đôi, chính sách hủy trước 60 phút là **đề xuất**, không phải số liệu bắt buộc từ ảnh đề bài.
+2. TTL hold 5 phút, giới hạn 8 ghế, quy tắc ghế lẻ/ghế đôi đã chốt trong service-contracts.md; chính sách hủy trước 60 phút là **đề xuất**, không phải số liệu bắt buộc từ ảnh đề bài.
 3. Cách deploy cùng site cho refresh SameSite=Strict khi SPA/API ở khác origin; local 127.0.0.1/localhost phải thống nhất khi tích hợp cookie.
 4. Endpoints quản trị CRUD và DTO phòng chiếu/bảng giá/user đã đề xuất trong OpenAPI; quyền staff/manager và chính sách sửa/xóa cần người phụ trách backend review, chưa coi đây là contract đã thống nhất.
 5. Mỗi người nhận một feature module; chốt contract qua PR trước khi FE/BE implement payload lệch nhau.

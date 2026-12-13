@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { BookingError, bookingService } from './booking-service.js';
+import { parseHoldBody } from './hold-validation.js';
 import { getMovie, listMovies, parseMovieQuery } from './movies.js';
 import { isUuid } from './query-validation.js';
 import { listShowtimes, parseShowtimeQuery } from './showtimes.js';
@@ -11,6 +14,16 @@ const bodyErrors = new Map([
   ['encoding.unsupported', [415, 'UNSUPPORTED_MEDIA_TYPE', 'Unsupported request encoding.']],
   ['request.aborted', [400, 'BAD_REQUEST', 'Incomplete request body.']],
   ['request.size.invalid', [400, 'BAD_REQUEST', 'Invalid request body size.']],
+]);
+
+const bookingStatuses = new Map([
+  ['NOT_FOUND', 404],
+  ['SEAT_UNAVAILABLE', 409],
+  ['HOLD_EXPIRED', 409],
+  ['IDEMPOTENCY_CONFLICT', 409],
+  ['INVALID_SEAT_SELECTION', 422],
+  ['NOT_IMPLEMENTED', 501],
+  ['SERVICE_UNAVAILABLE', 503],
 ]);
 
 function trackRequest(req, res, next) {
@@ -48,6 +61,10 @@ function handleError(error, _req, res, next) {
     return sendError(res, 400, 'BAD_REQUEST', 'Invalid URL encoding.');
   }
 
+  if (error instanceof BookingError && bookingStatuses.has(error.code)) {
+    return sendError(res, bookingStatuses.get(error.code), error.code, error.message, error.details);
+  }
+
   const errorHeader = String(error);
   const stack = error.stack?.startsWith(errorHeader + '\n')
     ? error.stack.slice(errorHeader.length + 1)
@@ -62,9 +79,21 @@ function handleError(error, _req, res, next) {
   return sendError(res, 500, 'INTERNAL_ERROR', 'An unexpected error occurred.');
 }
 
-export function createApp() {
+function noStore(_req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  next();
+}
+
+export function createApp({ bookings = bookingService } = {}) {
   const app = express();
   const api = express.Router();
+  const holdLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, res) => sendError(res, 429, 'RATE_LIMITED', 'Too many requests.'),
+  });
 
   app.disable('x-powered-by');
   app.use(trackRequest);
@@ -97,6 +126,36 @@ export function createApp() {
       return sendError(res, 400, 'BAD_REQUEST', 'Invalid showtime list query.', details);
     }
     return res.json(await listShowtimes(req.app.locals.db, options));
+  });
+
+  api.get('/showtimes/:showtimeId/seats', noStore, async (req, res) => {
+    const { showtimeId } = req.params;
+    if (!isUuid(showtimeId)) {
+      return sendError(res, 400, 'BAD_REQUEST', 'showtimeId must be a UUID.');
+    }
+    return res.json(await bookings.getSeatMap(req.app.locals.db, { showtimeId: showtimeId.toLowerCase() }));
+  });
+
+  api.post('/bookings/holds', noStore, holdLimit, async (req, res) => {
+    if (req.get('authorization') !== undefined) {
+      return sendError(res, 401, 'UNAUTHENTICATED', 'Authentication is not supported yet.');
+    }
+    if (!req.is('application/json')) {
+      return sendError(res, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json.');
+    }
+    const idempotencyKey = req.get('idempotency-key');
+    if (!isUuid(idempotencyKey)) {
+      return sendError(res, 400, 'BAD_REQUEST', 'Idempotency-Key must be a UUID.');
+    }
+    const { options, details } = parseHoldBody(req.body);
+    if (details.length) {
+      return sendError(res, 422, 'VALIDATION_ERROR', 'Invalid hold request.', details);
+    }
+    const result = await bookings.createHold(req.app.locals.db, {
+      ...options,
+      idempotencyKey: idempotencyKey.toLowerCase(),
+    });
+    return res.status(201).json(result);
   });
 
   app.use('/api/v1', express.json({ limit: '100kb' }), api);

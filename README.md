@@ -90,7 +90,7 @@ Với Docker Compose, chạy từ thư mục gốc:
 ```bash
 cp .env.example .env
 cp services/api/.env.example services/api/.env
-docker compose up -d --build
+docker compose up -d --build core-db core-db-init
 docker compose wait core-db-init
 docker compose logs core-db-init
 ```
@@ -121,6 +121,26 @@ chúng. Chạy lại seed để bổ sung các bản ghi demo còn thiếu và d
 đã qua còn ở trạng thái `on_sale` sang lịch tương lai.
 [Kiểm thử PostgreSQL](#kiểm-thử-postgresql) dùng database riêng và được chạy trong CI.
 [ERD và các quyết định cần review](docs/database-erd.md).
+
+### Chạy Core API bằng Docker Compose
+
+Sau khi tạo `.env` ở thư mục gốc, lệnh sau chạy database, migration, seed và Core API
+tại `127.0.0.1:3000` (đổi cổng bằng `CORE_API_PORT`). Dừng `npm run dev:api` trước để
+tránh trùng cổng.
+
+```bash
+docker compose up -d --build
+
+curl -i http://localhost:3000/api/v1/showtimes/5db5b71b-e7bd-4708-a970-000000000020/seats
+
+curl -i http://localhost:3000/api/v1/bookings/holds \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 8b04a1bc-af8f-4f20-86c4-542c4f910001' \
+  -d '{"showtimeId":"5db5b71b-e7bd-4708-a970-000000000020","seatIds":["5db5b71b-e7bd-4708-a970-000000000010"]}'
+```
+
+Cả hai endpoint trả `501 NOT_IMPLEMENTED` cho đến khi booking module được tích hợp.
+[Contract giữ ghế](docs/service-contracts.md#sơ-đồ-ghế-và-giữ-ghế-w3-03).
 
 ### Kiểm thử PostgreSQL
 

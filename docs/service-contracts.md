@@ -73,11 +73,35 @@ Danh sách GET /movies:
 {"data":[],"pagination":{"page":1,"pageSize":20,"total":0}}
 ```
 
+## Sơ đồ ghế và giữ ghế (W3-03)
+
+**Trạng thái:** đã chốt cho W3-03. Route và validation đã có; logic ghế do booking module cung cấp, chưa tích hợp thì trả 501 `NOT_IMPLEMENTED`.
+
+| Nội dung | Quyết định |
+| --- | --- |
+| Hold TTL | 5 phút theo đồng hồ database, không gia hạn |
+| Số ghế mỗi request | 1–8, không trùng |
+| Ghế đôi | Phải gửi đủ cả hai ghế cùng `pairId`, sai trả 422 `INVALID_SEAT_SELECTION` |
+| Ghế lẻ | Không để lựa chọn tạo ra ghế trống đơn lẻ, sai trả 422 `INVALID_SEAT_SELECTION` (xem bên dưới) |
+| Seat status | `available`, `held`, `booked`, `unavailable`; hold hết hạn hiển thị `available` |
+| Response | Schema `SeatMap` và `HoldResult` trong OpenAPI |
+| Idempotency-Key | UUID, lưu ít nhất 24 giờ cùng hash của `showtimeId` và `seatIds` đã sắp xếp; cùng body trả lại kết quả cũ, khác body trả 409 `IDEMPOTENCY_CONFLICT` |
+| Guest token | Opaque, `base64url(HMAC-SHA256(GUEST_TOKEN_SECRET, bookingId))`, scope đúng một booking, chỉ lưu SHA-256, hết hạn cùng hold; gửi bằng Bearer, không đưa vào URL, log, localStorage |
+| Retry | Chỉ khi lỗi mạng/500/503, tối đa 2 lần, cùng key và body; 429 chờ theo `Retry-After` |
+| Hold hết hạn | Giải phóng trong transaction giữ ghế tiếp theo |
+| Rate limit | 10 request/phút/IP cho `POST /bookings/holds` |
+
+**Quy tắc ghế lẻ.** Xét từng hàng, chỉ với ghế `standard` và `vip`. Số ghế không liên tiếp, đầu hàng, ghế đôi và ghế không `available` đều là biên. Từ chối khi sau lựa chọn còn một ghế `available` bị kẹp giữa hai biên và ít nhất một phía là ghế vừa chọn. Ngoại lệ: đoạn trống ban đầu chỉ có 2 ghế thì được chọn 1. Ghế đã lẻ từ trước không tính.
+
+**Replay.** `GUEST_TOKEN_SECRET` dài tối thiểu 32 byte, lấy từ biến môi trường. Server tính lại `guestToken` từ booking ID nên replay trả đúng token cũ. Ai có `Idempotency-Key` và body đều nhận được token, vì vậy client sinh key ngẫu nhiên (UUID v4), server không log key. Replay sau khi hold hết hạn trả 409 `HOLD_EXPIRED`.
+
+Booking module cung cấp `getSeatMap(db, { showtimeId })` và `createHold(db, { showtimeId, seatIds, idempotencyKey })`, trả đúng `SeatMap` và `HoldResult`, báo lỗi bằng `BookingError(code, message, details)`.
+
 ## Vòng đời booking và polling
 
 `held → pending_payment → confirmed`. Hold hết hạn → expired; payment failed có thể tạo phiên mới nếu còn thời hạn; cancel hợp lệ → cancelled. Trạng thái payment riêng: pending → succeeded/failed/expired. Chỉ webhook đã xác minh và transaction core mới chuyển confirmed/phát vé; không tin kết quả redirect hoặc client simulate.
 
-- Đề xuất hold 5 phút, tối đa 8 ghế; ghế đôi phải đủ pair, không để ghế lẻ theo quy tắc backend. Các con số này cần nhóm review.
+- Hold 5 phút, tối đa 8 ghế; ghế đôi phải đủ pair, không để ghế lẻ (xem mục Sơ đồ ghế và giữ ghế).
 - Ghế đọc mỗi 5 giây khi trang đang hiển thị, cleanup khi rời route; 409 thì refresh SeatMap và yêu cầu chọn lại. WebSocket là mở rộng.
 - Payment polling mỗi 2 giây, dừng terminal/hết hạn; sau succeeded tiếp tục xác nhận booking ở API với giới hạn chờ 30 giây, sau đó hiển thị pending và cho tra cứu lại, không tự báo thành công.
 - Booking PATCH không gia hạn TTL; tạo payment session chỉ khi hold còn hạn. Phiên không dài hơn thời hạn giữ ghế.

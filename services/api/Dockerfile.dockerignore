@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!services/
+services/*
+!services/api/
+services/api/*
+!services/api/package.json
+!services/api/src/
+!services/api/src/**

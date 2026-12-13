@@ -1219,34 +1219,100 @@
                   "$ref": "#/components/schemas/SeatMap"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
             }
           },
           "400": {
-            "$ref": "#/components/responses/ApiError"
-          },
-          "401": {
-            "$ref": "#/components/responses/ApiError"
-          },
-          "403": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "showtimeId không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "showtimeId must be a UUID."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/ApiError"
-          },
-          "409": {
-            "$ref": "#/components/responses/ApiError"
-          },
-          "422": {
-            "$ref": "#/components/responses/ApiError"
-          },
-          "429": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Không tìm thấy suất chiếu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Showtime not found."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "500": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Lỗi nội bộ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "An unexpected error occurred."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Tạm thời: booking module chưa được tích hợp.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_IMPLEMENTED",
+                    "message": "Booking module is not available yet."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "503": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Dịch vụ tạm không khả dụng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "SERVICE_UNAVAILABLE",
+                    "message": "Service is unavailable."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           }
         },
         "security": [],
@@ -1361,43 +1427,216 @@
                   "$ref": "#/components/schemas/HoldResult"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
             }
           },
           "400": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "JSON hỏng hoặc Idempotency-Key không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Idempotency-Key must be a UUID."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "401": {
-            "$ref": "#/components/responses/ApiError"
-          },
-          "403": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Header Authorization chưa được hỗ trợ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHENTICATED",
+                    "message": "Authentication is not supported yet."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Không tìm thấy suất chiếu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Showtime not found."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "409": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "SEAT_UNAVAILABLE, HOLD_EXPIRED hoặc IDEMPOTENCY_CONFLICT.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "SEAT_UNAVAILABLE",
+                    "message": "Một hoặc nhiều ghế vừa được chọn."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body vượt 100 KB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "PAYLOAD_TOO_LARGE",
+                    "message": "Request body is too large."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type, charset hoặc encoding không được hỗ trợ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNSUPPORTED_MEDIA_TYPE",
+                    "message": "Content-Type must be application/json."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "422": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "VALIDATION_ERROR hoặc INVALID_SEAT_SELECTION.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Invalid hold request."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "429": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Vượt giới hạn giữ ghế.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "RATE_LIMITED",
+                    "message": "Too many requests."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Số giây cần chờ."
+              }
+            }
           },
           "500": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Lỗi nội bộ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "INTERNAL_ERROR",
+                    "message": "An unexpected error occurred."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Tạm thời: booking module chưa được tích hợp.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_IMPLEMENTED",
+                    "message": "Booking module is not available yet."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           },
           "503": {
-            "$ref": "#/components/responses/ApiError"
+            "description": "Dịch vụ tạm không khả dụng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "SERVICE_UNAVAILABLE",
+                    "message": "Service is unavailable."
+                  },
+                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
+                }
+              }
+            }
           }
         },
         "security": [
-          {},
-          {
-            "bearerAuth": []
-          }
+          {}
         ],
-        "description": "Đề xuất TTL 5 phút, tối đa 8 ghế, không tự gia hạn. Ghế đôi chọn đủ pair, kiểm tra ghế lẻ server-side. 409 SEAT_UNAVAILABLE, 422 INVALID_SEAT_SELECTION. Khách chưa đăng nhập nhận guestToken. Quy tắc cần nhóm chốt trước implement.",
+        "description": "Khách vãng lai gọi không cần Authorization và nhận guestToken. Customer JWT chưa được hỗ trợ: request có header Authorization nhận 401. Tối đa 8 ghế, TTL 5 phút, không tự gia hạn. Giới hạn 10 request/phút/IP. Ghế đôi phải đủ pair, không để ghế lẻ. Quy tắc chi tiết xem docs/service-contracts.md.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1424,6 +1663,12 @@
                 "required": [
                   "showtimeId",
                   "seatIds"
+                ]
+              },
+              "example": {
+                "showtimeId": "5db5b71b-e7bd-4708-a970-000000000020",
+                "seatIds": [
+                  "5db5b71b-e7bd-4708-a970-000000000010"
                 ]
               }
             }
