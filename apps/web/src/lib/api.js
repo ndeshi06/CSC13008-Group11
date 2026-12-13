@@ -89,3 +89,35 @@ export function fetchMovie(movieId, options = {}) {
     signal: options.signal,
   });
 }
+
+export function fetchShowtimes(
+  { movieId, cinemaId, date, format, timeFrom, timeTo, page, pageSize } = {},
+  options = {},
+) {
+  return apiGet("/showtimes", {
+    params: { movieId, cinemaId, date, format, timeFrom, timeTo, page, pageSize },
+    signal: options.signal,
+  });
+}
+
+export function fetchCinemas({ page, pageSize, city } = {}, options = {}) {
+  return apiGet("/cinemas", {
+    params: { page, pageSize, city },
+    signal: options.signal,
+  });
+}
+
+export async function fetchAllCinemas(options = {}) {
+  const pageSize = 100;
+  const firstPage = await fetchCinemas({ page: 1, pageSize }, options);
+  const cinemas = [...(firstPage?.data ?? [])];
+  const total = firstPage?.pagination?.total ?? cinemas.length;
+  const totalPages = Math.min(10, Math.ceil(total / pageSize));
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await fetchCinemas({ page, pageSize }, options);
+    cinemas.push(...(nextPage?.data ?? []));
+  }
+
+  return cinemas;
+}
