@@ -7,7 +7,8 @@ import {
 } from "../apps/web/src/app/routes.js";
 
 const DEMO_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000004";
-const SECOND_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000099";
+const SECOND_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000006";
+const ENDED_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000007";
 
 const DEMO_POSTER_SVG =
   "data:image/svg+xml;utf8," +
@@ -30,17 +31,48 @@ const MOCK_MOVIES = [
   },
   {
     id: SECOND_MOVIE_ID,
-    title: "Ánh đèn sân khấu",
-    slug: "anh-den-san-khau",
-    synopsis: "Câu chuyện về những người trẻ theo đuổi điện ảnh.",
-    durationMinutes: 118,
+    title: "Ga cuối mùa đông",
+    slug: "ga-cuoi-mua-dong",
+    synopsis: "Hai người bạn gặp lại nhau tại một ga tàu miền núi.",
+    durationMinutes: 112,
     ageRating: "T13",
-    genres: ["Tâm lý", "Âm nhạc"],
+    genres: ["Phiêu lưu", "Tâm lý"],
     posterUrl: DEMO_POSTER_SVG,
     releaseDate: "2026-12-20",
     status: "coming_soon",
   },
+  {
+    id: ENDED_MOVIE_ID,
+    title: "Trạm ký ức",
+    slug: "tram-ky-uc",
+    synopsis: "Một nhiếp ảnh gia trở về quê nhà để tìm lại những bức ảnh cũ.",
+    durationMinutes: 96,
+    ageRating: "P",
+    genres: ["Tâm lý"],
+    posterUrl: DEMO_POSTER_SVG,
+    releaseDate: "2026-11-15",
+    status: "ended",
+  },
 ];
+
+function buildPaginatedMockMovies(count = 14) {
+  const extra = Array.from({ length: Math.max(0, count - MOCK_MOVIES.length) }, (_, idx) => {
+    const num = idx + 10;
+    return {
+      id: `5db5b71b-e7bd-4708-a970-${String(num).padStart(12, "0")}`,
+      title: `Phim mẫu số ${num}`,
+      slug: `phim-mau-so-${num}`,
+      synopsis: `Nội dung phim mẫu ${num}.`,
+      durationMinutes: 100 + idx,
+      ageRating: "P",
+      genres: ["Phiêu lưu"],
+      posterUrl: DEMO_POSTER_SVG,
+      releaseDate: `2026-10-${String(10 + idx).padStart(2, "0")}`,
+      status: "now_showing",
+    };
+  });
+  return [...MOCK_MOVIES, ...extra];
+}
 
 async function mockMoviesApi(page, movies = MOCK_MOVIES) {
   await page.route("**/api/v1/movies**", async (route) => {
@@ -185,9 +217,9 @@ test("movies list, search/filter URL persistence, detail and showtimes link", as
   await expect(page.getByLabel("Tìm theo tên phim")).toHaveValue("Chuyến");
   await expect(page.getByLabel("Trạng thái")).toHaveValue("now_showing");
   await expect(page.getByRole("heading", { level: 2, name: "Chuyến tàu đêm" })).toBeVisible();
-  await expect(page.getByText("Ánh đèn sân khấu")).toHaveCount(0);
+  await expect(page.getByText("Ga cuối mùa đông")).toHaveCount(0);
 
-  // Navigate to detail and then to showtimes filtered by movieId
+  // Navigate to detail, verify back-link preserves catalog filters, then go to showtimes
   await page.getByRole("link", { name: "Chuyến tàu đêm", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/movies/${DEMO_MOVIE_ID}$`));
   await expect(
@@ -195,8 +227,56 @@ test("movies list, search/filter URL persistence, detail and showtimes link", as
   ).toBeVisible();
   await expect(page.getByAltText("Poster phim Chuyến tàu đêm")).toBeVisible();
 
+  await page.getByRole("link", { name: /Quay lại danh sách phim/i }).click();
+  await expect(page).toHaveURL(/\/movies\?.*q=Chuy.*status=now_showing/);
+
+  await page.getByRole("link", { name: "Chuyến tàu đêm", exact: true }).click();
   await page.getByRole("link", { name: /Xem lịch chiếu phim này/i }).click();
   await expect(page).toHaveURL(new RegExp(`/showtimes\\?movieId=${DEMO_MOVIE_ID}$`));
+});
+
+test("movies keyboard autocomplete, pagination recovery, invalid UUID and ended movie", async ({
+  page,
+}) => {
+  const movieRequests = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/v1/movies")) movieRequests.push(req.url());
+  });
+  await mockMoviesApi(page, buildPaginatedMockMovies(14));
+
+  // Malformed UUID should not issue an API request
+  await page.goto("/movies/not-a-valid-uuid");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Đường dẫn phim không hợp lệ" }),
+  ).toBeVisible();
+  expect(movieRequests).toEqual([]);
+
+  // Ended movie hides showtimes CTA
+  await page.goto(`/movies/${ENDED_MOVIE_ID}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Trạm ký ức" }),
+  ).toBeVisible();
+  await expect(page.getByText(/đã kết thúc lịch chiếu/i)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Xem lịch chiếu/i })).toHaveCount(0);
+
+  // Pagination & out-of-range page recovery
+  await page.goto("/movies?page=99");
+  await expect(page).toHaveURL(/\/movies\?page=2$/);
+  await expect(page.getByText("Trang 2 / 2")).toBeVisible();
+
+  await page.getByRole("button", { name: /Trang trước/i }).click();
+  await expect(page).toHaveURL(/\/movies$/);
+  await expect(page.getByText("Trang 1 / 2")).toBeVisible();
+
+  // Keyboard autocomplete: ArrowDown + Enter selects movie
+  const searchBox = page.getByLabel("Tìm theo tên phim");
+  await searchBox.fill("Chuyến");
+  const option = page.getByRole("option", { name: /Chuyến tàu đêm/i });
+  await expect(option).toBeVisible();
+  await searchBox.press("ArrowDown");
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  await searchBox.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/movies/${DEMO_MOVIE_ID}$`));
 });
 
 test("movies empty, API error and 404 detail states", async ({ page }) => {
