@@ -18,6 +18,7 @@
     "build": "npm run build --workspace @cinema/web",
     "preview": "npm run preview --workspace @cinema/web --",
     "lint": "npm run lint --workspaces --if-present",
+    "test:web": "npm run test --workspace @cinema/web",
     "test:e2e": "playwright test",
     "contract:lint": "redocly lint docs/api/openapi.json",
     "test:api": "node --test services/payment/test/health.test.js services/notification/test/health.test.js services/api/test/booking-routes.test.js",

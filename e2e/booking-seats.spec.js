@@ -1,0 +1,533 @@
+import { test, expect } from "@playwright/test";
+
+const SHOWTIME_ID = "5db5b71b-e7bd-4708-a970-000000000020";
+const PAIR_ID = "5db5b71b-e7bd-4708-a970-000000000005";
+
+const SEAT_A1 = "5db5b71b-e7bd-4708-a970-000000000010";
+const SEAT_A2 = "5db5b71b-e7bd-4708-a970-000000000011";
+const SEAT_B1 = "5db5b71b-e7bd-4708-a970-000000000012";
+const SEAT_B2 = "5db5b71b-e7bd-4708-a970-000000000013";
+
+function buildDemoSeats() {
+  return [
+    {
+      id: SEAT_A1,
+      row: "A",
+      number: 1,
+      type: "standard",
+      pairId: null,
+      status: "available",
+      price: 80_000,
+    },
+    {
+      id: SEAT_A2,
+      row: "A",
+      number: 2,
+      type: "vip",
+      pairId: null,
+      status: "available",
+      price: 95_000,
+    },
+    {
+      id: SEAT_B1,
+      row: "B",
+      number: 1,
+      type: "couple",
+      pairId: PAIR_ID,
+      status: "available",
+      price: 110_000,
+    },
+    {
+      id: SEAT_B2,
+      row: "B",
+      number: 2,
+      type: "couple",
+      pairId: PAIR_ID,
+      status: "available",
+      price: 110_000,
+    },
+    ...Array.from({ length: 8 }, (_, idx) => {
+      const number = idx + 1;
+      let status = "available";
+      if (number === 6) status = "held";
+      if (number === 7) status = "booked";
+      if (number === 8) status = "unavailable";
+      return {
+        id: `5db5b71b-e7bd-4708-a970-${String(70 + idx).padStart(12, "0")}`,
+        row: "C",
+        number,
+        type: "standard",
+        pairId: null,
+        status,
+        price: 80_000,
+      };
+    }),
+  ];
+}
+
+function buildSeatMapPayload(seats = buildDemoSeats(), version = 1) {
+  return {
+    showtimeId: SHOWTIME_ID,
+    version,
+    updatedAt: "2026-12-20T12:00:00Z",
+    seats,
+  };
+}
+
+test("renders API seat statuses, toggles multiple & couple seats, blocks unavailable seats and holds with Idempotency-Key", async ({
+  page,
+}) => {
+  let seatsState = buildDemoSeats();
+  let version = 1;
+  const holdRequests = [];
+
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(buildSeatMapPayload(seatsState, version)),
+    });
+  });
+
+  await page.route("**/api/v1/bookings/holds", async (route) => {
+    const req = route.request();
+    const headers = req.headers();
+    const body = JSON.parse(req.postData() || "{}");
+    holdRequests.push({ headers, body });
+
+    version += 1;
+    seatsState = seatsState.map((seat) =>
+      body.seatIds.includes(seat.id) ? { ...seat, status: "held" } : seat,
+    );
+
+    const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        booking: {
+          id: "8b04a1bc-af8f-4f20-86c4-542c4f910004",
+          bookingCode: "CNM8A24B",
+          showtimeId: SHOWTIME_ID,
+          status: "held",
+          seatIds: body.seatIds,
+          combos: [],
+          total: 315_000,
+          currency: "VND",
+          expiresAt,
+          canCancel: true,
+          createdAt: new Date().toISOString(),
+        },
+        guestToken: "secret-guest-token-demo",
+      }),
+    });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Chọn ghế" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Còn trống\s*9\s*\/\s*12\s*ghế/i)).toBeVisible();
+
+  // Ghế không khả dụng (held, booked, unavailable) bị vô hiệu hóa
+  await expect(page.getByRole("button", { name: /Ghế C6,.*Đang được giữ/i })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Ghế C7,.*Đã đặt/i })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Ghế C8,.*Không khả dụng/i })).toBeDisabled();
+
+  // Chọn ghế VIP A2 và cặp ghế đôi B1-B2
+  const seatA2 = page.getByRole("button", { name: /^Ghế A2,/i });
+  const seatB1 = page.getByRole("button", { name: /^Ghế B1\b/i });
+  const seatB2 = page.getByRole("button", { name: /^Ghế B2\b/i });
+
+  await seatA2.click();
+  await expect(seatA2).toHaveAttribute("aria-pressed", "true");
+
+  await seatB1.click();
+  await expect(seatB1).toHaveAttribute("aria-pressed", "true");
+  await expect(seatB2).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("3 / 8 ghế")).toBeVisible();
+
+  // Bỏ chọn rồi chọn lại để xác nhận toggle hai chiều
+  await seatA2.click();
+  await expect(seatA2).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByText("2 / 8 ghế")).toBeVisible();
+  await seatA2.click();
+  await expect(page.getByText("3 / 8 ghế")).toBeVisible();
+
+  // Gửi yêu cầu giữ ghế
+  await page.getByRole("button", { name: "Giữ ghế (3)" }).click();
+
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Giữ ghế thành công" }),
+  ).toBeVisible();
+  await expect(page.getByText("CNM8A24B")).toBeVisible();
+  await expect(page.getByText(/315\.000/)).toBeVisible();
+  await expect(page.getByLabel(/Thời gian giữ ghế còn lại/i)).toBeVisible();
+
+  // Kiểm tra contract header & body
+  expect(holdRequests).toHaveLength(1);
+  expect(holdRequests[0].headers["idempotency-key"]).toMatch(
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,
+  );
+  expect(holdRequests[0].headers.authorization).toBeUndefined();
+  expect(holdRequests[0].body).toEqual({
+    showtimeId: SHOWTIME_ID,
+    seatIds: [SEAT_A2, SEAT_B1, SEAT_B2],
+  });
+
+  // Đảm bảo guestToken không bị lưu vào URL, localStorage hay sessionStorage
+  expect(page.url()).not.toContain("secret-guest-token-demo");
+  const storageSnapshot = await page.evaluate(() => ({
+    local: JSON.stringify(window.localStorage),
+    session: JSON.stringify(window.sessionStorage),
+  }));
+  expect(storageSnapshot.local).not.toContain("secret-guest-token-demo");
+  expect(storageSnapshot.session).not.toContain("secret-guest-token-demo");
+
+  // Chuyển sang bước 2 rồi quay lại bước 1 vẫn giữ được trạng thái activeHold trong bộ nhớ
+  await page.getByRole("link", { name: /Tiếp tục chọn bắp nước/i }).click();
+  await expect(page).toHaveURL(`/booking/${SHOWTIME_ID}/combos`);
+  await page.getByRole("link", { name: "1. Chọn ghế" }).click();
+  await expect(page.getByText("CNM8A24B")).toBeVisible();
+});
+
+test("handles 409 Conflict by refreshing seat map, pruning taken seat and succeeding on re-selection", async ({
+  page,
+}) => {
+  let seatsState = buildDemoSeats();
+  let version = 1;
+  let holdAttempt = 0;
+  const usedIdempotencyKeys = [];
+
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(buildSeatMapPayload(seatsState, version)),
+    });
+  });
+
+  await page.route("**/api/v1/bookings/holds", async (route) => {
+    holdAttempt += 1;
+    const req = route.request();
+    usedIdempotencyKeys.push(req.headers()["idempotency-key"]);
+    const body = JSON.parse(req.postData() || "{}");
+
+    if (holdAttempt === 1) {
+      // Giả lập A1 vừa bị người khác đặt trước đó vài mili-giây
+      version = 2;
+      seatsState = seatsState.map((seat) =>
+        seat.id === SEAT_A1 ? { ...seat, status: "booked" } : seat,
+      );
+      return route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "SEAT_UNAVAILABLE",
+            message: "Một hoặc nhiều ghế vừa được chọn.",
+          },
+          requestId: "req-conflict-409",
+        }),
+      });
+    }
+
+    version = 3;
+    seatsState = seatsState.map((seat) =>
+      body.seatIds.includes(seat.id) ? { ...seat, status: "held" } : seat,
+    );
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        booking: {
+          id: "8b04a1bc-af8f-4f20-86c4-542c4f910099",
+          bookingCode: "CNM99999",
+          showtimeId: SHOWTIME_ID,
+          status: "held",
+          seatIds: body.seatIds,
+          combos: [],
+          total: 95_000,
+          currency: "VND",
+          expiresAt: null,
+          canCancel: true,
+          createdAt: "2026-12-20T12:00:00Z",
+        },
+        guestToken: "guest-token-after-409",
+      }),
+    });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+
+  await page.getByRole("button", { name: /Ghế A1,/i }).click();
+  await page.getByRole("button", { name: /Ghế A2,/i }).click();
+  await page.getByRole("button", { name: "Giữ ghế (2)" }).click();
+
+  // Hiển thị thông báo xung đột 409 và sơ đồ ghế đã cập nhật A1 sang Đã đặt
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Ghế vừa được khách khác chọn" }),
+  ).toBeVisible();
+  await expect(page.getByText(/req-conflict-409/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ghế A1,.*Đã đặt/i })).toBeDisabled();
+
+  // A2 vẫn còn trống nên không bị mất lựa chọn của người dùng
+  await expect(page.getByRole("button", { name: /Ghế A2,/i })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Giữ ghế (1)" })).toBeEnabled();
+
+  // Gửi lại với lựa chọn mới dùng Idempotency-Key mới và thành công (kể cả khi expiresAt = null)
+  await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
+  await expect(page.getByText("CNM99999")).toBeVisible();
+  expect(usedIdempotencyKeys).toHaveLength(2);
+  expect(usedIdempotencyKeys[0]).not.toEqual(usedIdempotencyKeys[1]);
+});
+
+test("polls seat status without overwriting user selection and stops polling when tab is hidden or route changes", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-20T12:00:00Z") });
+
+  let requestCount = 0;
+  let scenario = "initial";
+
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, async (route) => {
+    requestCount += 1;
+
+    if (scenario === "c5-held") {
+      const updated = buildDemoSeats().map((seat) =>
+        seat.row === "C" && seat.number === 5 ? { ...seat, status: "held" } : seat,
+      );
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(buildSeatMapPayload(updated, 2)),
+      });
+    }
+
+    if (scenario === "stale-v1") {
+      // Bản tin trễ có version = 1 (< version = 2 đang lưu) không được phép ghi đè C5 về available
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(buildSeatMapPayload(buildDemoSeats(), 1)),
+      });
+    }
+
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(buildSeatMapPayload(buildDemoSeats(), 1)),
+    });
+  });
+
+  await page.route("**/api/v1/movies**", async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [],
+        pagination: { page: 1, pageSize: 12, total: 0 },
+      }),
+    });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+  const seatA1 = page.getByRole("button", { name: /^Ghế A1,/i });
+  await expect(seatA1).toBeVisible();
+
+  // Người dùng chọn ghế A1 trước khi kỳ polling 5 giây diễn ra
+  await seatA1.click();
+  await expect(seatA1).toHaveAttribute("aria-pressed", "true");
+
+  // Kỳ polling tiếp theo: C5 chuyển sang held nhưng KHÔNG được ghi đè ghế A1 người dùng đang chọn
+  const countBeforePoll = requestCount;
+  scenario = "c5-held";
+  await page.clock.runFor(5_200);
+  expect(requestCount).toBeGreaterThan(countBeforePoll);
+  await expect(page.getByRole("button", { name: /^Ghế C5,.*Đang được giữ/i })).toBeDisabled();
+  await expect(seatA1).toHaveAttribute("aria-pressed", "true");
+
+  // Kỳ polling kế tiếp trả version cũ (1 < 2): không được ghi đè C5 về lại available
+  const countBeforeStalePoll = requestCount;
+  scenario = "stale-v1";
+  await page.clock.runFor(5_200);
+  expect(requestCount).toBeGreaterThan(countBeforeStalePoll);
+  await expect(page.getByRole("button", { name: /^Ghế C5,.*Đang được giữ/i })).toBeDisabled();
+  await expect(seatA1).toHaveAttribute("aria-pressed", "true");
+
+  // Ẩn tab -> polling phải dừng hoàn toàn
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.getByText("Tạm dừng đồng bộ (tab ẩn)")).toBeVisible();
+
+  const countWhileHidden = requestCount;
+  await page.clock.runFor(16_000);
+  expect(requestCount).toBe(countWhileHidden);
+
+  // Hiện lại tab -> đồng bộ lại, sau đó rời route -> polling dừng hoàn toàn
+  scenario = "c5-held";
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.getByText(/Tự động đồng bộ mỗi 5 giây|Đang đồng bộ/)).toBeVisible();
+
+  await page
+    .getByRole("navigation", { name: "Điều hướng chính" })
+    .getByRole("link", { name: "Phim", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/movies$/);
+
+  const countAfterLeave = requestCount;
+  await page.clock.runFor(16_000);
+  expect(requestCount).toBe(countAfterLeave);
+});
+
+test("supports keyboard arrow navigation and handles invalid UUID, empty, 404 and 500 error recovery", async ({
+  page,
+}) => {
+  const apiCalls = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/v1/showtimes/")) {
+      apiCalls.push(req.url());
+    }
+  });
+
+  // 1. Invalid UUID không gọi API
+  await page.goto("/booking/not-a-valid-uuid/seats");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Mã suất chiếu không hợp lệ" }),
+  ).toBeVisible();
+  expect(apiCalls).toEqual([]);
+
+  // 2. 404 Not Found
+  const missingId = "00000000-0000-0000-0000-000000000000";
+  await page.route(`**/api/v1/showtimes/${missingId}/seats`, (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "NOT_FOUND", message: "Showtime not found." },
+        requestId: "req-404-seat",
+      }),
+    }),
+  );
+  await page.goto(`/booking/${missingId}/seats`);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Không tìm thấy suất chiếu" }),
+  ).toBeVisible();
+
+  // 3. 500 error rồi bấm Thử lại thành công, sau đó kiểm tra empty state & keyboard navigation
+  const emptyShowtimeId = "5db5b71b-e7bd-4708-a970-000000000029";
+  await page.route(`**/api/v1/showtimes/${emptyShowtimeId}/seats`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        showtimeId: emptyShowtimeId,
+        version: 1,
+        updatedAt: "2026-12-20T12:00:00Z",
+        seats: [],
+      }),
+    }),
+  );
+  await page.goto(`/booking/${emptyShowtimeId}/seats`);
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: "Chưa có sơ đồ ghế cho suất chiếu này",
+    }),
+  ).toBeVisible();
+
+  let shouldFail = true;
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) => {
+    if (shouldFail) {
+      return route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "INTERNAL_ERROR", message: "Server error" },
+          requestId: "req-500-seat",
+        }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(buildSeatMapPayload()),
+    });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Không thể tải sơ đồ ghế" }),
+  ).toBeVisible();
+
+  shouldFail = false;
+  await page.getByRole("button", { name: /Thử lại/i }).click();
+
+  const seatC1 = page.getByRole("button", { name: /Ghế C1,/i });
+  const seatC2 = page.getByRole("button", { name: /Ghế C2,/i });
+  await expect(seatC1).toBeVisible();
+
+  // Điều hướng bằng bàn phím: focus C1 -> ArrowRight sang C2 -> Space để chọn -> cảnh báo ghế lẻ C1
+  await seatC1.focus();
+  await expect(seatC1).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(seatC2).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(seatC2).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/để trống 1 ghế lẻ/i)).toBeVisible();
+});
+
+for (const width of [360, 768, 1280]) {
+  test(`wide auditorium seat map layout has no horizontal overflow at ${width}px`, async ({
+    page,
+  }) => {
+    const wideSeats = ["A", "B", "C", "D"].flatMap((row, rIdx) =>
+      Array.from({ length: 12 }, (_, idx) => ({
+        id: `5db5b71b-e7bd-4708-a970-${String(200 + rIdx * 20 + idx).padStart(12, "0")}`,
+        row,
+        number: idx >= 6 ? idx + 2 : idx + 1, // chừa lối đi ở giữa
+        type: rIdx >= 2 ? "vip" : "standard",
+        pairId: null,
+        status: idx === 10 ? "booked" : "available",
+        price: rIdx >= 2 ? 105_000 : 85_000,
+      })),
+    );
+
+    await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(buildSeatMapPayload(wideSeats, 1)),
+      }),
+    );
+
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Chọn ghế" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /^Ghế A1,/i }).click();
+    await expect(page.getByRole("button", { name: "Giữ ghế (1)" })).toBeVisible();
+
+    const noDocumentOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(noDocumentOverflow).toBe(true);
+  });
+}
