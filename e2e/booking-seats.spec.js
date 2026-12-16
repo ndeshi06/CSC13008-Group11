@@ -492,6 +492,100 @@ test("supports keyboard arrow navigation and handles invalid UUID, empty, 404 an
   await expect(page.getByText(/để trống 1 ghế lẻ/i)).toBeVisible();
 });
 
+test("prevents duplicate hold on double submit while in flight and reuses Idempotency-Key on retry", async ({
+  page,
+}) => {
+  const holdCalls = [];
+  let releaseFirstRequest;
+  const firstRequestGate = new Promise((resolve) => {
+    releaseFirstRequest = resolve;
+  });
+
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(buildSeatMapPayload()),
+    }),
+  );
+
+  await page.route("**/api/v1/bookings/holds", async (route) => {
+    const req = route.request();
+    const callNumber = holdCalls.length + 1;
+    holdCalls.push({
+      idempotencyKey: req.headers()["idempotency-key"],
+      body: JSON.parse(req.postData() || "{}"),
+    });
+
+    // Giữ request đầu tiên đang bay để kiểm tra chặn bấm đúp trên nút Giữ ghế
+    if (callNumber === 1) {
+      await firstRequestGate;
+    }
+
+    // Lần bấm đầu (gồm 1 lần chính + 2 lần tự retry = 3 request) trả 503 tạm thời
+    if (callNumber <= 3) {
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "SERVICE_UNAVAILABLE", message: "Service busy" },
+          requestId: `req-503-${callNumber}`,
+        }),
+      });
+    }
+
+    // Lần bấm thứ 2 của người dùng thành công với đúng Idempotency-Key cũ
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        booking: {
+          id: "8b04a1bc-af8f-4f20-86c4-542c4f910055",
+          bookingCode: "CNM2ND01",
+          showtimeId: SHOWTIME_ID,
+          status: "held",
+          seatIds: [SEAT_A1],
+          combos: [],
+          total: 80_000,
+          currency: "VND",
+          expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+          canCancel: true,
+          createdAt: new Date().toISOString(),
+        },
+        guestToken: "guest-token-double-submit",
+      }),
+    });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+  await page.getByRole("button", { name: /^Ghế A1,/i }).click();
+
+  const submitBtn = page.getByRole("button", { name: "Giữ ghế (1)" });
+  await submitBtn.click();
+
+  // Lớp 1: Ngay khi request đầu đang bay, nút bị disable thành "Đang giữ ghế…"
+  const loadingBtn = page.getByRole("button", { name: "Đang giữ ghế…" });
+  await expect(loadingBtn).toBeDisabled();
+  await loadingBtn.click({ force: true });
+  expect(holdCalls).toHaveLength(1);
+
+  // Mở cổng cho lần bấm 1 kết thúc với 503 sau khi đã tự retry tối đa 2 lần
+  releaseFirstRequest();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Không thể hoàn tất yêu cầu" }),
+  ).toBeVisible();
+  expect(holdCalls).toHaveLength(3);
+
+  // Lớp 2: Người dùng bấm submit lần 2 cho cùng ghế A1 -> tái dùng đúng Idempotency-Key UUID cũ
+  await expect(submitBtn).toBeEnabled();
+  await submitBtn.click();
+
+  await expect(page.getByText("CNM2ND01")).toBeVisible();
+  expect(holdCalls).toHaveLength(4);
+  const uniqueKeys = new Set(holdCalls.map((call) => call.idempotencyKey));
+  expect(uniqueKeys.size).toBe(1);
+});
+
 for (const width of [360, 768, 1280]) {
   test(`wide auditorium seat map layout has no horizontal overflow at ${width}px`, async ({
     page,
