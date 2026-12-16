@@ -15,6 +15,16 @@
 - Added coverage output for `services/api` in text, HTML, and LCOV formats.
 - Added API coverage artifact upload and the existing frontend unit-test command to GitHub Actions.
 - Kept the existing Playwright HTML report, failure trace, screenshot, and artifact upload configuration.
+- Configured authenticated Docker Hub pulls for the PostgreSQL service and Docker Compose job.
+
+## GitHub Actions setup
+
+Create these repository Actions secrets before running the Docker-backed jobs:
+
+- `DOCKERHUB_USERNAME`: Docker Hub username.
+- `DOCKERHUB_TOKEN`: a Docker Hub access token with permission to pull public images.
+
+The PostgreSQL service is pulled before workflow steps start, so it uses the service's `credentials` configuration. The Compose job logs in before pulling PostgreSQL and the Node base images. Do not commit or paste the token into the repository.
 
 ## Test results
 
