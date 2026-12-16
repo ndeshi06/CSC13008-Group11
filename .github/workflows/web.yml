@@ -27,6 +27,18 @@ jobs:
       - name: API tests
         run: npm run test:api
 
+      - name: Upload API coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: services-api-coverage
+          path: coverage/services-api/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Frontend unit tests
+        run: npm run test:web
+
       - name: Validate API contract
         run: npm run contract:lint
 

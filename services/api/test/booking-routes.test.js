@@ -1,81 +1,156 @@
-import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import test from 'node:test';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { BookingError } from '../src/booking-service.js';
 
 const showtimeId = '5db5b71b-e7bd-4708-a970-000000000020';
 const seatId = '5db5b71b-e7bd-4708-a970-000000000010';
-const key = '8b04a1bc-af8f-4f20-86c4-542c4f910001';
+const idempotencyKey = '8b04a1bc-af8f-4f20-86c4-542c4f910001';
 
-async function start(t, options) {
-  const server = createApp(options).listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(() => server.close());
-  return `http://127.0.0.1:${server.address().port}/api/v1`;
+function makeApi(bookings) {
+  return request(createApp({ bookings }));
 }
 
-function hold(base, { body = { showtimeId, seatIds: [seatId] }, headers = {} } = {}) {
-  return fetch(`${base}/bookings/holds`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, ...headers },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
-  });
-}
+function hold(api, {
+  body = { showtimeId, seatIds: [seatId] },
+  headers = {},
+} = {}) {
+  const call = api
+    .post('/api/v1/bookings/holds')
+    .set('Idempotency-Key', idempotencyKey)
+    .set(headers);
 
-async function assertError(response, status, code) {
-  assert.equal(response.status, status);
-  const { error, requestId } = await response.json();
-  assert.equal(error.code, code);
-  assert.ok(requestId);
-}
-
-test('default booking service returns 501', async (t) => {
-  const base = await start(t);
-  await assertError(await fetch(`${base}/showtimes/${showtimeId}/seats`), 501, 'NOT_IMPLEMENTED');
-  await assertError(await hold(base), 501, 'NOT_IMPLEMENTED');
-});
-
-test('routes pass validated input to the booking service', async (t) => {
-  const calls = [];
-  const base = await start(t, {
-    bookings: {
-      getSeatMap: async (_db, input) => (calls.push(input), { seats: [] }),
-      createHold: async (_db, input) => (calls.push(input), { booking: {} }),
-    },
-  });
-  const map = await fetch(`${base}/showtimes/${showtimeId.toUpperCase()}/seats`);
-  assert.equal(map.status, 200);
-  assert.equal(map.headers.get('cache-control'), 'no-store');
-  assert.equal((await hold(base)).status, 201);
-  assert.deepEqual(calls, [{ showtimeId }, { showtimeId, seatIds: [seatId], idempotencyKey: key }]);
-});
-
-test('invalid requests do not reach the booking service', async (t) => {
-  const base = await start(t, { bookings: { getSeatMap: assert.fail, createHold: assert.fail } });
-  await assertError(await fetch(`${base}/showtimes/abc/seats`), 400, 'BAD_REQUEST');
-  await assertError(await hold(base, { headers: { 'Idempotency-Key': 'abc' } }), 400, 'BAD_REQUEST');
-  await assertError(await hold(base, { body: '{' }), 400, 'BAD_REQUEST');
-  await assertError(await hold(base, { headers: { Authorization: 'Bearer x' } }), 401, 'UNAUTHENTICATED');
-  await assertError(await hold(base, { headers: { 'Content-Type': 'text/plain' } }), 415, 'UNSUPPORTED_MEDIA_TYPE');
-  for (const seatIds of [[], [seatId, seatId.toUpperCase()], Array(9).fill(seatId), ['abc']]) {
-    await assertError(await hold(base, { body: { showtimeId, seatIds } }), 422, 'VALIDATION_ERROR');
+  if (typeof body === 'string' || Buffer.isBuffer(body)) {
+    return call.set('Content-Type', 'application/json').send(body);
   }
-  await assertError(await hold(base, { body: { showtimeId, seatIds: [seatId], price: 0 } }), 422, 'VALIDATION_ERROR');
-});
+  return call.send(body);
+}
 
-test('booking errors are mapped and holds are rate limited', async (t) => {
-  const base = await start(t, {
-    bookings: { createHold: async () => { throw new BookingError('SEAT_UNAVAILABLE', 'Taken.'); } },
+function expectError(response, status, code) {
+  expect(response.status).toBe(status);
+  expect(response.body.error.code).toBe(code);
+  expect(response.body.requestId).toBeTruthy();
+  expect(response.headers['x-request-id']).toBe(response.body.requestId);
+}
+
+describe('seat map and hold routes', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
   });
-  for (let i = 0; i < 10; i += 1) await assertError(await hold(base), 409, 'SEAT_UNAVAILABLE');
-  const limited = await hold(base);
-  assert.ok(limited.headers.get('retry-after'));
-  await assertError(limited, 429, 'RATE_LIMITED');
-});
 
-test('requests with invalid bodies count toward the hold limit', async (t) => {
-  const base = await start(t);
-  for (let i = 0; i < 10; i += 1) await assertError(await hold(base, { body: '{' }), 400, 'BAD_REQUEST');
-  await assertError(await hold(base, { body: '{' }), 429, 'RATE_LIMITED');
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns 501 while the booking service is not implemented', async () => {
+    const api = makeApi();
+
+    expectError(await api.get(`/api/v1/showtimes/${showtimeId}/seats`), 501, 'NOT_IMPLEMENTED');
+    expectError(await hold(api), 501, 'NOT_IMPLEMENTED');
+  });
+
+  it('normalizes UUIDs and forwards validated input to the booking service', async () => {
+    const calls = [];
+    const bookings = {
+      getSeatMap: vi.fn(async (_db, input) => (calls.push(input), { showtimeId, seats: [] })),
+      createHold: vi.fn(async (_db, input) => (calls.push(input), { booking: { id: 'booking-id' } })),
+    };
+    const api = makeApi(bookings);
+
+    const map = await api.get(`/api/v1/showtimes/${showtimeId.toUpperCase()}/seats`);
+    expect(map.status).toBe(200);
+    expect(map.headers['cache-control']).toBe('no-store');
+
+    const result = await hold(api);
+    expect(result.status).toBe(201);
+    expect(calls).toEqual([
+      { showtimeId },
+      { showtimeId, seatIds: [seatId], idempotencyKey },
+    ]);
+  });
+
+  it('rejects invalid requests before calling the booking service', async () => {
+    const bookings = {
+      getSeatMap: vi.fn(),
+      createHold: vi.fn(),
+    };
+    const api = makeApi(bookings);
+
+    expectError(await api.get('/api/v1/showtimes/not-a-uuid/seats'), 400, 'BAD_REQUEST');
+    expectError(await hold(api, { headers: { 'Idempotency-Key': 'not-a-uuid' } }), 400, 'BAD_REQUEST');
+    expectError(await hold(api, { body: '{' }), 400, 'BAD_REQUEST');
+    expectError(await hold(api, { headers: { Authorization: 'Bearer unsupported-token' } }), 401, 'UNAUTHENTICATED');
+    expectError(
+      await api.post('/api/v1/bookings/holds')
+        .set('Content-Type', 'text/plain')
+        .set('Idempotency-Key', idempotencyKey)
+        .send('not-json'),
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+    );
+
+    for (const seatIds of [[], [seatId, seatId.toUpperCase()], Array(9).fill(seatId), ['not-a-uuid']]) {
+      expectError(await hold(api, { body: { showtimeId, seatIds } }), 422, 'VALIDATION_ERROR');
+    }
+    expectError(
+      await hold(api, { body: { showtimeId, seatIds: [seatId], unexpected: true } }),
+      422,
+      'VALIDATION_ERROR',
+    );
+    expect(bookings.getSeatMap).not.toHaveBeenCalled();
+    expect(bookings.createHold).not.toHaveBeenCalled();
+  });
+
+  it('maps booking service errors to the documented HTTP statuses', async () => {
+    const cases = [
+      ['NOT_FOUND', 404],
+      ['SEAT_UNAVAILABLE', 409],
+      ['HOLD_EXPIRED', 409],
+      ['IDEMPOTENCY_CONFLICT', 409],
+      ['INVALID_SEAT_SELECTION', 422],
+      ['SERVICE_UNAVAILABLE', 503],
+    ];
+
+    for (const [code, status] of cases) {
+      const api = makeApi({
+        getSeatMap: async () => { throw new BookingError(code, 'Booking error.'); },
+        createHold: async () => { throw new BookingError(code, 'Booking error.'); },
+      });
+
+      const map = await api.get(`/api/v1/showtimes/${showtimeId}/seats`);
+      expectError(map, status, code);
+      expect(map.headers['cache-control']).toBe('no-store');
+      expectError(await hold(api), status, code);
+    }
+  });
+
+  it('returns 413 for a request body larger than the configured limit', async () => {
+    const api = makeApi({ createHold: vi.fn() });
+    const oversizedBody = Buffer.from(`{"padding":"${'x'.repeat(100 * 1024)}"}`);
+
+    expectError(await hold(api, { body: oversizedBody }), 413, 'PAYLOAD_TOO_LARGE');
+  });
+
+  it('applies the hold rate limit and returns Retry-After', async () => {
+    const api = makeApi({
+      createHold: async () => { throw new BookingError('SEAT_UNAVAILABLE', 'Taken.'); },
+    });
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expectError(await hold(api), 409, 'SEAT_UNAVAILABLE');
+    }
+    const limited = await hold(api);
+    expect(limited.headers['retry-after']).toBeTruthy();
+    expectError(limited, 429, 'RATE_LIMITED');
+  });
+
+  it('counts malformed bodies against the hold rate limit', async () => {
+    const api = makeApi();
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expectError(await hold(api, { body: '{' }), 400, 'BAD_REQUEST');
+    }
+    expectError(await hold(api, { body: '{' }), 429, 'RATE_LIMITED');
+  });
 });
