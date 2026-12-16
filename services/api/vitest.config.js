@@ -1,8 +1,10 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['test/booking-routes.test.js'],
+    include: ['test/**/*.test.js'],
+    // This suite uses node:test and is run separately by `npm run test:db`.
+    exclude: [...configDefaults.exclude, 'test/database.test.js'],
     restoreMocks: true,
     coverage: {
       provider: 'v8',
