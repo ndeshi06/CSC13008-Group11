@@ -4,11 +4,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router/dom";
 import { queryClient } from "./app/query-client";
 import { router } from "./app/router";
+import { BookingProvider } from "./state/booking-provider";
 import "./styles.css";
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <BookingProvider>
+        <RouterProvider router={router} />
+      </BookingProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

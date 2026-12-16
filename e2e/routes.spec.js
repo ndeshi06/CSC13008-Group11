@@ -9,6 +9,8 @@ import {
 const DEMO_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000004";
 const SECOND_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000006";
 const ENDED_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000007";
+const DEMO_SHOWTIME_ID = "5db5b71b-e7bd-4708-a970-000000000020";
+const DEMO_PAIR_ID = "5db5b71b-e7bd-4708-a970-000000000005";
 
 const DEMO_POSTER_SVG =
   "data:image/svg+xml;utf8," +
@@ -131,6 +133,61 @@ async function mockMoviesApi(page, movies = MOCK_MOVIES) {
   });
 }
 
+async function mockSeatMapApi(page) {
+  await page.route("**/api/v1/showtimes/*/seats", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const parts = pathname.split("/");
+    const showtimeId = decodeURIComponent(parts[parts.length - 2]);
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        showtimeId,
+        version: 1,
+        updatedAt: "2026-12-20T12:00:00Z",
+        seats: [
+          {
+            id: "5db5b71b-e7bd-4708-a970-000000000010",
+            row: "A",
+            number: 1,
+            type: "standard",
+            pairId: null,
+            status: "available",
+            price: 80000,
+          },
+          {
+            id: "5db5b71b-e7bd-4708-a970-000000000011",
+            row: "A",
+            number: 2,
+            type: "vip",
+            pairId: null,
+            status: "available",
+            price: 95000,
+          },
+          {
+            id: "5db5b71b-e7bd-4708-a970-000000000012",
+            row: "B",
+            number: 1,
+            type: "couple",
+            pairId: DEMO_PAIR_ID,
+            status: "available",
+            price: 110000,
+          },
+          {
+            id: "5db5b71b-e7bd-4708-a970-000000000013",
+            row: "B",
+            number: 2,
+            type: "couple",
+            pairId: DEMO_PAIR_ID,
+            status: "available",
+            price: 110000,
+          },
+        ],
+      }),
+    });
+  });
+}
+
 const routes = [
   ...customerPages.map((p) => ["/" + p.path, p.title]),
   ...[
@@ -150,6 +207,7 @@ for (const [path, title] of routes) {
       if (m.type() === "error") errors.push(m.text());
     });
     await mockMoviesApi(page);
+    await mockSeatMapApi(page);
 
     const expectedHeading =
       path === "/movies/:movieId" ? MOCK_MOVIES[0].title : title;
@@ -157,7 +215,7 @@ for (const [path, title] of routes) {
     await page.goto(
       path
         .replace(":movieId", DEMO_MOVIE_ID)
-        .replace(":showtimeId", "demo-showtime")
+        .replace(":showtimeId", DEMO_SHOWTIME_ID)
         .replace(":bookingId", "demo-booking"),
     );
     await expect(
@@ -345,6 +403,7 @@ test("movies empty, API error and 404 detail states", async ({ page }) => {
 for (const width of [360, 768, 1280]) {
   test(`layout and navigation at ${width}px`, async ({ page }) => {
     await mockMoviesApi(page);
+    await mockSeatMapApi(page);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -385,6 +444,17 @@ for (const width of [360, 768, 1280]) {
     await expect(
       page.getByRole("heading", { level: 1, name: "Lịch chiếu" }),
     ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
+    await page.goto(`/booking/${DEMO_SHOWTIME_ID}/seats`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Chọn ghế" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /Ghế A1,/i })).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
