@@ -1,10 +1,15 @@
+
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
     include: ['test/**/*.test.js'],
-    // This suite uses node:test and is run separately by `npm run test:db`.
-    exclude: [...configDefaults.exclude, 'test/database.test.js'],
+    // These suites use node:test and run separately through the root npm scripts.
+    exclude: [
+      ...configDefaults.exclude,
+      'test/database.test.js',
+      'test/seat-rules.test.js',
+    ],
     restoreMocks: true,
     coverage: {
       provider: 'v8',
