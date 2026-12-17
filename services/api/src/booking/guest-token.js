@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
-import { BookingError } from '../booking-service.js';
+import { BookingError } from './booking-error.js';
 
 export function guestCredentials(bookingId) {
   const secret = process.env.GUEST_TOKEN_SECRET;

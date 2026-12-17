@@ -1,4 +1,4 @@
-import { BookingError } from '../booking-service.js';
+import { BookingError } from './booking-error.js';
 
 export async function lockInventory(trx, showtimeId) {
   const showtime = await trx('showtimes as st')
@@ -78,11 +78,14 @@ export async function saveHold(trx, booking, seats) {
   })));
 }
 
-export async function readHold(trx, bookingId) {
+export async function readHold(trx, bookingId, tokenHash) {
   const booking = await trx('bookings').where({ id: bookingId })
     .first('*', trx.raw('expires_at <= clock_timestamp() as expired'));
   if (booking.expired || booking.status === 'expired') {
     throw new BookingError('HOLD_EXPIRED', 'Hold has expired.');
+  }
+  if (!booking.guest_token_hash.equals(tokenHash)) {
+    throw new BookingError('SERVICE_UNAVAILABLE', 'Guest token cannot be recovered.');
   }
   const seatIds = await trx('booking_seats').where({ booking_id: bookingId })
     .orderBy('seat_id').pluck('seat_id');

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { BookingError } from '../booking-service.js';
+import { BookingError } from './booking-error.js';
 
 function digest(value) {
   return createHash('sha256').update(value).digest();

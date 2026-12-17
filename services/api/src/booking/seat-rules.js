@@ -1,4 +1,4 @@
-import { BookingError } from '../booking-service.js';
+import { BookingError } from './booking-error.js';
 
 function invalid(message) {
   throw new BookingError('INVALID_SEAT_SELECTION', message);
