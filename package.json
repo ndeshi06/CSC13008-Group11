@@ -21,7 +21,7 @@
     "test:web": "npm run test --workspace @cinema/web",
     "test:e2e": "playwright test",
     "contract:lint": "redocly lint docs/api/openapi.json",
-    "test:api": "node --test services/payment/test/health.test.js services/notification/test/health.test.js services/api/test/booking-routes.test.js",
+    "test:api": "node --test services/api/test/seat-rules.test.js services/payment/test/health.test.js services/notification/test/health.test.js services/api/test/booking-routes.test.js",
     "test:db": "node --test services/api/test/database.test.js"
   },
   "devDependencies": {

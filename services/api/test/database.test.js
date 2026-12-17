@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createDatabase } from '../src/db.js';
 import { checkShowtimes } from './showtimes-cases.js';
+import { checkBookings } from './booking-cases.js';
 
 const catalogCounts = {
   cinemas: 2,
@@ -268,6 +269,18 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
   });
 
   await t.test('serves Core API requests using the configured database', (apiTest) => checkApi(apiTest, url.href));
+
+  await t.test('guest seat holds', (bookingTest) => checkBookings(bookingTest, db));
+
+  await t.test('rolls back and reapplies the booking migration without losing the catalog', async () => {
+    await db.migrate.down({ name: '202612170001_create_booking_inventory.js' });
+    for (const table of ['bookings', 'booking_seats', 'showtime_seats', 'hold_idempotency_keys']) {
+      assert.equal(await db.schema.hasTable(table), false, table);
+    }
+    assert.equal((await db('showtimes')).length, catalogCounts.showtimes);
+    await db.migrate.latest();
+    assert.equal(await db.schema.hasTable('bookings'), true);
+  });
 
   await t.test('serves the public showtime list', async (apiTest) => {
     const showtimeUrl = new URL(url);
