@@ -12,6 +12,7 @@ const customerRouteModules = {
   "movies/:movieId": () => import("../pages/movie-detail"),
   showtimes: () => import("../pages/showtimes"),
   "booking/:showtimeId/seats": () => import("../pages/booking-seats"),
+  "booking/:showtimeId/combos": () => import("../pages/booking-combos"),
 };
 const pageRoutes = (pages, modules = {}) =>
   pages.map(({ path, ...page }) => ({
