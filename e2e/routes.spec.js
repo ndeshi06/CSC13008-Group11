@@ -189,6 +189,7 @@ async function mockSeatMapApi(page) {
       contentType: "application/json",
       body: JSON.stringify({
         showtimeId,
+        cinemaId: "5db5b71b-e7bd-4708-a970-000000000002",
         version: 1,
         updatedAt: "2026-12-20T12:00:00Z",
         seats: [
@@ -333,6 +334,55 @@ test("account booking history shows combos and cancels only eligible bookings", 
   expect(historyRequests).toBeGreaterThan(1);
   expect(cancellationKeys).toHaveLength(1);
   expect(cancellationKeys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("switches account identities in one tab without reusing the previous profile cache", async ({ page }) => {
+  await page.unroute("**/api/v1/**");
+  const users = {
+    "first@example.test": { id: "user-first", fullName: "First User", email: "first@example.test", role: "customer", emailVerified: true },
+    "second@example.test": { id: "user-second", fullName: "Second User", email: "second@example.test", role: "customer", emailVerified: true },
+  };
+  const requests = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const body = request.postDataJSON?.() ?? {};
+    let status = 200;
+    let payload = {};
+    if (url.pathname === "/api/v1/auth/refresh") {
+      status = 401;
+      payload = { error: { code: "UNAUTHENTICATED", message: "No session" } };
+    } else if (url.pathname === "/api/v1/auth/login") {
+      const user = users[body.email];
+      payload = { accessToken: `token-${body.email}`, expiresIn: 900, user };
+    } else if (url.pathname === "/api/v1/auth/logout") {
+      status = 204;
+    } else if (url.pathname === "/api/v1/me") {
+      const token = request.headers().authorization;
+      const user = Object.values(users).find((item) => token === `Bearer token-${item.email}`);
+      requests.push({ token, email: user?.email });
+      payload = user;
+    }
+    await route.fulfill({ status, contentType: "application/json", body: status === 204 ? "" : JSON.stringify(payload) });
+  });
+
+  let documents = 0;
+  page.on("request", (request) => { if (request.resourceType() === "document") documents += 1; });
+  await page.goto("/auth/login");
+  await page.getByLabel("Email").fill("first@example.test");
+  await page.getByLabel("Mật khẩu").fill("password-one");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page.getByText("first@example.test")).toBeVisible();
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Đăng nhập" })).toBeVisible();
+  await page.getByLabel("Email").fill("second@example.test");
+  await page.getByLabel("Mật khẩu").fill("password-two");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page.getByText("second@example.test")).toBeVisible();
+  expect(requests[0].email).toBe("first@example.test");
+  expect(requests.at(-1).email).toBe("second@example.test");
+  expect(requests.every(({ token, email }) => token === `Bearer token-${email}`)).toBe(true);
+  expect(documents).toBe(1);
 });
 
 test("home navigation and unknown route", async ({ page }) => {

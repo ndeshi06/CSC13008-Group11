@@ -1,46 +1,75 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   login as loginRequest,
   logout as logoutRequest,
   refreshAuthSession,
+  setAccessToken,
 } from "../lib/api";
 import { AuthContext } from "./auth-context";
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [status, setStatus] = useState("checking");
+  const sessionRef = useRef(null);
+  const transitionRef = useRef(Promise.resolve());
+  const queryClient = useQueryClient();
+
+  const applySession = useCallback((nextSession) => {
+    const identity = (value) => value?.user
+      ? `${value.user.id}:${value.user.role}:${value.user.cinemaId ?? "all"}`
+      : null;
+    const changedPrincipal = identity(sessionRef.current) !== identity(nextSession);
+    sessionRef.current = nextSession;
+    if (changedPrincipal) {
+      // Stop requests using the previous identity before installing a new token.
+      setAccessToken(null);
+      const transition = queryClient.cancelQueries().then(() => {
+        queryClient.clear();
+        if (sessionRef.current !== nextSession) return;
+        setAccessToken(nextSession?.accessToken ?? null);
+        setSession(nextSession);
+        setStatus(nextSession ? "authenticated" : "anonymous");
+      });
+      transitionRef.current = transition;
+      return transition;
+    }
+    const transition = transitionRef.current.then(() => {
+      if (sessionRef.current !== nextSession) return;
+      setAccessToken(nextSession?.accessToken ?? null);
+      setSession(nextSession);
+      setStatus(nextSession ? "authenticated" : "anonymous");
+    });
+    transitionRef.current = transition;
+    return transition;
+  }, [queryClient]);
 
   useEffect(() => {
     let mounted = true;
     const onSession = (event) => {
       if (!mounted) return;
-      setSession(event.detail);
-      setStatus(event.detail ? "authenticated" : "anonymous");
+      void applySession(event.detail);
     };
     window.addEventListener("cinema:auth-session", onSession);
     refreshAuthSession()
-      .then((nextSession) => {
-        if (mounted) {
-          setSession(nextSession);
-          setStatus("authenticated");
-        }
+      .then(async () => {
+        if (mounted) await transitionRef.current;
       })
       .catch(() => {
         if (mounted) {
-          setSession(null);
-          setStatus("anonymous");
+          void applySession(null);
         }
       });
     return () => {
       mounted = false;
       window.removeEventListener("cinema:auth-session", onSession);
     };
-  }, []);
+  }, [applySession]);
 
   const signIn = useCallback(async (credentials) => {
     const nextSession = await loginRequest(credentials);
-    setSession(nextSession);
-    setStatus("authenticated");
+    // loginRequest broadcasts the session synchronously; wait for its cache reset.
+    await transitionRef.current;
     return nextSession;
   }, []);
 
@@ -48,8 +77,8 @@ export function AuthProvider({ children }) {
     try {
       await logoutRequest();
     } finally {
-      setSession(null);
-      setStatus("anonymous");
+      // logoutRequest broadcasts null even if its HTTP request fails.
+      await transitionRef.current;
     }
   }, []);
 

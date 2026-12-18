@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/ui/button";
 import { apiMutation, fetchMyBookings, generateIdempotencyKey } from "../../lib/api";
+import { useAuth } from "../../state/auth-context";
 
 const PAGE_SIZE = 10;
 const statusLabels = {
@@ -18,15 +19,16 @@ const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeSty
 export function Component() {
   const [page, setPage] = useState(1);
   const client = useQueryClient();
+  const { user } = useAuth();
   const bookings = useQuery({
-    queryKey: ["account", "bookings", page],
+    queryKey: ["account", user?.id ?? "unknown", "bookings", page],
     queryFn: ({ signal }) => fetchMyBookings({ page, pageSize: PAGE_SIZE, signal }),
   });
   const cancelBooking = useMutation({
     mutationFn: (bookingId) => apiMutation(`/bookings/${bookingId}/cancel`, {
       headers: { "Idempotency-Key": generateIdempotencyKey() },
     }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["account", "bookings"] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["account", user?.id ?? "unknown", "bookings"] }),
   });
   if (bookings.isPending) return <section className="container" role="status">Đang tải lịch sử đặt vé…</section>;
   if (bookings.isError) return <section className="container form-alert" role="alert">Không tải được lịch sử đặt vé. Vui lòng thử lại.</section>;

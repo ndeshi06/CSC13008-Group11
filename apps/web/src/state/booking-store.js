@@ -16,6 +16,7 @@ export const BOOKING_ACTIONS = {
   EXPIRE_ACTIVE_HOLD: "booking/EXPIRE_ACTIVE_HOLD",
   RESET_HOLD_FOR_RESELECTION: "booking/RESET_HOLD_FOR_RESELECTION",
   DISMISS_NOTICE: "booking/DISMISS_NOTICE",
+  RESET: "booking/RESET",
 };
 
 export function createInitialBookingState(showtimeId = null) {
@@ -33,6 +34,9 @@ export function createInitialBookingState(showtimeId = null) {
 
 export function bookingReducer(state, action) {
   switch (action.type) {
+    case BOOKING_ACTIONS.RESET:
+      return createInitialBookingState();
+
     case BOOKING_ACTIONS.SET_SHOWTIME: {
       const nextShowtimeId = action.showtimeId ?? null;
       if (state.showtimeId === nextShowtimeId) {

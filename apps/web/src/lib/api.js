@@ -234,8 +234,8 @@ function bookingOptions(token) {
   return { authenticated: Boolean(access), headers: token && !access ? { Authorization: `Bearer ${token}` } : {} };
 }
 
-export function fetchCombos({ page = 1, pageSize = 50, signal } = {}) {
-  return apiGet("/combos", { params: { page, pageSize }, signal });
+export function fetchCombos({ cinemaId, page = 1, pageSize = 50, signal } = {}) {
+  return apiGet("/combos", { params: { cinemaId, page, pageSize }, signal });
 }
 
 export function updateBooking(bookingId, body, token) {

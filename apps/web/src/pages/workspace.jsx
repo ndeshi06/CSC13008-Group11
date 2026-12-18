@@ -3,6 +3,11 @@ import { useLocation, useMatches } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components/ui/button";
 import { apiGet, apiMutation, generateIdempotencyKey } from "../lib/api";
+import { useAuth } from "../state/auth-context";
+
+function privateScope(user) {
+  return [user?.id ?? "unknown", user?.role ?? "guest", user?.cinemaId ?? "all"];
+}
 
 const resources = {
   cinemas: { title: "Cụm rạp", endpoint: "/admin/cinemas", sample: { name: "Cinema Quận 1", address: "12 Nguyễn Huệ", city: "Thành phố Hồ Chí Minh" } },
@@ -45,19 +50,21 @@ function Editor({ initial, label, onSave, saveLabel = "Lưu" }) {
 
 function JsonRecords({ pageKey, page, endpoint, canEdit = true, editSuffix = "", allowDelete = true }) {
   const client = useQueryClient();
+  const { user } = useAuth();
+  const scope = privateScope(user);
   const config = resources[pageKey];
   const [pageNumber, setPageNumber] = useState(1);
-  const list = useQuery({ queryKey: ["workspace", endpoint, pageNumber], queryFn: ({ signal }) => apiGet(endpoint, { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
+  const list = useQuery({ queryKey: ["workspace", ...scope, endpoint, pageNumber], queryFn: ({ signal }) => apiGet(endpoint, { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState(null);
   const mutation = useMutation({
     mutationFn: ({ id, data, method }) => apiMutation(id ? `${endpoint}/${id}${id && editSuffix && method === "PATCH" ? editSuffix : ""}` : endpoint, { method, body: data }),
-    onSuccess: () => { setNotice("Đã lưu thay đổi."); setSelected(null); return client.invalidateQueries({ queryKey: ["workspace", endpoint] }); },
+    onSuccess: () => { setNotice("Đã lưu thay đổi."); setSelected(null); return client.invalidateQueries({ queryKey: ["workspace", ...scope, endpoint] }); },
     onError: (error) => setNotice(error.message),
   });
   async function remove(id) {
     if (!window.confirm("Xóa mục này? Nếu mục đang được sử dụng, API sẽ từ chối và giữ dữ liệu.")) return;
-    try { await apiMutation(`${endpoint}/${id}`, { method: "DELETE" }); setNotice("Đã xóa mục."); await client.invalidateQueries({ queryKey: ["workspace", endpoint] }); }
+    try { await apiMutation(`${endpoint}/${id}`, { method: "DELETE" }); setNotice("Đã xóa mục."); await client.invalidateQueries({ queryKey: ["workspace", ...scope, endpoint] }); }
     catch (error) { setNotice(error.message); }
   }
   return <section className="workspace-section">
@@ -84,12 +91,14 @@ function JsonRecords({ pageKey, page, endpoint, canEdit = true, editSuffix = "",
 
 function Showtimes({ page, role }) {
   const client = useQueryClient();
+  const { user } = useAuth();
+  const scope = privateScope(user);
   const [pageNumber, setPageNumber] = useState(1);
-  const list = useQuery({ queryKey: ["workspace", "showtimes", pageNumber], queryFn: ({ signal }) => apiGet("/management/showtimes", { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
+  const list = useQuery({ queryKey: ["workspace", ...scope, "showtimes", pageNumber], queryFn: ({ signal }) => apiGet("/management/showtimes", { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState("");
   const mutation = useMutation({ mutationFn: ({ id, data, method }) => apiMutation(id ? `/management/showtimes/${id}${method === "PATCH_STATUS" ? "/status" : ""}` : "/management/showtimes", { method: method === "PATCH_STATUS" ? "PATCH" : method, body: data }),
-    onSuccess: () => { setNotice("Đã cập nhật suất chiếu."); void client.invalidateQueries({ queryKey: ["workspace", "showtimes"] }); }, onError: (error) => setNotice(error.message) });
+    onSuccess: () => { setNotice("Đã cập nhật suất chiếu."); void client.invalidateQueries({ queryKey: ["workspace", ...scope, "showtimes"] }); }, onError: (error) => setNotice(error.message) });
   return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / VẬN HÀNH</p><h1>{page.title}</h1><p>{page.feature}</p></div>
     {notice && <p role="status" className="workspace-notice">{notice}</p>}
     {role !== "staff" && <details className="workspace-create"><summary>Lập suất chiếu nháp</summary><Editor label="movieId, cinemaId, roomId, startsAt, format" initial={{ movieId: "UUID phim", cinemaId: "UUID cụm rạp", roomId: "UUID phòng", startsAt: "2026-12-20T12:00:00Z", format: "2D" }} saveLabel="Tạo suất chiếu" onSave={(data) => mutation.mutateAsync({ data, method: "POST" })} /></details>}
@@ -104,17 +113,21 @@ function Showtimes({ page, role }) {
 }
 
 function Attendees({ showtimeId }) {
+  const { user } = useAuth();
+  const scope = privateScope(user);
   const [pageNumber, setPageNumber] = useState(1);
-  const result = useQuery({ queryKey: ["workspace", "attendees", showtimeId, pageNumber], queryFn: ({ signal }) => apiGet(`/staff/showtimes/${showtimeId}/attendees`, { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
+  const result = useQuery({ queryKey: ["workspace", ...scope, "attendees", showtimeId, pageNumber], queryFn: ({ signal }) => apiGet(`/staff/showtimes/${showtimeId}/attendees`, { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
   if (result.isPending) return <p role="status">Đang tải danh sách khách…</p>;
   if (result.isError) return <p role="alert" className="form-alert">{result.error.message}</p>;
   return <><div className="attendee-list">{result.data.data.map((guest) => <p key={guest.ticketId}>{guest.customerName ?? "Khách"} · {guest.seat} · {guest.checkedInAt ? "Đã check-in" : "Chưa check-in"}</p>)}</div>{result.data.pagination.total > result.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang khán giả"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>;
 }
 
 function Reports({ page }) {
+  const { user } = useAuth();
+  const scope = privateScope(user);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
   const [from, setFrom] = useState(today); const [to, setTo] = useState(today);
-  const report = useQuery({ queryKey: ["workspace", "reports", from, to], queryFn: ({ signal }) => apiGet("/reports/summary", { params: { from, to }, signal, authenticated: true }) });
+  const report = useQuery({ queryKey: ["workspace", ...scope, "reports", from, to], queryFn: ({ signal }) => apiGet("/reports/summary", { params: { from, to }, signal, authenticated: true }) });
   return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / BÁO CÁO</p><h1>{page.title}</h1><p>{page.feature}</p></div><div className="workspace-filters"><label>Từ ngày<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>Đến ngày<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></div>
     {report.isPending ? <p role="status">Đang tổng hợp báo cáo…</p> : report.isError ? <p role="alert" className="form-alert">{report.error.message}</p> : <div className="report-cards"><article><span>Doanh thu</span><strong>{money.format(report.data.revenue)} đ</strong></article><article><span>Vé đã bán</span><strong>{report.data.ticketsSold}</strong></article><article><span>Tỉ lệ lấp đầy</span><strong>{(report.data.occupancyRate * 100).toFixed(1)}%</strong></article></div>}
   </section>;

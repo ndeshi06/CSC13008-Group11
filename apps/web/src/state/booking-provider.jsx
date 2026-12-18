@@ -1,4 +1,5 @@
-import { useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useAuth } from "./auth-context";
 import {
   BookingContext,
   bookingReducer,
@@ -11,6 +12,17 @@ export function BookingProvider({ children }) {
     undefined,
     createInitialBookingState,
   );
+  const { user, status } = useAuth();
+  const identityRef = useRef(null);
+  const identity = status === "authenticated" && user
+    ? `${user.id}:${user.role}:${user.cinemaId ?? "all"}`
+    : status === "anonymous" ? "anonymous" : null;
+
+  useEffect(() => {
+    if (identity === null) return;
+    if (identityRef.current !== identity) dispatch({ type: "booking/RESET" });
+    identityRef.current = identity;
+  }, [identity]);
 
   const value = useMemo(() => ({ state, dispatch }), [state]);
 

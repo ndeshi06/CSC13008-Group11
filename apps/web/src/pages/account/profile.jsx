@@ -5,20 +5,23 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "../../components/ui/button";
 import { ApiError, fetchMe, updateMe } from "../../lib/api";
+import { useAuth } from "../../state/auth-context";
 
 const schema = z.object({ fullName: z.string().trim().min(2, "Tên cần có ít nhất 2 ký tự.").max(100) });
 const roleLabels = { customer: "Khách hàng", staff: "Nhân viên", manager: "Quản lý rạp", admin: "Quản trị viên" };
 
 export function Component() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const profileKey = ["account", user?.id ?? "unknown", "me"];
   const [serverError, setServerError] = useState("");
   const [saved, setSaved] = useState(false);
-  const profile = useQuery({ queryKey: ["account", "me"], queryFn: ({ signal }) => fetchMe({ signal }) });
+  const profile = useQuery({ queryKey: profileKey, queryFn: ({ signal }) => fetchMe({ signal }) });
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema) });
   const update = useMutation({
     mutationFn: ({ fullName }) => updateMe(fullName),
     onSuccess: (user) => {
-      queryClient.setQueryData(["account", "me"], user);
+      queryClient.setQueryData(profileKey, user);
       reset({ fullName: user.fullName });
       setSaved(true);
     },

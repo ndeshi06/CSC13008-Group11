@@ -48,6 +48,17 @@ const DEMO_SEATS = [
   ),
 ];
 
+test("resets the in-memory booking and guest credentials when the auth identity changes", () => {
+  const held = bookingReducer(createInitialBookingState(SHOWTIME_ID), {
+    type: BOOKING_ACTIONS.HOLD_SUCCEEDED,
+    booking: { id: "booking-private", showtimeId: SHOWTIME_ID },
+    guestToken: "guest-token-private",
+    seatLabels: ["A1"],
+  });
+  assert.equal(held.activeHold.guestToken, "guest-token-private");
+  assert.deepEqual(bookingReducer(held, { type: BOOKING_ACTIONS.RESET }), createInitialBookingState());
+});
+
 test("groupSeatsByRow sorts rows/seats naturally, marks aisles and couple pairs", () => {
   const unordered = [
     makeSeat(3, "B", 4),

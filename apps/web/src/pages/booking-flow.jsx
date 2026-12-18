@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button } from "../components/ui/button";
-import { createBookingPayment, fetchBooking, fetchBookingPayment, fetchBookingTickets, fetchCombos, simulateBookingPayment, updateBooking } from "../lib/api";
+import { createBookingPayment, fetchBooking, fetchBookingPayment, fetchBookingTickets, fetchCombos, fetchSeatMap, generateIdempotencyKey, simulateBookingPayment, updateBooking } from "../lib/api";
 import { useAuth } from "../state/auth-context";
 import { useBooking } from "../state/booking-store";
 
@@ -30,13 +30,17 @@ export function CombosPage() {
   const { showtimeId = "" } = useParams();
   const navigate = useNavigate();
   const { state } = useBooking();
+  const { user } = useAuth();
   const hold = activeBooking(state, showtimeId);
   const [quantities, setQuantities] = useState({});
-  const combos = useQuery({ queryKey: ["booking", "combos"], queryFn: ({ signal }) => fetchCombos({ signal }) });
+  const showtime = useQuery({ queryKey: ["seat-map", showtimeId], enabled: Boolean(hold), queryFn: ({ signal }) => fetchSeatMap(showtimeId, { signal }) });
+  const cinemaId = showtime.data?.cinemaId;
+  const ownerKey = user?.id ?? "guest";
+  const combos = useQuery({ queryKey: ["booking", ownerKey, "combos", cinemaId], enabled: Boolean(cinemaId), queryFn: ({ signal }) => fetchCombos({ cinemaId, signal }) });
   if (!hold) return <HoldRequired />;
   return <section className="container auth-page"><div className="page-heading"><p className="eyebrow">CINEMA / ĐẶT VÉ · BƯỚC 2 / 4</p><h1>Chọn bắp nước</h1><p>Combo được định giá lại bởi Core API khi bạn xác nhận thông tin.</p></div>
-    {combos.isPending ? <p role="status">Đang tải combo…</p> : combos.isError ? <p role="alert" className="form-alert">{combos.error.message}</p> : <div className="workspace-records">{combos.data.data.map((combo) => <article className="workspace-record combo-select" key={combo.id}><div><h2>{combo.name}</h2><p>{combo.description}</p><strong>{money.format(combo.price)} đ</strong></div><label>Số lượng<input type="number" min="0" max="20" value={quantities[combo.id] ?? 0} onChange={(event) => setQuantities((current) => ({ ...current, [combo.id]: Math.max(0, Math.min(20, Number(event.target.value) || 0)) }))} /></label></article>)}</div>}
-    <div className="workspace-actions flow-actions"><Button variant="outline" onClick={() => navigate(`/booking/${showtimeId}/seats`)}>Quay lại ghế</Button><Button disabled={combos.isPending || combos.isError} onClick={() => navigate(`/booking/${showtimeId}/checkout`, { state: { guestToken: hold.guestToken, combos: Object.entries(quantities).filter(([, quantity]) => quantity > 0).map(([comboId, quantity]) => ({ comboId, quantity })) } })}>Tiếp tục nhập thông tin</Button></div>
+    {showtime.isPending ? <p role="status">Đang xác định cụm rạp…</p> : showtime.isError ? <p role="alert" className="form-alert">{showtime.error.message}</p> : combos.isPending ? <p role="status">Đang tải combo…</p> : combos.isError ? <p role="alert" className="form-alert">{combos.error.message}</p> : <div className="workspace-records">{combos.data.data.map((combo) => <article className="workspace-record combo-select" key={combo.id}><div><h2>{combo.name}</h2><p>{combo.description}</p><strong>{money.format(combo.price)} đ</strong></div><label>Số lượng<input type="number" min="0" max="20" value={quantities[combo.id] ?? 0} onChange={(event) => setQuantities((current) => ({ ...current, [combo.id]: Math.max(0, Math.min(20, Number(event.target.value) || 0)) }))} /></label></article>)}</div>}
+    <div className="workspace-actions flow-actions"><Button variant="outline" onClick={() => navigate(`/booking/${showtimeId}/seats`)}>Quay lại ghế</Button><Button disabled={showtime.isPending || showtime.isError || combos.isPending || combos.isError || !cinemaId} onClick={() => navigate(`/booking/${showtimeId}/checkout`, { state: { guestToken: hold.guestToken, combos: Object.entries(quantities).filter(([, quantity]) => quantity > 0).map(([comboId, quantity]) => ({ comboId, quantity })) } })}>Tiếp tục nhập thông tin</Button></div>
   </section>;
 }
 
@@ -67,14 +71,24 @@ export function CheckoutPage() {
 export function PaymentPage() {
   const { showtimeId = "" } = useParams(); const location = useLocation(); const navigate = useNavigate();
   const { state } = useBooking(); const hold = activeBooking(state, showtimeId);
+  const { user } = useAuth();
   const booking = location.state?.booking ?? hold?.booking; const guestToken = location.state?.guestToken ?? hold?.guestToken;
   const [payment, setPayment] = useState(null); const [error, setError] = useState("");
-  const create = useMutation({ mutationFn: () => createBookingPayment(booking.id, guestToken), onSuccess: setPayment, onError: (e) => setError(e.message) });
+  const paymentKey = useRef({ bookingId: null, value: null });
+  const create = useMutation({ mutationFn: (key) => createBookingPayment(booking.id, guestToken, key), onSuccess: setPayment, onError: (e) => setError(e.message) });
+  function startPayment({ rotate = false } = {}) {
+    if (paymentKey.current.bookingId !== booking.id || rotate || !paymentKey.current.value) {
+      paymentKey.current = { bookingId: booking.id, value: generateIdempotencyKey() };
+    }
+    setError("");
+    create.mutate(paymentKey.current.value);
+  }
   const simulate = useMutation({ mutationFn: (outcome) => simulateBookingPayment(booking.id, payment.id, outcome, guestToken), onSuccess: setPayment, onError: (e) => setError(e.message) });
-  const paymentQuery = useQuery({ queryKey: ["booking", "payment", booking?.id, payment?.id], enabled: Boolean(booking && payment),
+  const ownerKey = user?.id ?? "guest";
+  const paymentQuery = useQuery({ queryKey: ["booking", ownerKey, "payment", booking?.id, payment?.id], enabled: Boolean(booking && payment),
     queryFn: ({ signal }) => fetchBookingPayment(booking.id, payment.id, guestToken, { signal }),
     refetchInterval: (query) => query.state.data?.status === "pending" ? 2000 : false });
-  const bookingQuery = useQuery({ queryKey: ["booking", "state", booking?.id], enabled: Boolean(booking && payment),
+  const bookingQuery = useQuery({ queryKey: ["booking", ownerKey, "state", booking?.id], enabled: Boolean(booking && payment),
     queryFn: ({ signal }) => fetchBooking(booking.id, guestToken, { signal }),
     refetchInterval: (query) => query.state.data?.status === "confirmed" || paymentQuery.data?.status === "failed" || paymentQuery.data?.status === "expired" ? false : 2000 });
   useEffect(() => {
@@ -83,10 +97,10 @@ export function PaymentPage() {
   if (!booking) return <HoldRequired />;
   const currentPayment = paymentQuery.data ?? payment;
   return <section className="container auth-page"><div className="page-heading"><p className="eyebrow">CINEMA / ĐẶT VÉ · BƯỚC 4 / 4</p><h1>Thanh toán mô phỏng</h1><p>{booking.bookingCode} · {money.format(booking.total)} đ · phiên giữ ghế hết hạn {booking.expiresAt ? time.format(new Date(booking.expiresAt)) : ""}.</p></div>
-    {!currentPayment ? <Button disabled={create.isPending} onClick={() => { setError(""); create.mutate(); }}>{create.isPending ? "Đang tạo phiên…" : "Tạo phiên thanh toán"}</Button> : <div className="auth-form"><p>Trạng thái thanh toán: <strong>{currentPayment.status}</strong></p><p>Trạng thái booking: <strong>{bookingQuery.data?.status ?? booking.status}</strong></p>
+    {!currentPayment ? <><Button disabled={create.isPending} onClick={() => startPayment()}>{create.isPending ? "Đang tạo phiên…" : create.isError ? "Thử tạo phiên lại" : "Tạo phiên thanh toán"}</Button>{create.isError && <p role="alert" className="form-alert">{error || create.error.message}</p>}</> : <div className="auth-form"><p>Trạng thái thanh toán: <strong>{currentPayment.status}</strong></p><p>Trạng thái booking: <strong>{bookingQuery.data?.status ?? booking.status}</strong></p>
       {currentPayment.status === "pending" && <div className="workspace-actions"><Button disabled={simulate.isPending} onClick={() => simulate.mutate("succeeded")}>Mô phỏng thanh toán thành công</Button><Button variant="outline" disabled={simulate.isPending} onClick={() => simulate.mutate("failed")}>Mô phỏng thất bại</Button></div>}
       {currentPayment.status === "succeeded" && bookingQuery.data?.status !== "confirmed" && <p role="status">Đang chờ Core API xác minh webhook và tạo vé…</p>}
-      {currentPayment.status === "failed" && <Button onClick={() => { setPayment(null); create.mutate(); }}>Thử thanh toán lại</Button>}
+      {currentPayment.status === "failed" && <Button disabled={create.isPending} onClick={() => { setPayment(null); startPayment({ rotate: true }); }}>{create.isPending ? "Đang tạo phiên…" : "Thử thanh toán lại"}</Button>}
     </div>}
     {(error || paymentQuery.isError || bookingQuery.isError) && <p role="alert" className="form-alert">{error || paymentQuery.error?.message || bookingQuery.error?.message}</p>}
   </section>;
@@ -94,7 +108,8 @@ export function PaymentPage() {
 
 export function BookingSuccessPage() {
   const { bookingId = "" } = useParams(); const location = useLocation();
-  const tickets = useQuery({ queryKey: ["booking", "tickets", bookingId], queryFn: ({ signal }) => fetchBookingTickets(bookingId, location.state?.guestToken, { signal }) });
+  const { user } = useAuth();
+  const tickets = useQuery({ queryKey: ["booking", user?.id ?? "guest", "tickets", bookingId], queryFn: ({ signal }) => fetchBookingTickets(bookingId, location.state?.guestToken, { signal }) });
   return <section className="container auth-page"><div className="page-heading"><p className="eyebrow">CINEMA / ĐẶT VÉ</p><h1>Đặt vé đã xác nhận</h1><p>Vé được tạo sau khi Core API xác minh sự kiện thanh toán.</p></div>
     {tickets.isPending ? <p role="status">Đang tải vé…</p> : tickets.isError ? <p role="alert" className="form-alert">{tickets.error.message}</p> : <div className="workspace-records">{tickets.data.data.map((ticket) => <article className="workspace-record" key={ticket.id}><h2>Ghế {ticket.seat}</h2><p>Mã vé QR</p><code className="ticket-code">{ticket.qrPayload}</code></article>)}</div>}
   </section>;
