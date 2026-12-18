@@ -1217,6 +1217,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SeatMap"
+                },
+                "example": {
+                  "showtimeId": "5db5b71b-e7bd-4708-a970-000000000020",
+                  "version": 1797595200000,
+                  "updatedAt": "2026-12-18T12:00:00.000Z",
+                  "seats": [
+                    {
+                      "id": "5db5b71b-e7bd-4708-a970-000000000010",
+                      "row": "A",
+                      "number": 1,
+                      "type": "standard",
+                      "pairId": null,
+                      "status": "available",
+                      "price": 80000
+                    }
+                  ]
                 }
               }
             },
@@ -1247,7 +1263,7 @@
             }
           },
           "404": {
-            "description": "Không tìm thấy suất chiếu.",
+            "description": "Suất chiếu không tồn tại hoặc không còn mở bán.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1280,23 +1296,6 @@
               }
             }
           },
-          "501": {
-            "description": "Tạm thời: booking module chưa được tích hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "NOT_IMPLEMENTED",
-                    "message": "Booking module is not available yet."
-                  },
-                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
-                }
-              }
-            }
-          },
           "503": {
             "description": "Dịch vụ tạm không khả dụng.",
             "content": {
@@ -1316,7 +1315,7 @@
           }
         },
         "security": [],
-        "description": "Client polling mỗi 5 giây khi tab hiển thị; dừng khi rời route. Trạng thái không chứa danh tính người giữ. Backend là nguồn sự thật; dùng transaction và constraint ngăn đặt trùng.",
+        "description": "Đọc sơ đồ từ PostgreSQL cho suất đang mở bán và chưa bắt đầu. Ghế giữ đã hết hạn xuất hiện theo khả dụng hiện tại. Client polling mỗi 5 giây khi tab hiển thị và dừng khi rời route.",
         "parameters": [
           {
             "name": "showtimeId",
@@ -1420,11 +1419,29 @@
         "summary": "Giữ ghế nguyên tử và tạo booking tạm",
         "responses": {
           "201": {
-            "description": "Thành công.",
+            "description": "Đã tạo hold hoặc trả lại hold còn hạn với cùng Idempotency-Key và body.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HoldResult"
+                },
+                "example": {
+                  "booking": {
+                    "id": "8b04a1bc-af8f-4f20-86c4-542c4f910004",
+                    "bookingCode": "CNM8A24B235C7D915E",
+                    "showtimeId": "5db5b71b-e7bd-4708-a970-000000000020",
+                    "status": "held",
+                    "seatIds": [
+                      "5db5b71b-e7bd-4708-a970-000000000010"
+                    ],
+                    "combos": [],
+                    "total": 80000,
+                    "currency": "VND",
+                    "expiresAt": "2026-12-18T12:05:00.000Z",
+                    "canCancel": true,
+                    "createdAt": "2026-12-18T12:00:00.000Z"
+                  },
+                  "guestToken": "opaque-demo-token"
                 }
               }
             },
@@ -1472,7 +1489,7 @@
             }
           },
           "404": {
-            "description": "Không tìm thấy suất chiếu.",
+            "description": "Suất chiếu không tồn tại hoặc không còn mở bán.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1598,23 +1615,6 @@
               }
             }
           },
-          "501": {
-            "description": "Tạm thời: booking module chưa được tích hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "NOT_IMPLEMENTED",
-                    "message": "Booking module is not available yet."
-                  },
-                  "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
-                }
-              }
-            }
-          },
           "503": {
             "description": "Dịch vụ tạm không khả dụng.",
             "content": {
@@ -1683,7 +1683,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Khóa duy nhất cho mỗi ý định ghi; replay cùng body trả cùng kết quả, body khác trả 409. Lưu tối thiểu 24 giờ."
+            "description": "Khóa duy nhất cho mỗi ý định giữ ghế, lưu tối thiểu 24 giờ sau khi tạo hold. Cùng key và tập ghế trả lại kết quả khi hold còn hạn. Trả 409 IDEMPOTENCY_CONFLICT nếu body khác hoặc 409 HOLD_EXPIRED nếu replay hold hết hạn."
           }
         ]
       }
@@ -5835,7 +5835,7 @@
           "price": {
             "type": "integer",
             "minimum": 0,
-            "description": "Số tiền nguyên, đơn vị VND."
+            "description": "Số tiền nguyên VND. API trả 0 khi ghế chưa có bảng giá áp dụng."
           }
         },
         "required": [
@@ -5858,11 +5858,13 @@
           },
           "version": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Thời điểm đọc snapshot từ PostgreSQL, tính bằng Unix milliseconds."
           },
           "updatedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Cùng thời điểm với version, định dạng ISO 8601 UTC."
           },
           "seats": {
             "type": "array",

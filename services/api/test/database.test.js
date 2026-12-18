@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -43,12 +43,12 @@ async function assertApiError(response, status, code) {
   return error;
 }
 
-async function startApi(t, databaseUrl, timezone) {
+async function startApi(t, databaseUrl, timezone, guestTokenSecret = '') {
   const port = await availablePort();
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/server.js', import.meta.url))], {
     env: {
       ...process.env, DATABASE_URL: databaseUrl, HOST: '127.0.0.1', PORT: String(port),
-      TZ: timezone,
+      TZ: timezone, GUEST_TOKEN_SECRET: guestTokenSecret,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -71,9 +71,92 @@ async function startApi(t, databaseUrl, timezone) {
     await delay(100);
   }
   assert.match(output, /"event":"api.listening"/);
-  return (path) => fetch(`http://127.0.0.1:${port}/api/v1${path}`, {
+  return (path, options) => fetch(`http://127.0.0.1:${port}/api/v1${path}`, {
+    ...options,
     signal: AbortSignal.timeout(5_000),
   });
+}
+
+async function checkBookingApi(t, db, databaseUrl) {
+  const api = await startApi(t, databaseUrl, 'Asia/Ho_Chi_Minh', randomBytes(32).toString('hex'));
+  t.after(() => db.raw('truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys'));
+  const showtimeId = '5db5b71b-e7bd-4708-a970-000000000020';
+  const seatA1 = '5db5b71b-e7bd-4708-a970-000000000010';
+  const seatA2 = '5db5b71b-e7bd-4708-a970-000000000011';
+  const missingId = '00000000-0000-4000-8000-000000000001';
+  const path = `/showtimes/${showtimeId}/seats`;
+  const hold = (seatIds, key = randomUUID(), screening = showtimeId) => api('/bookings/holds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ showtimeId: screening, seatIds }),
+  });
+
+  async function readMap() {
+    const response = await api(path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const map = await response.json();
+    assert.equal(map.showtimeId, showtimeId);
+    assert.ok(Number.isSafeInteger(map.version) && map.version > 0);
+    assert.equal(map.version, Date.parse(map.updatedAt));
+    return map.seats;
+  }
+
+  const seats = await readMap();
+  assert.equal(seats.length, 12);
+  assert.deepEqual(seats[0], {
+    id: seatA1, row: 'A', number: 1, type: 'standard', pairId: null, price: 80_000, status: 'available',
+  });
+  assert.equal((await db('showtime_seats').first('seat_id')), undefined);
+  await assertApiError(await api(`/showtimes/${missingId}/seats`), 404, 'NOT_FOUND');
+  await assertApiError(await hold([seatA1], randomUUID(), missingId), 404, 'NOT_FOUND');
+  await assertApiError(await hold([missingId]), 422, 'INVALID_SEAT_SELECTION');
+
+  const keys = [randomUUID(), randomUUID()];
+  const responses = await Promise.all(keys.map((key) => hold([seatA1], key)));
+  assert.deepEqual(responses.map(({ status }) => status).toSorted(), [201, 409]);
+  const winner = responses.findIndex(({ status }) => status === 201);
+  const key = keys[winner];
+  const created = responses[winner];
+  await assertApiError(responses[1 - winner], 409, 'SEAT_UNAVAILABLE');
+  assert.equal(created.headers.get('cache-control'), 'no-store');
+  const result = await created.json();
+  assert.deepEqual(result.booking.seatIds, [seatA1]);
+  assert.equal(result.booking.total, 80_000);
+  assert.equal(Date.parse(result.booking.expiresAt) - Date.parse(result.booking.createdAt), 300_000);
+  assert.match(result.guestToken, /^[A-Za-z0-9_-]{43}$/);
+
+  const replay = await hold([seatA1], key);
+  assert.equal(replay.status, 201);
+  assert.deepEqual(await replay.json(), result);
+  await assertApiError(await hold([seatA2], key), 409, 'IDEMPOTENCY_CONFLICT');
+  await assertApiError(await hold([seatA1, seatA2]), 409, 'SEAT_UNAVAILABLE');
+  assert.equal((await db('bookings').count('* as count').first()).count, '1');
+  assert.equal((await db('hold_idempotency_keys').count('* as count').first()).count, '1');
+  assert.deepEqual((await readMap()).slice(0, 2).map(({ status }) => status), ['held', 'available']);
+
+  await db('bookings').where({ id: result.booking.id }).update({
+    created_at: db.raw("clock_timestamp() - interval '6 minutes'"),
+    expires_at: db.raw("clock_timestamp() - interval '1 minute'"),
+  });
+  assert.equal((await readMap())[0].status, 'available');
+  assert.equal((await db('bookings').where({ id: result.booking.id }).first('status')).status, 'held');
+  await assertApiError(await hold([seatA1], key), 409, 'HOLD_EXPIRED');
+  const reclaimed = await hold([seatA1]);
+  assert.equal(reclaimed.status, 201);
+  const { booking } = await reclaimed.json();
+  assert.notEqual(booking.id, result.booking.id);
+  assert.equal((await db('bookings').where({ id: result.booking.id }).first('status')).status, 'expired');
+
+  const vipPrice = db('pricing_rules').where({ format: '2D', seat_type: 'vip', is_active: true });
+  const { id: priceId } = await vipPrice.first('id');
+  t.after(() => db('pricing_rules').where({ id: priceId }).update({ is_active: true }));
+  await db('pricing_rules').where({ id: priceId }).update({ is_active: false });
+  await db('bookings').where({ id: booking.id }).update({ status: 'confirmed' });
+  const [booked, unpriced] = await readMap();
+  assert.equal(booked.status, 'booked');
+  assert.equal(unpriced.status, 'unavailable');
+  assert.equal(unpriced.price, 0);
 }
 
 async function checkApi(t, databaseUrl) {
@@ -281,6 +364,9 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     await db.migrate.latest();
     assert.equal(await db.schema.hasTable('bookings'), true);
   });
+
+  await t.test('serves seat maps, atomic holds and replays over HTTP', (apiTest) =>
+    checkBookingApi(apiTest, db, url.href));
 
   await t.test('serves the public showtime list', async (apiTest) => {
     const showtimeUrl = new URL(url);

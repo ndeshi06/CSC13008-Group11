@@ -46,6 +46,7 @@ services:
       PGUSER: cinema
       PGDATABASE: cinema_core
       PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+      GUEST_TOKEN_SECRET: ${GUEST_TOKEN_SECRET:-}
     ports:
       - "127.0.0.1:${CORE_API_PORT:-3000}:3000"
     healthcheck:

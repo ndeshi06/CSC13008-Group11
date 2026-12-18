@@ -43,11 +43,11 @@ describe('seat map and hold routes', () => {
     vi.restoreAllMocks();
   });
 
-  it('returns 501 while the booking service is not implemented', async () => {
+  it('returns 503 for booking requests when the database is not configured', async () => {
     const api = makeApi();
 
-    expectError(await api.get(`/api/v1/showtimes/${showtimeId}/seats`), 501, 'NOT_IMPLEMENTED');
-    expectError(await hold(api), 501, 'NOT_IMPLEMENTED');
+    expectError(await api.get(`/api/v1/showtimes/${showtimeId}/seats`), 503, 'SERVICE_UNAVAILABLE');
+    expectError(await hold(api), 503, 'SERVICE_UNAVAILABLE');
   });
 
   it('normalizes UUIDs and forwards validated input to the booking service', async () => {
