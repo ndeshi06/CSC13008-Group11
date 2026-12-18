@@ -109,7 +109,11 @@ test("scopes combos to the screening cinema and reuses the payment idempotency k
   await page.route(`**/api/v1/bookings/${bookingId}/payment-sessions`, (route) => {
     paymentKeys.push(route.request().headers()["idempotency-key"]);
     createAttempts += 1;
-    if (createAttempts === 1) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message: "Try again" } }) });
+    if (createAttempts === 1) {
+      // Core committed this pending session before its downstream call timed out.
+      paymentStatus = "pending";
+      return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message: "Try again" } }) });
+    }
     const currentSessionId = createAttempts === 3 ? retrySessionId : sessionId;
     paymentStatus = "pending";
     return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: currentSessionId, status: "pending", amount: 80_000, currency: "VND" }) });
@@ -138,7 +142,16 @@ test("scopes combos to the screening cinema and reuses the payment idempotency k
   await page.getByRole("button", { name: "Tiếp tục thanh toán" }).click();
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
   await expect(page.getByRole("alert").first()).toContainText("Try again");
-  await page.getByRole("button", { name: "Thử tạo phiên lại" }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Thanh toán mô phỏng" })).toBeVisible();
+  const storedPaymentAttempt = await page.evaluate(() => {
+    const key = Array.from({ length: window.sessionStorage.length }, (_, index) => window.sessionStorage.key(index))
+      .find((item) => item?.startsWith("cinema:payment-idempotency:"));
+    return key ? window.sessionStorage.getItem(key) : null;
+  });
+  expect(storedPaymentAttempt).toContain(paymentKeys[0]);
+  expect(storedPaymentAttempt).not.toContain("e2e-guest-token");
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
   await expect(page.getByText("Trạng thái thanh toán:")).toBeVisible();
   await expect(page.getByText("pending", { exact: true })).toBeVisible();
   expect(paymentKeys).toHaveLength(2);

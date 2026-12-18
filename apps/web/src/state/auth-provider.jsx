@@ -55,8 +55,11 @@ export function AuthProvider({ children }) {
       .then(async () => {
         if (mounted) await transitionRef.current;
       })
-      .catch(() => {
-        if (mounted) {
+      .catch((error) => {
+        // A login/logout superseded this startup refresh. Its stale result must
+        // not clear the session that replaced it; a current 401 already emitted
+        // the null-session event from refreshAuthSession itself.
+        if (mounted && error?.code !== "AUTH_SESSION_CHANGED" && error?.status !== 401) {
           void applySession(null);
         }
       });
@@ -67,11 +70,16 @@ export function AuthProvider({ children }) {
   }, [applySession]);
 
   const signIn = useCallback(async (credentials) => {
-    const nextSession = await loginRequest(credentials);
-    // loginRequest broadcasts the session synchronously; wait for its cache reset.
-    await transitionRef.current;
-    return nextSession;
-  }, []);
+    try {
+      const nextSession = await loginRequest(credentials);
+      // loginRequest broadcasts the session synchronously; wait for its cache reset.
+      await transitionRef.current;
+      return nextSession;
+    } catch (error) {
+      if (sessionRef.current === null) await applySession(null);
+      throw error;
+    }
+  }, [applySession]);
 
   const signOut = useCallback(async () => {
     try {

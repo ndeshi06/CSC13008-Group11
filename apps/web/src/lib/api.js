@@ -6,6 +6,8 @@ export const API_BASE_URL = (
 
 let accessToken = null;
 let refreshInFlight = null;
+let authEpoch = 0;
+const paymentIdempotencyMemory = new Map();
 
 function announceSession(session) {
   if (typeof window !== "undefined") {
@@ -19,6 +21,19 @@ export function setAccessToken(token) {
 
 export function getAccessToken() {
   return accessToken;
+}
+
+function invalidateAuthRequests() {
+  authEpoch += 1;
+  refreshInFlight = null;
+  return authEpoch;
+}
+
+function sessionChangedError() {
+  return new ApiError("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", {
+    status: 401,
+    code: "AUTH_SESSION_CHANGED",
+  });
 }
 
 export class ApiError extends Error {
@@ -78,14 +93,16 @@ export function buildQueryString(params = {}) {
 
 async function apiRequest(
   path,
-  { method = "GET", params, headers, body, signal, credentials, authenticated = false } = {},
+  { method = "GET", params, headers, body, signal, credentials, authenticated = false, accessTokenOverride } = {},
   canRefresh = true,
 ) {
+  const requestAuthEpoch = authEpoch;
+  const requestAccessToken = accessTokenOverride ?? accessToken;
   const url = `${API_BASE_URL}${path}${buildQueryString(params)}`;
   const requestHeaders = {
     Accept: "application/json",
-    ...(authenticated && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...headers,
+    ...(authenticated && requestAccessToken ? { Authorization: `Bearer ${requestAccessToken}` } : {}),
   };
   if (body !== undefined) {
     requestHeaders["Content-Type"] = "application/json";
@@ -124,12 +141,19 @@ async function apiRequest(
   }
 
   if (!response.ok) {
-    if (response.status === 401 && authenticated && canRefresh) {
+    if (response.status === 401 && authenticated && canRefresh && requestAuthEpoch === authEpoch) {
       try {
-        await refreshAuthSession();
-        return apiRequest(path, { method, params, headers, body, signal, credentials, authenticated }, false);
-      } catch {
-        setAccessToken(null);
+        const session = await refreshAuthSession();
+        if (requestAuthEpoch !== authEpoch) throw sessionChangedError();
+        return apiRequest(path, {
+          method, params, headers, body, signal, credentials, authenticated,
+          accessTokenOverride: session.accessToken,
+        }, false);
+      } catch (refreshError) {
+        if (requestAuthEpoch !== authEpoch) throw sessionChangedError();
+        // Only a rejected refresh means the session expired. Network and 5xx errors
+        // must remain visible to the caller without silently dropping the session.
+        if (refreshError?.status !== 401) throw refreshError;
       }
     }
     const apiMessage =
@@ -158,35 +182,130 @@ async function apiRequest(
 }
 
 export async function refreshAuthSession() {
-  if (!refreshInFlight) {
-    refreshInFlight = apiRequest("/auth/refresh", {
-      method: "POST",
-      credentials: true,
-    }, false).then((session) => {
+  const requestEpoch = authEpoch;
+  if (refreshInFlight?.epoch === requestEpoch) return refreshInFlight.promise;
+
+  const promise = apiRequest(
+    "/auth/refresh",
+    { method: "POST", credentials: true },
+    false,
+  ).then((session) => {
+      if (requestEpoch !== authEpoch) throw sessionChangedError();
       setAccessToken(session.accessToken);
       announceSession(session);
       return session;
+    }).catch((error) => {
+      if (requestEpoch !== authEpoch) throw sessionChangedError();
+      if (error?.status === 401) {
+        invalidateAuthRequests();
+        setAccessToken(null);
+        announceSession(null);
+      }
+      throw error;
     }).finally(() => {
-      refreshInFlight = null;
+      if (refreshInFlight?.promise === promise) refreshInFlight = null;
     });
-  }
-  return refreshInFlight;
+  refreshInFlight = { epoch: requestEpoch, promise };
+  return promise;
 }
 
 export async function login(credentials) {
+  const requestEpoch = invalidateAuthRequests();
   const session = await apiPost("/auth/login", { body: credentials, credentials: true });
+  if (requestEpoch !== authEpoch) throw sessionChangedError();
   setAccessToken(session.accessToken);
   announceSession(session);
   return session;
 }
 
 export async function logout() {
+  invalidateAuthRequests();
+  setAccessToken(null);
+  announceSession(null);
+  await apiPost("/auth/logout", { credentials: true });
+}
+
+function getSessionStorage() {
   try {
-    await apiPost("/auth/logout", { credentials: true });
-  } finally {
-    setAccessToken(null);
-    announceSession(null);
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
   }
+}
+
+function paymentIdempotencyStorageKey(ownerId, bookingId) {
+  return `cinema:payment-idempotency:${encodeURIComponent(String(ownerId))}:${encodeURIComponent(String(bookingId))}`;
+}
+
+function readPaymentAttempt(bookingId, ownerId, storage) {
+  const storageKey = paymentIdempotencyStorageKey(ownerId, bookingId);
+  let record = paymentIdempotencyMemory.get(storageKey);
+  try {
+    const stored = storage?.getItem(storageKey);
+    if (stored) record = JSON.parse(stored);
+  } catch {
+    // Use the in-memory copy when browser storage is unavailable or malformed.
+  }
+  return { storageKey, record };
+}
+
+function writePaymentAttempt(storageKey, record, storage) {
+  paymentIdempotencyMemory.set(storageKey, record);
+  try {
+    storage?.setItem(storageKey, JSON.stringify(record));
+  } catch {
+    // Keep the attempt in memory when browser storage is unavailable.
+  }
+}
+
+export function getPaymentIdempotencyKey(
+  bookingId,
+  ownerId,
+  expiresAt,
+  { rotate = false, fingerprint = null, storage = getSessionStorage(), nowMs = Date.now() } = {},
+) {
+  const { storageKey, record } = readPaymentAttempt(bookingId, ownerId, storage);
+  const bookingExpiry = Date.parse(expiresAt ?? "");
+  const validUntil = Math.min(
+    Number.isFinite(bookingExpiry) ? bookingExpiry : Number.POSITIVE_INFINITY,
+    nowMs + 24 * 60 * 60_000,
+  );
+
+  if (!rotate && validUntil > nowMs) {
+    if (record?.key && record.fingerprint === fingerprint && Number(record.expiresAt) > nowMs) {
+      paymentIdempotencyMemory.set(storageKey, record);
+      return record.key;
+    }
+  }
+
+  const value = { key: generateIdempotencyKey(), expiresAt: validUntil, fingerprint };
+  writePaymentAttempt(storageKey, value, storage);
+  return value.key;
+}
+
+export function getPaymentSucceededAt(
+  bookingId,
+  ownerId,
+  { storage = getSessionStorage(), nowMs = Date.now() } = {},
+) {
+  const { record } = readPaymentAttempt(bookingId, ownerId, storage);
+  const succeededAt = Number(record?.succeededAt);
+  return Number.isFinite(succeededAt) && succeededAt <= nowMs && Number(record?.expiresAt) > nowMs
+    ? succeededAt
+    : null;
+}
+
+export function storePaymentSucceededAt(
+  bookingId,
+  ownerId,
+  succeededAt,
+  { storage = getSessionStorage(), nowMs = Date.now() } = {},
+) {
+  const { storageKey, record } = readPaymentAttempt(bookingId, ownerId, storage);
+  if (!record?.key || Number(record.expiresAt) <= nowMs) return null;
+  const updated = { ...record, succeededAt: Number(succeededAt) };
+  writePaymentAttempt(storageKey, updated, storage);
+  return updated.succeededAt;
 }
 
 export function registerAccount(input) {

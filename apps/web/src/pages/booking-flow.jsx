@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button } from "../components/ui/button";
-import { createBookingPayment, fetchBooking, fetchBookingPayment, fetchBookingTickets, fetchCombos, fetchSeatMap, generateIdempotencyKey, simulateBookingPayment, updateBooking } from "../lib/api";
+import { createBookingPayment, fetchBooking, fetchBookingPayment, fetchBookingTickets, fetchCombos, fetchSeatMap, getPaymentIdempotencyKey, getPaymentSucceededAt, simulateBookingPayment, storePaymentSucceededAt, updateBooking } from "../lib/api";
+import { getPaymentPollingPlan, isUnrecoverableBookingAccessError } from "../lib/payment-flow";
 import { useAuth } from "../state/auth-context";
 import { useBooking } from "../state/booking-store";
 
@@ -20,6 +21,14 @@ const contactSchema = z.object({
 function activeBooking(state, showtimeId) {
   const hold = state.activeHold;
   return hold?.booking?.showtimeId?.toLowerCase() === showtimeId?.toLowerCase() ? hold : null;
+}
+
+function observePaymentResult(result, previous, bookingId, ownerId) {
+  if (result.status !== "succeeded") return result;
+  const succeededAt = previous?.clientSucceededAt ??
+    getPaymentSucceededAt(bookingId, ownerId) ?? Date.now();
+  storePaymentSucceededAt(bookingId, ownerId, succeededAt);
+  return { ...result, clientSucceededAt: succeededAt };
 }
 
 function HoldRequired() {
@@ -71,36 +80,125 @@ export function CheckoutPage() {
 export function PaymentPage() {
   const { showtimeId = "" } = useParams(); const location = useLocation(); const navigate = useNavigate();
   const { state } = useBooking(); const hold = activeBooking(state, showtimeId);
-  const { user } = useAuth();
+  const { user, status: authStatus } = useAuth();
+  const queryClient = useQueryClient();
   const booking = location.state?.booking ?? hold?.booking; const guestToken = location.state?.guestToken ?? hold?.guestToken;
   const [payment, setPayment] = useState(null); const [error, setError] = useState("");
-  const paymentKey = useRef({ bookingId: null, value: null });
-  const create = useMutation({ mutationFn: (key) => createBookingPayment(booking.id, guestToken, key), onSuccess: setPayment, onError: (e) => setError(e.message) });
-  function startPayment({ rotate = false } = {}) {
-    if (paymentKey.current.bookingId !== booking.id || rotate || !paymentKey.current.value) {
-      paymentKey.current = { bookingId: booking.id, value: generateIdempotencyKey() };
-    }
-    setError("");
-    create.mutate(paymentKey.current.value);
-  }
-  const simulate = useMutation({ mutationFn: (outcome) => simulateBookingPayment(booking.id, payment.id, outcome, guestToken), onSuccess: setPayment, onError: (e) => setError(e.message) });
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const ownerKey = user?.id ?? "guest";
-  const paymentQuery = useQuery({ queryKey: ["booking", ownerKey, "payment", booking?.id, payment?.id], enabled: Boolean(booking && payment),
-    queryFn: ({ signal }) => fetchBookingPayment(booking.id, payment.id, guestToken, { signal }),
-    refetchInterval: (query) => query.state.data?.status === "pending" ? 2000 : false });
-  const bookingQuery = useQuery({ queryKey: ["booking", ownerKey, "state", booking?.id], enabled: Boolean(booking && payment),
-    queryFn: ({ signal }) => fetchBooking(booking.id, guestToken, { signal }),
-    refetchInterval: (query) => query.state.data?.status === "confirmed" || paymentQuery.data?.status === "failed" || paymentQuery.data?.status === "expired" ? false : 2000 });
-  useEffect(() => {
-    if (bookingQuery.data?.status === "confirmed") navigate(`/bookings/${booking.id}/success`, { replace: true, state: { guestToken } });
-  }, [booking?.id, bookingQuery.data?.status, guestToken, navigate]);
-  if (!booking) return <HoldRequired />;
+  const paymentQueryKey = ["booking", ownerKey, "payment", booking?.id, payment?.id];
+  const bookingQueryKey = ["booking", ownerKey, "state", booking?.id];
+  const cachedPaymentQuery = queryClient.getQueryState(paymentQueryKey);
+  const cachedBookingQuery = queryClient.getQueryState(bookingQueryKey);
+  function recordPaymentResult(result) {
+    const key = ["booking", ownerKey, "payment", booking.id, result.id];
+    const previous = queryClient.getQueryData(key);
+    const next = observePaymentResult(result, previous, booking.id, ownerKey);
+    setPayment(next);
+    queryClient.setQueryData(key, next);
+    return next;
+  }
+  const create = useMutation({ mutationFn: (key) => createBookingPayment(booking.id, guestToken, key), onSuccess: (result) => { recordPaymentResult(result); setError(""); }, onError: (e) => setError(e.message) });
+  function startPayment({ rotate = false } = {}) {
+    const fingerprint = `${booking.total}:${booking.currency}`;
+    const key = getPaymentIdempotencyKey(booking.id, ownerKey, booking.expiresAt, { rotate, fingerprint });
+    setError("");
+    create.mutate(key);
+  }
+  const simulate = useMutation({
+    mutationFn: (outcome) => simulateBookingPayment(booking.id, payment.id, outcome, guestToken),
+    onSuccess: recordPaymentResult,
+    onError: (e) => setError(e.message),
+  });
+  const initialPlan = getPaymentPollingPlan({
+    booking: cachedBookingQuery?.data ?? booking,
+    payment: cachedPaymentQuery?.data ?? payment,
+    bookingError: cachedBookingQuery?.error,
+    paymentError: cachedPaymentQuery?.error,
+    nowMs,
+    confirmationStartedAtMs: cachedPaymentQuery?.data?.clientSucceededAt ?? null,
+  });
+  const paymentQuery = useQuery({ queryKey: paymentQueryKey, enabled: Boolean(booking && payment && initialPlan.canContinuePayment && ["pending", "succeeded"].includes(payment.status)),
+    retry: (failureCount, queryError) => failureCount < 3 && !isUnrecoverableBookingAccessError(queryError),
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryFn: async ({ signal }) => {
+      const result = await fetchBookingPayment(booking.id, payment.id, guestToken, { signal });
+      const previous = queryClient.getQueryData(paymentQueryKey);
+      return observePaymentResult(result, previous, booking.id, ownerKey);
+    },
+    refetchInterval: (query) => {
+      const latestBookingQuery = queryClient.getQueryState(bookingQueryKey);
+      return getPaymentPollingPlan({
+        booking: latestBookingQuery?.data ?? booking,
+        payment: query.state.data ?? payment,
+        bookingError: latestBookingQuery?.error,
+        paymentError: query.state.error,
+        nowMs,
+        confirmationStartedAtMs: query.state.data?.clientSucceededAt ?? payment?.clientSucceededAt ?? null,
+      }).paymentIntervalMs;
+    } });
   const currentPayment = paymentQuery.data ?? payment;
+  const confirmationStartedAtMs = currentPayment?.status === "succeeded"
+    ? currentPayment.clientSucceededAt ?? null
+    : null;
+  const bookingPlan = getPaymentPollingPlan({
+    booking: cachedBookingQuery?.data ?? booking,
+    payment: currentPayment,
+    bookingError: cachedBookingQuery?.error,
+    paymentError: paymentQuery.error,
+    nowMs,
+    confirmationStartedAtMs,
+  });
+  const bookingQuery = useQuery({ queryKey: bookingQueryKey, enabled: Boolean(booking && currentPayment && bookingPlan.canContinuePayment && ["pending", "succeeded"].includes(currentPayment.status)),
+    retry: (failureCount, queryError) => failureCount < 3 && !isUnrecoverableBookingAccessError(queryError),
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryFn: ({ signal }) => fetchBooking(booking.id, guestToken, { signal }),
+    refetchInterval: (query) => {
+      const latestPaymentQuery = queryClient.getQueryState(paymentQueryKey);
+      const latestPayment = latestPaymentQuery?.data ?? currentPayment;
+      return getPaymentPollingPlan({
+        booking: query.state.data ?? booking,
+        payment: latestPayment,
+        bookingError: query.state.error,
+        paymentError: latestPaymentQuery?.error,
+        nowMs,
+        confirmationStartedAtMs: latestPayment?.clientSucceededAt ?? null,
+      }).bookingIntervalMs;
+    } });
+  const currentBooking = bookingQuery.data ?? booking;
+  const pollPlan = getPaymentPollingPlan({
+    booking: currentBooking,
+    payment: currentPayment,
+    bookingError: bookingQuery.error,
+    paymentError: paymentQuery.error,
+    nowMs,
+    confirmationStartedAtMs,
+  });
+  const expiryMs = Date.parse(currentBooking?.expiresAt ?? "");
+  const clockNeeded = (Number.isFinite(expiryMs) && expiryMs > nowMs) ||
+    (currentPayment?.status === "succeeded" && !pollPlan.confirmationTimedOut && !pollPlan.bookingExpired);
+  useEffect(() => {
+    if (!clockNeeded) return undefined;
+    const timer = setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [clockNeeded]);
+  useEffect(() => {
+    if (currentBooking?.status === "confirmed") navigate(`/bookings/${booking.id}/success`, { replace: true, state: { guestToken } });
+  }, [booking?.id, currentBooking?.status, guestToken, navigate]);
+  if (!booking) return <HoldRequired />;
+  const canStartPayment = Boolean(guestToken || (authStatus === "authenticated" && user)) &&
+    !pollPlan.bookingExpired && !pollPlan.terminalBooking && !pollPlan.accessLost;
+  async function lookupStatusAgain() {
+    await Promise.all([paymentQuery.refetch(), bookingQuery.refetch()]);
+  }
   return <section className="container auth-page"><div className="page-heading"><p className="eyebrow">CINEMA / ĐẶT VÉ · BƯỚC 4 / 4</p><h1>Thanh toán mô phỏng</h1><p>{booking.bookingCode} · {money.format(booking.total)} đ · phiên giữ ghế hết hạn {booking.expiresAt ? time.format(new Date(booking.expiresAt)) : ""}.</p></div>
-    {!currentPayment ? <><Button disabled={create.isPending} onClick={() => startPayment()}>{create.isPending ? "Đang tạo phiên…" : create.isError ? "Thử tạo phiên lại" : "Tạo phiên thanh toán"}</Button>{create.isError && <p role="alert" className="form-alert">{error || create.error.message}</p>}</> : <div className="auth-form"><p>Trạng thái thanh toán: <strong>{currentPayment.status}</strong></p><p>Trạng thái booking: <strong>{bookingQuery.data?.status ?? booking.status}</strong></p>
-      {currentPayment.status === "pending" && <div className="workspace-actions"><Button disabled={simulate.isPending} onClick={() => simulate.mutate("succeeded")}>Mô phỏng thanh toán thành công</Button><Button variant="outline" disabled={simulate.isPending} onClick={() => simulate.mutate("failed")}>Mô phỏng thất bại</Button></div>}
-      {currentPayment.status === "succeeded" && bookingQuery.data?.status !== "confirmed" && <p role="status">Đang chờ Core API xác minh webhook và tạo vé…</p>}
-      {currentPayment.status === "failed" && <Button disabled={create.isPending} onClick={() => { setPayment(null); startPayment({ rotate: true }); }}>{create.isPending ? "Đang tạo phiên…" : "Thử thanh toán lại"}</Button>}
+    {pollPlan.bookingExpired && <p role="alert" className="form-alert">Phiên giữ ghế đã hết hạn. Hãy chọn ghế và tạo lượt đặt mới.</p>}
+    {pollPlan.accessLost && <p role="alert" className="form-alert">Không còn quyền truy cập booking hoặc phiên thanh toán này. Hãy đăng nhập lại hoặc tra cứu booking bằng mã đặt chỗ.</p>}
+    {!currentPayment ? <><Button disabled={create.isPending || !canStartPayment} onClick={() => startPayment()}>{create.isPending ? "Đang tạo phiên…" : create.isError ? "Thử tạo phiên lại" : "Tạo phiên thanh toán"}</Button>{authStatus === "checking" && !guestToken && <p role="status">Đang khôi phục phiên đăng nhập…</p>}{!guestToken && authStatus === "anonymous" && <p role="alert" className="form-alert">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục thanh toán.</p>}{create.isError && <p role="alert" className="form-alert">{error || create.error.message}</p>}</> : <div className="auth-form"><p>Trạng thái thanh toán: <strong>{currentPayment.status}</strong></p><p>Trạng thái booking: <strong>{currentBooking?.status ?? booking.status}</strong></p>
+      {currentPayment.status === "pending" && pollPlan.canContinuePayment && <div className="workspace-actions"><Button disabled={simulate.isPending} onClick={() => simulate.mutate("succeeded")}>Mô phỏng thanh toán thành công</Button><Button variant="outline" disabled={simulate.isPending} onClick={() => simulate.mutate("failed")}>Mô phỏng thất bại</Button></div>}
+      {currentPayment.status === "succeeded" && currentBooking?.status !== "confirmed" && !pollPlan.confirmationTimedOut && <p role="status">Đang chờ Core API xác minh webhook và tạo vé…</p>}
+      {pollPlan.confirmationTimedOut && <><p role="status">Thanh toán đã được ghi nhận và đang chờ Core API xác minh. Bạn có thể tra cứu lại trạng thái.</p><Button disabled={bookingQuery.isFetching || paymentQuery.isFetching} onClick={lookupStatusAgain}>Tra cứu lại trạng thái</Button></>}
+      {currentPayment.status === "failed" && !pollPlan.bookingExpired && !pollPlan.terminalBooking && !pollPlan.accessLost && <Button disabled={create.isPending} onClick={() => { setPayment(null); startPayment({ rotate: true }); }}>{create.isPending ? "Đang tạo phiên…" : "Thử thanh toán lại"}</Button>}
     </div>}
     {(error || paymentQuery.isError || bookingQuery.isError) && <p role="alert" className="form-alert">{error || paymentQuery.error?.message || bookingQuery.error?.message}</p>}
   </section>;
