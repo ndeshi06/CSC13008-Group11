@@ -1,0 +1,475 @@
+import { useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Mail,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Ticket,
+  XCircle,
+} from "lucide-react";
+import { Button } from "../components/ui/button";
+import { TicketList } from "../components/booking/ticket-list";
+import {
+  cancelBooking,
+  fetchBooking,
+  fetchBookingTickets,
+  generateIdempotencyKey,
+} from "../lib/api";
+import {
+  describeFlowApiError,
+  formatDateTimeHoChiMinh,
+  getBookingStatusMeta,
+} from "../lib/booking-flow";
+import { formatCurrencyVnd } from "../lib/seat-booking";
+import { isUuid } from "../lib/validation";
+import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
+
+export function Component() {
+  const { bookingId = "" } = useParams();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  const { state, dispatch } = useBooking();
+
+  const validBookingId = isUuid(bookingId);
+  const normalizedBookingId = validBookingId ? bookingId.toLowerCase() : "";
+
+  // Lấy token từ bộ nhớ (Context) nếu có: guestToken hoặc lookupToken — tuyệt đối không đọc từ URL/localStorage.
+  const storedRecord = validBookingId
+    ? state.bookingRecords[normalizedBookingId] ?? state.bookingRecords[bookingId] ?? null
+    : null;
+  const matchingActiveHold =
+    validBookingId && state.activeHold?.booking?.id?.toLowerCase() === normalizedBookingId
+      ? state.activeHold
+      : null;
+  const matchingLookup =
+    validBookingId && state.lookupSession?.booking?.id?.toLowerCase() === normalizedBookingId
+      ? state.lookupSession
+      : null;
+
+  const guestToken =
+    storedRecord?.guestToken ?? matchingActiveHold?.guestToken ?? null;
+  const lookupToken =
+    storedRecord?.lookupToken ?? matchingLookup?.lookupToken ?? null;
+  const fromAccount = Boolean(location.state?.fromAccount);
+
+  const canFetchWithCredentials = Boolean(guestToken || lookupToken || fromAccount);
+
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
+  const cancelKeyRef = useRef(null);
+
+  const bookingQueryKey = ["booking-result", normalizedBookingId];
+
+  const bookingQuery = useQuery({
+    queryKey: bookingQueryKey,
+    queryFn: ({ signal }) =>
+      fetchBooking(normalizedBookingId, {
+        guestToken,
+        lookupToken,
+        signal,
+      }),
+    enabled: validBookingId && canFetchWithCredentials,
+    staleTime: 5_000,
+  });
+
+  const booking = bookingQuery.data ?? null;
+  const isConfirmed = booking?.status === "confirmed";
+
+  const ticketsQuery = useQuery({
+    queryKey: ["booking-tickets", normalizedBookingId],
+    queryFn: ({ signal }) =>
+      fetchBookingTickets(normalizedBookingId, {
+        page: 1,
+        pageSize: 50,
+        guestToken,
+        lookupToken,
+        signal,
+      }),
+    enabled: Boolean(validBookingId && canFetchWithCredentials && isConfirmed),
+    staleTime: 15_000,
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: async () => {
+      if (!cancelKeyRef.current) {
+        cancelKeyRef.current = generateIdempotencyKey();
+      }
+      return cancelBooking(normalizedBookingId, {
+        idempotencyKey: cancelKeyRef.current,
+        guestToken,
+        lookupToken,
+      });
+    },
+    onSuccess: (updatedBooking) => {
+      cancelKeyRef.current = null;
+      setShowCancelConfirm(false);
+      setCancelError(null);
+      queryClient.setQueryData(bookingQueryKey, updatedBooking);
+      queryClient.removeQueries({ queryKey: ["booking-tickets", normalizedBookingId] });
+      dispatch({
+        type: BOOKING_ACTIONS.SYNC_BOOKING,
+        booking: updatedBooking,
+      });
+    },
+    onError: (err) => {
+      if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
+        cancelKeyRef.current = null;
+      }
+      setCancelError(describeFlowApiError(err, "booking"));
+      if (err?.status === 409) {
+        bookingQuery.refetch();
+      }
+    },
+  });
+
+  const seatLabels = storedRecord?.seatLabels ?? matchingActiveHold?.seatLabels ?? [];
+  const seatLabelById = {};
+  if (booking?.seatIds && seatLabels.length === booking.seatIds.length) {
+    booking.seatIds.forEach((seatId, idx) => {
+      seatLabelById[seatId] = seatLabels[idx];
+    });
+  }
+
+  const statusMeta = booking ? getBookingStatusMeta(booking.status) : null;
+
+  return (
+    <div className="container seat-booking-page">
+      <Link className="back-link" to={fromAccount ? "/account/bookings" : "/showtimes"}>
+        <ArrowLeft size={16} aria-hidden="true" />{" "}
+        {fromAccount ? "Quay lại lịch sử đặt vé" : "Quay lại lịch chiếu"}
+      </Link>
+
+      <div className="page-heading seat-page-heading">
+        <p className="eyebrow">CINEMA / ĐẶT VÉ</p>
+        <h1>Kết quả đặt vé</h1>
+        <p>Trạng thái đơn đặt vé và vé điện tử được xác nhận trực tiếp từ Core API.</p>
+      </div>
+
+      {!validBookingId ? (
+        <section className="state-panel" role="alert">
+          <span className="empty-icon">
+            <AlertCircle size={28} aria-hidden="true" />
+          </span>
+          <h2>Mã đơn đặt vé không hợp lệ</h2>
+          <p>
+            Đường dẫn không chứa mã đơn đặt vé hợp lệ. Hãy dùng mục Tra cứu vé bằng mã đặt chỗ và
+            email để xem lại vé của bạn.
+          </p>
+          <div className="state-actions">
+            <Button asChild>
+              <Link to="/booking-lookup">
+                <Search size={16} aria-hidden="true" /> Tra cứu vé
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/movies">Khám phá phim</Link>
+            </Button>
+          </div>
+        </section>
+      ) : !canFetchWithCredentials ? (
+        <section className="state-panel" role="status">
+          <span className="empty-icon">
+            <ShieldAlert size={28} aria-hidden="true" />
+          </span>
+          <h2>Cần xác minh để xem chi tiết đơn đặt vé</h2>
+          <p>
+            Vì lý do bảo mật, mã truy cập khách (guest token) chỉ được lưu trong bộ nhớ phiên trình
+            duyệt và không lưu trên đường dẫn hay bộ nhớ trình duyệt lâu dài. Hãy tra cứu lại bằng
+            mã đặt chỗ và email hoặc đăng nhập để xem lịch sử đặt vé.
+          </p>
+          <div className="state-actions">
+            <Button asChild>
+              <Link to="/booking-lookup">
+                <Search size={16} aria-hidden="true" /> Tra cứu vé bằng mã &amp; email
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/account/bookings">Lịch sử đặt vé tài khoản</Link>
+            </Button>
+          </div>
+        </section>
+      ) : bookingQuery.isPending ? (
+        <section className="booking-card" role="status" aria-label="Đang tải kết quả đặt vé">
+          <p className="sr-only">Đang tải trạng thái đơn đặt vé từ máy chủ...</p>
+          <div className="skeleton-line short" aria-hidden="true" />
+          <div className="skeleton-line title" aria-hidden="true" />
+          <div className="skeleton-line" aria-hidden="true" />
+          <div className="skeleton-line" aria-hidden="true" />
+        </section>
+      ) : bookingQuery.isError || !booking ? (
+        <section className="state-panel" role="alert">
+          <span className="empty-icon">
+            <AlertCircle size={28} aria-hidden="true" />
+          </span>
+          <h2>{describeFlowApiError(bookingQuery.error, "booking").title}</h2>
+          <p>{describeFlowApiError(bookingQuery.error, "booking").message}</p>
+          {bookingQuery.error?.requestId && (
+            <p className="muted">Mã tra cứu lỗi: {bookingQuery.error.requestId}</p>
+          )}
+          <div className="state-actions">
+            <Button type="button" onClick={() => bookingQuery.refetch()}>
+              <RotateCcw size={16} aria-hidden="true" /> Thử lại
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/booking-lookup">Tra cứu vé</Link>
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <div className="result-layout">
+          <section className="booking-card">
+            {booking.status === "confirmed" && (
+              <div className="payment-state-banner is-success" role="status">
+                <CheckCircle2 size={26} aria-hidden="true" />
+                <div>
+                  <h2>Đặt vé thành công</h2>
+                  <p>
+                    Máy chủ đã xác nhận thanh toán cho mã đặt chỗ{" "}
+                    <strong className="seat-booking-code">{booking.bookingCode}</strong>.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {booking.status === "pending_payment" && (
+              <div className="payment-state-banner is-warning" role="status">
+                <Clock size={26} aria-hidden="true" />
+                <div>
+                  <h2>Đang chờ xác nhận thanh toán</h2>
+                  <p>
+                    Đơn đặt chỗ <strong>{booking.bookingCode}</strong> hiện vẫn đang chờ máy chủ
+                    xác nhận thanh toán. Vé sẽ chỉ hiển thị khi trạng thái chuyển sang{" "}
+                    <strong>Đã xác nhận</strong>.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {booking.status === "held" && (
+              <div className="payment-state-banner is-info" role="status">
+                <Clock size={26} aria-hidden="true" />
+                <div>
+                  <h2>Đơn đặt chỗ đang giữ ghế tạm thời</h2>
+                  <p>
+                    Mã đặt chỗ <strong>{booking.bookingCode}</strong> chưa hoàn tất thanh toán. Hãy
+                    tiếp tục bước thanh toán trước khi hết thời gian giữ ghế.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {booking.status === "cancelled" && (
+              <div className="payment-state-banner is-muted" role="status">
+                <XCircle size={26} aria-hidden="true" />
+                <div>
+                  <h2>Đơn đặt vé đã bị hủy</h2>
+                  <p>
+                    Đơn đặt chỗ <strong>{booking.bookingCode}</strong> đã được hủy và ghế đã được
+                    trả về trạng thái mở bán.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {booking.status === "expired" && (
+              <div className="payment-state-banner is-danger" role="alert">
+                <XCircle size={26} aria-hidden="true" />
+                <div>
+                  <h2>Đơn đặt chỗ đã hết hạn</h2>
+                  <p>
+                    Phiên giữ ghế cho mã đặt chỗ <strong>{booking.bookingCode}</strong> đã hết hiệu
+                    lực.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <dl className="payment-facts-grid">
+              <div>
+                <dt>Mã đặt chỗ</dt>
+                <dd>
+                  <span className="seat-booking-code">{booking.bookingCode}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Trạng thái (Core API)</dt>
+                <dd>
+                  <span className={`booking-status-pill tone-${statusMeta.tone}`}>
+                    {statusMeta.label}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>Số ghế</dt>
+                <dd>
+                  {seatLabels.length > 0
+                    ? `${seatLabels.join(", ")} (${booking.seatIds.length} ghế)`
+                    : `${booking.seatIds.length} ghế`}
+                </dd>
+              </div>
+              <div>
+                <dt>Tổng thanh toán</dt>
+                <dd className="seat-total-price">{formatCurrencyVnd(booking.total)}</dd>
+              </div>
+              <div>
+                <dt>Thời gian tạo đơn</dt>
+                <dd>{formatDateTimeHoChiMinh(booking.createdAt) || "—"}</dd>
+              </div>
+              {booking.combos?.length > 0 && (
+                <div>
+                  <dt>Combo bắp nước</dt>
+                  <dd>
+                    {booking.combos
+                      .map((item) => {
+                        const name =
+                          item.name ||
+                          state.comboCatalog[item.comboId]?.name ||
+                          `Combo #${item.comboId.slice(-6)}`;
+                        return `${name} × ${item.quantity}`;
+                      })
+                      .join(", ")}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {booking.status === "confirmed" && (
+              <p className="result-email-note">
+                <Mail size={15} aria-hidden="true" />
+                Email xác nhận kèm vé điện tử đã được xếp lịch gửi tới địa chỉ email đăng ký trên
+                đơn hàng (nếu chưa thấy email, bạn vẫn có thể xuất trình mã QR bên dưới tại quầy).
+              </p>
+            )}
+
+            {cancelError && (
+              <div className="seat-alert seat-alert-error" role="alert">
+                <AlertCircle size={18} aria-hidden="true" className="seat-alert-icon" />
+                <div className="seat-alert-body">
+                  <h3>{cancelError.title}</h3>
+                  <p>{cancelError.message}</p>
+                  {cancelError.requestId && (
+                    <p className="seat-alert-meta">Mã tra cứu lỗi: {cancelError.requestId}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="result-actions-bar">
+              {booking.status === "pending_payment" && (
+                <Button type="button" onClick={() => bookingQuery.refetch()}>
+                  <RotateCcw size={15} aria-hidden="true" /> Làm mới trạng thái
+                </Button>
+              )}
+
+              {booking.status === "held" && (
+                <Button asChild>
+                  <Link to={`/booking/${encodeURIComponent(booking.showtimeId)}/payment`}>
+                    Tiếp tục thanh toán
+                  </Link>
+                </Button>
+              )}
+
+              {booking.canCancel && !showCancelConfirm && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setCancelError(null);
+                    setShowCancelConfirm(true);
+                  }}
+                >
+                  Hủy đặt vé
+                </Button>
+              )}
+
+              <Button asChild variant="outline">
+                <Link to="/booking-lookup">Tra cứu vé khác</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/movies">Xem phim khác</Link>
+              </Button>
+            </div>
+
+            {showCancelConfirm && booking.canCancel && (
+              <div
+                className="cancel-confirm-box"
+                role="alertdialog"
+                aria-label="Xác nhận hủy đặt vé"
+              >
+                <p>
+                  Bạn có chắc muốn hủy đơn đặt vé <strong>{booking.bookingCode}</strong>? Thao tác
+                  này sẽ giải phóng ghế và không thể hoàn tác.
+                </p>
+                <div className="cancel-confirm-actions">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={cancelMutation.isPending}
+                    onClick={() => setShowCancelConfirm(false)}
+                  >
+                    Giữ lại vé
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={cancelMutation.isPending}
+                    onClick={() => cancelMutation.mutate()}
+                  >
+                    {cancelMutation.isPending ? "Đang hủy vé…" : "Xác nhận hủy vé"}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {booking.status === "confirmed" && (
+            <section className="booking-card" aria-label="Vé điện tử">
+              <div className="booking-card-header">
+                <h2>
+                  <Ticket size={19} aria-hidden="true" className="inline-field-icon" /> Vé điện tử
+                </h2>
+                <p>Xuất trình mã QR bên dưới cho nhân viên soát vé khi vào phòng chiếu.</p>
+              </div>
+
+              {ticketsQuery.isPending ? (
+                <div role="status" aria-label="Đang tải danh sách vé điện tử">
+                  <p className="sr-only">Đang tải vé điện tử...</p>
+                  <div className="skeleton-line title" aria-hidden="true" />
+                  <div className="skeleton-line" aria-hidden="true" />
+                </div>
+              ) : ticketsQuery.isError ? (
+                <div className="seat-alert seat-alert-error" role="alert">
+                  <AlertCircle size={18} aria-hidden="true" className="seat-alert-icon" />
+                  <div className="seat-alert-body">
+                    <h3>Không thể tải danh sách vé</h3>
+                    <p>{describeFlowApiError(ticketsQuery.error, "booking").message}</p>
+                    <div style={{ marginTop: "10px" }}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => ticketsQuery.refetch()}
+                      >
+                        <RotateCcw size={15} aria-hidden="true" /> Thử tải lại vé
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <TicketList
+                  tickets={ticketsQuery.data?.data ?? []}
+                  seatLabelById={seatLabelById}
+                  bookingCode={booking.bookingCode}
+                />
+              )}
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
