@@ -1,8 +1,24 @@
 import { randomUUID } from 'node:crypto';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
+import { AuthorizationError } from './auth/authorization.js';
+import { AuthServiceError, createAuthService } from './auth/auth-service.js';
+import { optionalAuthenticate } from './auth/middleware.js';
+import { registerAuthRoutes } from './auth/routes.js';
+import { configuredOrigins } from './auth/security.js';
+import { registerAdminRoutes } from './management/admin-routes.js';
+import { ManagementError } from './management/errors.js';
+import { registerShowtimeRoutes } from './management/showtime-routes.js';
+import { registerPublicCatalogRoutes } from './management/public-catalog-routes.js';
+import { registerOperationsRoutes } from './management/operations-routes.js';
 import { BookingError, bookingService } from './booking-service.js';
+import { registerBookingRoutes } from './booking/routes.js';
 import { parseHoldBody } from './hold-validation.js';
+import { createAuthActionDelivery } from './internal/notification-outbox.js';
+import { registerPaymentWebhook } from './internal/payment-webhook.js';
 import { getMovie, listMovies, parseMovieQuery } from './movies.js';
 import { isUuid } from './query-validation.js';
 import { listShowtimes, parseShowtimeQuery } from './showtimes.js';
@@ -64,6 +80,15 @@ function handleError(error, _req, res, next) {
   if (error instanceof BookingError && bookingStatuses.has(error.code)) {
     return sendError(res, bookingStatuses.get(error.code), error.code, error.message, error.details);
   }
+  if (error instanceof AuthorizationError) {
+    return sendError(res, error.status, error.code, error.message);
+  }
+  if (error instanceof AuthServiceError) {
+    return sendError(res, error.status, error.code, error.message, error.details);
+  }
+  if (error instanceof ManagementError) {
+    return sendError(res, error.status, error.code, error.message, error.details);
+  }
 
   const errorHeader = String(error);
   const stack = error.stack?.startsWith(errorHeader + '\n')
@@ -84,7 +109,15 @@ function noStore(_req, res, next) {
   next();
 }
 
-export function createApp({ bookings = bookingService } = {}) {
+export function createApp({
+  bookings = bookingService,
+  jwtSecret = process.env.JWT_SECRET,
+  authService = createAuthService({ jwtSecret }),
+  deliverAuthAction = process.env.NOTIFICATION_SERVICE_URL ? createAuthActionDelivery() : undefined,
+  paymentWebhookSecret = process.env.PAYMENT_WEBHOOK_SECRET,
+  ticketQrSecret = process.env.TICKET_QR_SECRET,
+  allowedOrigins = configuredOrigins(),
+} = {}) {
   const app = express();
   const api = express.Router();
   const holdLimit = rateLimit({
@@ -96,7 +129,9 @@ export function createApp({ bookings = bookingService } = {}) {
   });
 
   app.disable('x-powered-by');
+  app.use(helmet());
   app.use(trackRequest);
+  app.use(cookieParser());
 
   api.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: 'api', timestamp: new Date().toISOString() });
@@ -136,10 +171,7 @@ export function createApp({ bookings = bookingService } = {}) {
     return res.json(await bookings.getSeatMap(req.app.locals.db, { showtimeId: showtimeId.toLowerCase() }));
   });
 
-  api.post('/bookings/holds', async (req, res) => {
-    if (req.get('authorization') !== undefined) {
-      return sendError(res, 401, 'UNAUTHENTICATED', 'Authentication is not supported yet.');
-    }
+  api.post('/bookings/holds', optionalAuthenticate(), async (req, res) => {
     if (!req.is('application/json')) {
       return sendError(res, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json.');
     }
@@ -154,12 +186,41 @@ export function createApp({ bookings = bookingService } = {}) {
     const result = await bookings.createHold(req.app.locals.db, {
       ...options,
       idempotencyKey: idempotencyKey.toLowerCase(),
+      userId: req.user?.id,
+      customerName: req.user?.fullName,
+      customerEmail: req.user?.email,
     });
     return res.status(201).json(result);
   });
 
+  registerAuthRoutes(api, {
+    authService,
+    deliverAuthAction,
+    sendError,
+    noStore,
+    allowedOrigins,
+    jwtSecret,
+  });
+  registerBookingRoutes(api, { jwtSecret, ticketQrSecret });
+  registerPaymentWebhook(api, { secret: paymentWebhookSecret, ticketQrSecret });
+  registerAdminRoutes(api, { jwtSecret });
+  registerShowtimeRoutes(api, { jwtSecret });
+  registerPublicCatalogRoutes(api);
+  registerOperationsRoutes(api, { jwtSecret, ticketQrSecret: process.env.TICKET_QR_SECRET });
+
   app.post('/api/v1/bookings/holds', noStore, holdLimit);
-  app.use('/api/v1', express.json({ limit: '100kb' }), api);
+  app.use('/api/v1', (req, res, next) => {
+    const origin = req.get('origin');
+    if (origin && !allowedOrigins.has(origin)) {
+      return sendError(res, 403, 'ORIGIN_NOT_ALLOWED', 'Request origin is not allowed.');
+    }
+    const needsCredentials = req.path === '/auth/refresh' || req.path === '/auth/logout';
+    return cors({ origin: true, credentials: needsCredentials })(req, res, next);
+  });
+  app.use('/api/v1', express.json({
+    limit: '100kb',
+    verify(req, _res, buffer) { req.rawBody = Buffer.from(buffer); },
+  }), api);
   app.use((_req, res) => sendError(res, 404, 'NOT_FOUND', 'Route not found.'));
   app.use(handleError);
 

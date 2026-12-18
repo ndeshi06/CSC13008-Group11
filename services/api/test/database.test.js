@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { createAuthService } from '../src/auth/auth-service.js';
+import { issueAccessToken } from '../src/auth/security.js';
 import { createDatabase } from '../src/db.js';
 import { checkShowtimes } from './showtimes-cases.js';
 import { checkBookings } from './booking-cases.js';
@@ -43,12 +45,13 @@ async function assertApiError(response, status, code) {
   return error;
 }
 
-async function startApi(t, databaseUrl, timezone, guestTokenSecret = '') {
+async function startApi(t, databaseUrl, timezone, guestTokenSecret = '', jwtSecret = '', extraEnv = {}) {
   const port = await availablePort();
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/server.js', import.meta.url))], {
     env: {
       ...process.env, DATABASE_URL: databaseUrl, HOST: '127.0.0.1', PORT: String(port),
-      TZ: timezone, GUEST_TOKEN_SECRET: guestTokenSecret,
+      TZ: timezone, GUEST_TOKEN_SECRET: guestTokenSecret, JWT_SECRET: jwtSecret,
+      ...extraEnv,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -78,7 +81,12 @@ async function startApi(t, databaseUrl, timezone, guestTokenSecret = '') {
 }
 
 async function checkBookingApi(t, db, databaseUrl) {
-  const api = await startApi(t, databaseUrl, 'Asia/Ho_Chi_Minh', randomBytes(32).toString('hex'));
+  const jwtSecret = randomBytes(32).toString('hex');
+  const paymentWebhookSecret = randomBytes(32).toString('hex');
+  const ticketQrSecret = randomBytes(32).toString('hex');
+  const api = await startApi(t, databaseUrl, 'Asia/Ho_Chi_Minh', randomBytes(32).toString('hex'), jwtSecret, {
+    PAYMENT_WEBHOOK_SECRET: paymentWebhookSecret, TICKET_QR_SECRET: ticketQrSecret,
+  });
   t.after(() => db.raw('truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys'));
   const showtimeId = '5db5b71b-e7bd-4708-a970-000000000020';
   const seatA1 = '5db5b71b-e7bd-4708-a970-000000000010';
@@ -157,6 +165,68 @@ async function checkBookingApi(t, db, databaseUrl) {
   assert.equal(booked.status, 'booked');
   assert.equal(unpriced.status, 'unavailable');
   assert.equal(unpriced.price, 0);
+
+  const userId = randomUUID();
+  const otherUserId = randomUUID();
+  const verifiedAt = new Date();
+  await db('users').insert([
+    {
+      id: userId, full_name: 'Booking Owner', email: 'booking-owner@example.test',
+      password_hash: 'test-hash', role: 'customer', email_verified_at: verifiedAt,
+    },
+    {
+      id: otherUserId, full_name: 'Other Customer', email: 'other-customer@example.test',
+      password_hash: 'test-hash', role: 'customer', email_verified_at: verifiedAt,
+    },
+  ]);
+  const userToken = await issueAccessToken({ id: userId, role: 'customer', cinemaId: null }, { secret: jwtSecret });
+  const otherToken = await issueAccessToken({ id: otherUserId, role: 'customer', cinemaId: null }, { secret: jwtSecret });
+  const authenticatedHold = await api('/bookings/holds', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': randomUUID(),
+      Authorization: `Bearer ${userToken}`,
+    },
+    body: JSON.stringify({
+      showtimeId: '5db5b71b-e7bd-4708-a970-000000000022',
+      seatIds: [seatA1],
+    }),
+  });
+  assert.equal(authenticatedHold.status, 201);
+  const ownedBooking = (await authenticatedHold.json()).booking;
+  assert.equal((await db('bookings').where({ id: ownedBooking.id }).first('user_id')).user_id, userId);
+  const history = await api('/me/bookings', { headers: { Authorization: `Bearer ${userToken}` } });
+  assert.equal(history.status, 200);
+  assert.deepEqual((await history.json()).data.map(({ id }) => id), [ownedBooking.id]);
+  const otherHistory = await api('/me/bookings', { headers: { Authorization: `Bearer ${otherToken}` } });
+  assert.equal(otherHistory.status, 200);
+  assert.deepEqual((await otherHistory.json()).data, []);
+
+  const paymentSessionId = randomUUID();
+  await db('bookings').where({ id: ownedBooking.id }).update({ status: 'pending_payment' });
+  await db('core_payment_sessions').insert({
+    id: paymentSessionId, booking_id: ownedBooking.id, status: 'pending', amount: ownedBooking.total,
+    currency: 'VND', expires_at: new Date(Date.now() + 240_000),
+  });
+  const event = {
+    eventId: randomUUID(), paymentSessionId, bookingId: ownedBooking.id,
+    status: 'succeeded', amount: ownedBooking.total, currency: 'VND', occurredAt: new Date().toISOString(),
+  };
+  const rawBody = JSON.stringify(event);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac('sha256', paymentWebhookSecret).update(`${timestamp}.${rawBody}`).digest('hex');
+  const webhook = () => api('/internal/v1/payments/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Event-Id': event.eventId,
+      'X-Timestamp': timestamp, 'X-Signature': signature }, body: rawBody,
+  });
+  const confirmed = await webhook();
+  assert.equal(confirmed.status, 204);
+  assert.equal((await db('bookings').where({ id: ownedBooking.id }).first('status')).status, 'confirmed');
+  assert.equal(Number((await db('tickets').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), ownedBooking.seatIds.length);
+  assert.equal(Number((await db('notification_outbox').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), 1);
+  assert.equal((await webhook()).status, 204);
+  assert.equal(Number((await db('tickets').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), ownedBooking.seatIds.length);
 }
 
 async function checkApi(t, databaseUrl) {
@@ -324,6 +394,87 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     assert.equal(new URL(demo.poster_url).protocol, 'https:');
   });
 
+  await t.test('creates account, action token and refresh token tables with access constraints', async () => {
+    for (const table of ['users', 'auth_action_tokens', 'refresh_sessions', 'core_payment_sessions', 'payment_webhook_events', 'tickets', 'checkin_idempotency_keys', 'notification_outbox', 'booking_combos', 'payment_creation_keys', 'booking_lookup_tokens', 'booking_cancel_idempotency']) {
+      assert.equal(await db.schema.hasTable(table), true, table);
+    }
+    assert.equal(await db.schema.hasColumn('bookings', 'user_id'), true);
+    const cinema = await db('cinemas').first('id');
+    const [manager] = await db('users').insert({
+      full_name: 'Demo Manager',
+      email: 'manager@example.test',
+      password_hash: '$2b$12$test-hash-not-used-by-this-database-check',
+      role: 'manager',
+      cinema_id: cinema.id,
+    }).returning(['id', 'role', 'cinema_id']);
+    assert.deepEqual(manager, { id: manager.id, role: 'manager', cinema_id: cinema.id });
+    await assert.rejects(async () => db('users').insert({
+      full_name: 'Invalid Manager',
+      email: 'invalid-manager@example.test',
+      password_hash: 'hash',
+      role: 'manager',
+      cinema_id: null,
+    }), { code: '23514' });
+    await assert.rejects(async () => db('auth_action_tokens').insert({
+      token_hash: Buffer.alloc(16),
+      user_id: manager.id,
+      purpose: 'verify_email',
+      created_at: db.fn.now(),
+      expires_at: db.raw("now() + interval '1 hour'"),
+    }), { code: '23514' });
+  });
+
+  await t.test('registers, verifies, rotates refresh tokens and revokes a reused family', async () => {
+    const now = Date.now();
+    const auth = createAuthService({
+      now: () => now,
+      jwtSecret: randomBytes(32).toString('hex'),
+    });
+    const registration = await auth.register(db, {
+      fullName: 'Account Test',
+      email: '  account-test@example.test ',
+      password: 'a-long-test-password',
+    });
+    assert.equal(registration.action.user.email, 'account-test@example.test');
+    assert.ok(registration.action.token);
+    await auth.verifyEmail(db, registration.action.token);
+
+    const signedIn = await auth.login(db, {
+      email: 'ACCOUNT-TEST@example.test',
+      password: 'a-long-test-password',
+    });
+    assert.equal(signedIn.session.expiresIn, 900);
+    assert.equal(signedIn.session.user.email, 'account-test@example.test');
+    const rotated = await auth.refresh(db, signedIn.refreshToken);
+    assert.equal(rotated.session.user.id, signedIn.session.user.id);
+    await assert.rejects(auth.refresh(db, signedIn.refreshToken), { code: 'UNAUTHENTICATED' });
+    const family = await db('refresh_sessions').where({ family_id: (await db('refresh_sessions')
+      .where({ user_id: signedIn.session.user.id }).first('family_id')).family_id });
+    assert.equal(family.length, 2);
+    assert.ok(family.every(({ revoked_at }) => revoked_at));
+    await assert.rejects(auth.login(db, {
+      email: 'account-test@example.test',
+      password: 'incorrect-test-password',
+    }), { code: 'INVALID_CREDENTIALS' });
+
+    const activeSession = await auth.login(db, {
+      email: 'account-test@example.test',
+      password: 'a-long-test-password',
+    });
+    assert.equal((await auth.forgotPassword(db, 'missing@example.test')).action, null);
+    const reset = await auth.forgotPassword(db, 'account-test@example.test');
+    await auth.resetPassword(db, reset.action.token, 'another-long-test-password');
+    await assert.rejects(auth.refresh(db, activeSession.refreshToken), { code: 'UNAUTHENTICATED' });
+    await assert.rejects(auth.login(db, {
+      email: 'account-test@example.test',
+      password: 'a-long-test-password',
+    }), { code: 'INVALID_CREDENTIALS' });
+    assert.equal((await auth.login(db, {
+      email: 'account-test@example.test',
+      password: 'another-long-test-password',
+    })).session.user.id, signedIn.session.user.id);
+  });
+
   await t.test('refreshes an expired demo showtime and keeps the future schedules', async () => {
     const before = await db('showtimes').orderBy('id');
     await db('showtimes').where('id', before[0].id).update({
@@ -355,14 +506,21 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
 
   await t.test('guest seat holds', (bookingTest) => checkBookings(bookingTest, db));
 
-  await t.test('rolls back and reapplies the booking migration without losing the catalog', async () => {
+  await t.test('rolls back and reapplies the account and booking migrations without losing the catalog', async () => {
+    await db.migrate.down({ name: '202612180004_add_checkout_operations.js' });
+    await db.migrate.down({ name: '202612180003_create_payment_ticket_records.js' });
+    await db.migrate.down({ name: '202612180002_add_showtime_overlap.js' });
+    await db.migrate.down({ name: '202612180001_create_accounts.js' });
     await db.migrate.down({ name: '202612170001_create_booking_inventory.js' });
-    for (const table of ['bookings', 'booking_seats', 'showtime_seats', 'hold_idempotency_keys']) {
+    for (const table of ['users', 'auth_action_tokens', 'refresh_sessions', 'core_payment_sessions', 'payment_webhook_events', 'tickets', 'checkin_idempotency_keys', 'notification_outbox', 'booking_combos', 'payment_creation_keys', 'booking_lookup_tokens', 'booking_cancel_idempotency', 'bookings', 'booking_seats', 'showtime_seats', 'hold_idempotency_keys']) {
       assert.equal(await db.schema.hasTable(table), false, table);
     }
     assert.equal((await db('showtimes')).length, catalogCounts.showtimes);
     await db.migrate.latest();
     assert.equal(await db.schema.hasTable('bookings'), true);
+    assert.equal(await db.schema.hasTable('users'), true);
+    assert.equal(await db.schema.hasTable('tickets'), true);
+    assert.equal(await db.raw("select 1 from pg_constraint where conname = 'showtimes_no_overlapping_active_times'").then(({ rows }) => rows.length), 1);
   });
 
   await t.test('serves seat maps, atomic holds and replays over HTTP', (apiTest) =>

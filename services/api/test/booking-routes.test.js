@@ -145,6 +145,15 @@ describe('seat map and hold routes', () => {
     expectError(limited, 429, 'RATE_LIMITED');
   });
 
+  it('applies the booking lookup rate limit with the standard error response', async () => {
+    const api = makeApi();
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await api.post('/api/v1/bookings/lookup').send({});
+      expectError(response, 422, 'VALIDATION_ERROR');
+    }
+    expectError(await api.post('/api/v1/bookings/lookup').send({}), 429, 'RATE_LIMITED');
+  });
+
   it('counts malformed bodies against the hold rate limit', async () => {
     const api = makeApi();
 
