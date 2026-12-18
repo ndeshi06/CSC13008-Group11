@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
+  configuredOrigins,
   createOpaqueToken,
   hashOpaqueToken,
   issueAccessToken,
@@ -59,6 +60,14 @@ describe('access token security', () => {
 });
 
 describe('refresh token utilities', () => {
+  it('allows the local Vite dev and preview origins when no allowlist is configured', () => {
+    const allowed = configuredOrigins({ NODE_ENV: 'development' });
+    expect(allowed).toEqual(new Set([
+      'http://localhost:5173', 'http://127.0.0.1:5173',
+      'http://localhost:4173', 'http://127.0.0.1:4173',
+    ]));
+  });
+
   it('generates 256-bit opaque tokens', () => {
     expect(Buffer.from(createOpaqueToken(), 'base64url')).toHaveLength(32);
   });
