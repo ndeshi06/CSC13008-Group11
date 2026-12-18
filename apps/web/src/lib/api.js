@@ -43,8 +43,8 @@ export function generateIdempotencyKey() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export function buildBookingAuthHeaders({ accessToken, guestToken } = {}) {
-  const token = accessToken || guestToken;
+export function buildBookingAuthHeaders({ accessToken, guestToken, lookupToken } = {}) {
+  const token = accessToken || guestToken || lookupToken;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -134,7 +134,11 @@ export function apiPost(path, { body, headers, signal } = {}) {
   return apiRequest(path, { method: "POST", body, headers, signal });
 }
 
-function shouldRetryHoldError(error) {
+export function apiPatch(path, { body, headers, signal } = {}) {
+  return apiRequest(path, { method: "PATCH", body, headers, signal });
+}
+
+function shouldRetryIdempotentPost(error) {
   const status = error?.status ?? 0;
   return status === 0 || status === 500 || status === 503;
 }
@@ -158,11 +162,56 @@ function waitWithSignal(delayMs, signal) {
   });
 }
 
+async function postWithIdempotencyRetry(
+  path,
+  { body, headers, idempotencyKey, signal, maxRetries = 2, retryDelayMs = 250 } = {},
+) {
+  const key = idempotencyKey || generateIdempotencyKey();
+  const mergedHeaders = {
+    ...headers,
+    "Idempotency-Key": key,
+  };
+
+  let attempt = 0;
+  while (true) {
+    try {
+      return await apiPost(path, {
+        body,
+        headers: mergedHeaders,
+        signal,
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+      if (attempt >= maxRetries || !shouldRetryIdempotentPost(error)) {
+        throw error;
+      }
+      const backoffMs = retryDelayMs * 2 ** attempt;
+      attempt += 1;
+      await waitWithSignal(backoffMs, signal);
+    }
+  }
+}
+
 export function fetchMovies({ q, status, sort, page, pageSize } = {}, options = {}) {
   return apiGet("/movies", {
     params: { q, status, sort, page, pageSize },
     signal: options.signal,
   });
+}
+
+export async function fetchAllMovies(options = {}) {
+  const pageSize = 100;
+  const firstPage = await fetchMovies({ page: 1, pageSize, sort: "title" }, options);
+  const movies = [...(firstPage?.data ?? [])];
+  const total = firstPage?.pagination?.total ?? movies.length;
+  const totalPages = Math.min(10, Math.ceil(total / pageSize));
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await fetchMovies({ page, pageSize, sort: "title" }, options);
+    movies.push(...(nextPage?.data ?? []));
+  }
+
+  return movies;
 }
 
 export function fetchMovie(movieId, options = {}) {
@@ -171,41 +220,170 @@ export function fetchMovie(movieId, options = {}) {
   });
 }
 
+export function fetchShowtimes(
+  { movieId, cinemaId, date, format, timeFrom, timeTo, page, pageSize } = {},
+  options = {},
+) {
+  return apiGet("/showtimes", {
+    params: { movieId, cinemaId, date, format, timeFrom, timeTo, page, pageSize },
+    signal: options.signal,
+  });
+}
+
+export function fetchCinemas({ page, pageSize, city } = {}, options = {}) {
+  return apiGet("/cinemas", {
+    params: { page, pageSize, city },
+    signal: options.signal,
+  });
+}
+
+export async function fetchAllCinemas(options = {}) {
+  const pageSize = 100;
+  const firstPage = await fetchCinemas({ page: 1, pageSize }, options);
+  const cinemas = [...(firstPage?.data ?? [])];
+  const total = firstPage?.pagination?.total ?? cinemas.length;
+  const totalPages = Math.min(10, Math.ceil(total / pageSize));
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await fetchCinemas({ page, pageSize }, options);
+    cinemas.push(...(nextPage?.data ?? []));
+  }
+
+  return cinemas;
+}
+
 export function fetchSeatMap(showtimeId, options = {}) {
   return apiGet(`/showtimes/${encodeURIComponent(showtimeId)}/seats`, {
     signal: options.signal,
   });
 }
 
-export async function createSeatHold(
+export function fetchCombos({ cinemaId, page, pageSize } = {}, options = {}) {
+  return apiGet("/combos", {
+    params: { cinemaId, page, pageSize },
+    signal: options.signal,
+  });
+}
+
+export function createSeatHold(
   { showtimeId, seatIds, idempotencyKey, accessToken },
   options = {},
 ) {
-  const key = idempotencyKey || generateIdempotencyKey();
-  const maxRetries = options.maxRetries ?? 2;
-  const baseDelayMs = options.retryDelayMs ?? 250;
-  const headers = {
-    "Idempotency-Key": key,
-    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-  };
-  const payload = { showtimeId, seatIds };
+  return postWithIdempotencyRetry("/bookings/holds", {
+    body: { showtimeId, seatIds },
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    idempotencyKey,
+    signal: options.signal,
+    maxRetries: options.maxRetries ?? 2,
+    retryDelayMs: options.retryDelayMs ?? 250,
+  });
+}
 
-  let attempt = 0;
-  while (true) {
-    try {
-      return await apiPost("/bookings/holds", {
-        body: payload,
-        headers,
-        signal: options.signal,
-      });
-    } catch (error) {
-      if (error?.name === "AbortError") throw error;
-      if (attempt >= maxRetries || !shouldRetryHoldError(error)) {
-        throw error;
-      }
-      const backoffMs = baseDelayMs * 2 ** attempt;
-      attempt += 1;
-      await waitWithSignal(backoffMs, options.signal);
-    }
-  }
+export function fetchBooking(bookingId, { accessToken, guestToken, lookupToken, signal } = {}) {
+  return apiGet(`/bookings/${encodeURIComponent(bookingId)}`, {
+    headers: buildBookingAuthHeaders({ accessToken, guestToken, lookupToken }),
+    signal,
+  });
+}
+
+export function updateBooking(
+  bookingId,
+  { combos, contact },
+  { accessToken, guestToken, signal } = {},
+) {
+  return apiPatch(`/bookings/${encodeURIComponent(bookingId)}`, {
+    body: { combos, contact },
+    headers: buildBookingAuthHeaders({ accessToken, guestToken }),
+    signal,
+  });
+}
+
+export function createPaymentSession(
+  bookingId,
+  { idempotencyKey, accessToken, guestToken } = {},
+  options = {},
+) {
+  return postWithIdempotencyRetry(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions`,
+    {
+      headers: buildBookingAuthHeaders({ accessToken, guestToken }),
+      idempotencyKey,
+      signal: options.signal,
+      maxRetries: options.maxRetries ?? 2,
+      retryDelayMs: options.retryDelayMs ?? 250,
+    },
+  );
+}
+
+export function fetchPaymentSession(
+  bookingId,
+  paymentSessionId,
+  { accessToken, guestToken, signal } = {},
+) {
+  return apiGet(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}`,
+    {
+      headers: buildBookingAuthHeaders({ accessToken, guestToken }),
+      signal,
+    },
+  );
+}
+
+export function simulatePayment(
+  bookingId,
+  paymentSessionId,
+  { outcome, idempotencyKey, accessToken, guestToken } = {},
+  options = {},
+) {
+  return postWithIdempotencyRetry(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/simulate`,
+    {
+      body: { outcome },
+      headers: buildBookingAuthHeaders({ accessToken, guestToken }),
+      idempotencyKey,
+      signal: options.signal,
+      maxRetries: options.maxRetries ?? 2,
+      retryDelayMs: options.retryDelayMs ?? 250,
+    },
+  );
+}
+
+export function fetchBookingTickets(
+  bookingId,
+  { page, pageSize, accessToken, guestToken, lookupToken, signal } = {},
+) {
+  return apiGet(`/bookings/${encodeURIComponent(bookingId)}/tickets`, {
+    params: { page, pageSize },
+    headers: buildBookingAuthHeaders({ accessToken, guestToken, lookupToken }),
+    signal,
+  });
+}
+
+export function lookupBooking({ bookingCode, email }, options = {}) {
+  return apiPost("/bookings/lookup", {
+    body: { bookingCode, email },
+    signal: options.signal,
+  });
+}
+
+export function cancelBooking(
+  bookingId,
+  { idempotencyKey, accessToken, guestToken, lookupToken } = {},
+  options = {},
+) {
+  return postWithIdempotencyRetry(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+    headers: buildBookingAuthHeaders({ accessToken, guestToken, lookupToken }),
+    idempotencyKey,
+    signal: options.signal,
+    maxRetries: options.maxRetries ?? 2,
+    retryDelayMs: options.retryDelayMs ?? 250,
+  });
+}
+
+export function fetchMyBookings({ page, pageSize, accessToken } = {}, options = {}) {
+  return apiGet("/me/bookings", {
+    params: { page, pageSize },
+    headers: buildBookingAuthHeaders({ accessToken }),
+    signal: options.signal,
+  });
 }
