@@ -16,8 +16,8 @@ export async function createHold(db, { showtimeId, seatIds, idempotencyKey, user
 
   return db.transaction(async (trx) => {
     const { showtimeId, seatIds } = options;
-    const { bookingId, replay } = await claimHoldKey(trx, idempotencyKey, showtimeId, seatIds);
-    const { token, hash } = guestCredentials(bookingId);
+    const { bookingId, replay } = await claimHoldKey(trx, idempotencyKey, showtimeId, seatIds, userId ?? null);
+    const guest = userId ? null : guestCredentials(bookingId);
     if (!replay) {
       const at = await lockInventory(trx, showtimeId);
       await releaseExpired(trx, showtimeId, at);
@@ -30,7 +30,7 @@ export async function createHold(db, { showtimeId, seatIds, idempotencyKey, user
         status: 'held',
         created_at: at,
         expires_at: new Date(at.getTime() + holdDurationMs),
-        guest_token_hash: hash,
+        guest_token_hash: guest?.hash ?? null,
         total_amount: seats.reduce((sum, seat) => sum + seat.price, 0),
         user_id: userId ?? null,
         customer_name: customerName ?? null,
@@ -38,6 +38,9 @@ export async function createHold(db, { showtimeId, seatIds, idempotencyKey, user
       }, seats);
     }
 
-    return { booking: await readHold(trx, bookingId, hash), guestToken: token };
+    return {
+      booking: await readHold(trx, bookingId, guest?.hash ?? null),
+      ...(guest ? { guestToken: guest.token } : {}),
+    };
   });
 }

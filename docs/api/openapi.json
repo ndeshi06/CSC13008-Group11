@@ -1220,6 +1220,7 @@
                 },
                 "example": {
                   "showtimeId": "5db5b71b-e7bd-4708-a970-000000000020",
+                  "cinemaId": "5db5b71b-e7bd-4708-a970-000000000001",
                   "version": 1797595200000,
                   "updatedAt": "2026-12-18T12:00:00.000Z",
                   "seats": [
@@ -5883,6 +5884,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "cinemaId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Cụm rạp sở hữu phòng chiếu của suất này."
+          },
           "version": {
             "type": "integer",
             "minimum": 0,
@@ -5902,6 +5908,7 @@
         },
         "required": [
           "showtimeId",
+          "cinemaId",
           "version",
           "updatedAt",
           "seats"

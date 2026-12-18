@@ -45,8 +45,9 @@ async function ownedBooking(db, req, bookingId, jwtSecret) {
   if (token.includes('.')) fail(401, 'UNAUTHENTICATED', 'A valid access token is required.');
   const row = await db('bookings').where({ id: bookingId.toLowerCase() }).first('*');
   if (!row) fail(404, 'NOT_FOUND', 'Booking not found.');
+  if (row.user_id) fail(404, 'NOT_FOUND', 'Booking not found.');
   const tokenHash = hashOpaqueToken(token);
-  if (row.guest_token_hash.equals(tokenHash)) return row;
+  if (row.guest_token_hash?.equals(tokenHash) && row.expires_at > new Date()) return row;
   const lookup = await db('booking_lookup_tokens').where({ token_hash: tokenHash, booking_id: row.id })
     .where('expires_at', '>', new Date()).first('booking_id');
   if (!lookup) fail(404, 'NOT_FOUND', 'Booking not found.');
@@ -235,7 +236,8 @@ export function registerBookingRoutes(api, {
   }), async (req, res) => {
     const parsed = lookupSchema.safeParse(req.body);
     if (!parsed.success) fail(422, 'VALIDATION_ERROR', 'Invalid lookup request.', bodyDetails(parsed.error));
-    const booking = await req.app.locals.db('bookings').where({ booking_code: parsed.data.bookingCode.toUpperCase(), customer_email: parsed.data.email.toLowerCase() }).first();
+    const booking = await req.app.locals.db('bookings').where({ booking_code: parsed.data.bookingCode.toUpperCase(), customer_email: parsed.data.email.toLowerCase() })
+      .whereNull('user_id').first();
     if (!booking || booking.status !== 'confirmed') fail(404, 'NOT_FOUND', 'Booking not found.');
     const lookupToken = createOpaqueToken();
     const now = new Date();

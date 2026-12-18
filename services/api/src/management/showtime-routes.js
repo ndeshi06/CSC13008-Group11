@@ -212,8 +212,18 @@ export function registerShowtimeRoutes(api, { jwtSecret = process.env.JWT_SECRET
         if (target === 'started' && current.starts_at > now) throw new ManagementError(409, 'SHOWTIME_NOT_READY', 'Showtime cannot start before its scheduled time.');
         if (target === 'completed' && current.ends_at > now) throw new ManagementError(409, 'SHOWTIME_NOT_READY', 'Showtime cannot complete before its scheduled end.');
         if (target === 'cancelled') {
-          const confirmed = await trx('bookings').where({ showtime_id: id, status: 'confirmed' }).first('id');
-          if (confirmed) throw new ManagementError(409, 'RESOURCE_IN_USE', 'A showtime with confirmed tickets requires a cancellation/refund process.');
+          const bookings = await trx('bookings').where({ showtime_id: id })
+            .whereIn('status', ['held', 'pending_payment', 'confirmed'])
+            .orderBy('id').forUpdate().select('status', 'expires_at');
+          const hasConfirmedBookings = bookings.some(({ status }) => status === 'confirmed');
+          const hasActivePayments = bookings.some(({ status, expires_at }) =>
+            ['held', 'pending_payment'].includes(status) && expires_at > now);
+          if (hasConfirmedBookings) {
+            throw new ManagementError(409, 'RESOURCE_IN_USE', 'A showtime with confirmed tickets requires a cancellation/refund process.');
+          }
+          if (hasActivePayments) {
+            throw new ManagementError(409, 'RESOURCE_IN_USE', 'A showtime with active bookings or payments cannot be cancelled.');
+          }
         }
         await trx('showtimes').where({ id }).update({ status: target });
       });

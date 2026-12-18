@@ -79,6 +79,27 @@ describe('authentication HTTP routes', () => {
     expect(response.headers['cache-control']).toBe('no-store');
   });
 
+  it('allows credentialed CORS on login preflight and the login response only for configured origins', async () => {
+    const { api } = setup();
+    const preflight = await api.options('/api/v1/auth/login')
+      .set('Origin', origin)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type');
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(origin);
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+
+    const login = await api.post('/api/v1/auth/login').set('Origin', origin)
+      .send({ email: 'demo@example.com', password: 'correct-password' });
+    expect(login.status).toBe(200);
+    expect(login.headers['access-control-allow-credentials']).toBe('true');
+
+    const rejected = await api.post('/api/v1/auth/login').set('Origin', 'https://attacker.example')
+      .send({ email: 'demo@example.com', password: 'correct-password' });
+    expect(rejected.status).toBe(403);
+    expect(rejected.headers['access-control-allow-credentials']).toBeUndefined();
+  });
+
   it('requires a valid Origin before refreshing a cookie session', async () => {
     const { api, authService } = setup();
     const response = await api.post('/api/v1/auth/refresh').set('Cookie', 'refreshToken=old-token');

@@ -214,7 +214,7 @@ export function createApp({
     if (origin && !allowedOrigins.has(origin)) {
       return sendError(res, 403, 'ORIGIN_NOT_ALLOWED', 'Request origin is not allowed.');
     }
-    const needsCredentials = req.path === '/auth/refresh' || req.path === '/auth/logout';
+    const needsCredentials = ['/auth/login', '/auth/refresh', '/auth/logout'].includes(req.path);
     return cors({ origin: true, credentials: needsCredentials })(req, res, next);
   });
   app.use('/api/v1', express.json({

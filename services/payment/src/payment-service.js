@@ -106,11 +106,12 @@ export function createWebhookWorker({ db, fetchImpl = fetch, env = process.env }
 
 export async function expirePaymentSessions(db) {
   const sessions = await db.transaction(async (trx) => {
-    const rows = await trx('payment_sessions').where({ status: 'pending' }).where('expires_at', '<=', new Date()).forUpdate().skipLocked().select('*');
+    const now = new Date();
+    const rows = await trx('payment_sessions').where({ status: 'pending' }).where('expires_at', '<=', now).forUpdate().skipLocked().select('*');
     const result = [];
     for (const session of rows) {
-      const [updated] = await trx('payment_sessions').where({ id: session.id }).update({ status: 'expired', updated_at: new Date() }, ['*']);
-      await makeEvent(trx, updated);
+      const [updated] = await trx('payment_sessions').where({ id: session.id }).update({ status: 'expired', updated_at: now }, ['*']);
+      await makeEvent(trx, updated, 'expired', now);
       result.push(session.id);
     }
     return result;

@@ -121,6 +121,14 @@ export function createAuthService({
             created_at: new Date(timestamp),
             updated_at: new Date(timestamp),
           }).returning(userFields);
+        } else {
+          // A new verification link replaces the prior pending registration.
+          // Keep its name and password paired with that latest token.
+          [user] = await trx('users').where({ id: existing.id }).update({
+            full_name: input.fullName.trim(),
+            password_hash: passwordHash,
+            updated_at: new Date(timestamp),
+          }, userFields);
         }
         const token = await saveActionToken(trx, user.id, 'verify_email', timestamp, verifyEmailTtlMs);
         return {

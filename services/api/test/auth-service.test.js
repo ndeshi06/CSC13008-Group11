@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthServiceError, createAuthService, userDto } from '../src/auth/auth-service.js';
 import { hashOpaqueToken, verifyAccessToken } from '../src/auth/security.js';
@@ -48,7 +49,9 @@ function memoryDatabase(seed = {}) {
         return builder;
       },
       insert(values) {
-        inserted = (Array.isArray(values) ? values : [values]).map((row) => ({ ...row }));
+        inserted = (Array.isArray(values) ? values : [values]).map((row) => ({
+          ...(table === 'users' ? { id: randomUUID() } : {}), ...row,
+        }));
         tables[table].push(...inserted);
         return builder;
       },
@@ -148,6 +151,29 @@ describe('account service contract', () => {
     expect(db.tables.auth_action_tokens[0].token_hash).toEqual(hashOpaqueToken(result.action.token));
     expect(db.tables.auth_action_tokens[0].token_hash.toString()).not.toBe(result.action.token);
     expect(result.action.expiresAt.getTime()).toBe(fixedNow + 60_000);
+  });
+
+  it('replaces pending credentials and invalidates the old verification link on re-registration', async () => {
+    const db = memoryDatabase();
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+    const first = await auth.register(db, {
+      fullName: 'First Pending Name', email: 'pending@example.test', password: 'first-long-password',
+    });
+    const second = await auth.register(db, {
+      fullName: 'Owner Chosen Name', email: 'PENDING@example.test', password: 'second-long-password',
+    });
+
+    expect(db.tables.users[0]).toMatchObject({
+      full_name: 'Owner Chosen Name', password_hash: 'hash:second-long-password',
+    });
+    expect(db.tables.auth_action_tokens).toHaveLength(1);
+    await expect(auth.verifyEmail(db, first.action.token))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+    await expect(auth.verifyEmail(db, second.action.token)).resolves.toMatchObject({ emailVerified: true });
+    await expect(auth.login(db, { email: 'pending@example.test', password: 'first-long-password' }))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+    await expect(auth.login(db, { email: 'pending@example.test', password: 'second-long-password' }))
+      .resolves.toMatchObject({ session: { user: { fullName: 'Owner Chosen Name' } } });
   });
 
   it('verifies an email action once and rejects an expired verification token', async () => {

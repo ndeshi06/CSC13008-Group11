@@ -29,7 +29,7 @@ function fakeDatabase(queries = {}) {
     let wantsFirst = false;
     let inserted = [];
     const query = {};
-    for (const method of ['where', 'whereIn', 'whereNot', 'whereNotIn', 'whereNull', 'whereNotNull', 'forUpdate', 'orderBy', 'select', 'onConflict']) {
+    for (const method of ['join', 'where', 'whereIn', 'whereNot', 'whereNotIn', 'whereNull', 'whereNotNull', 'forUpdate', 'orderBy', 'select', 'onConflict']) {
       query[method] = vi.fn(() => query);
     }
     query.first = vi.fn(() => { wantsFirst = true; return query; });
@@ -95,6 +95,7 @@ describe('payment webhook validation', () => {
   it('confirms a matching payment, creates one signed ticket per seat, and queues notification', async () => {
     const { api, calls } = setup({
       payment_webhook_events: [{ firstValue: null }, {}],
+      'core_payment_sessions as ps': [{ firstValue: { booking_id: bookingId, showtime_id: '7ea820de-4ddd-4b9a-b276-9114b202ee04' } }],
       core_payment_sessions: [{ firstValue: {
         id: sessionId, booking_id: bookingId, amount: 85_000, currency: 'VND', status: 'pending',
       } }, {}],
@@ -130,6 +131,7 @@ describe('payment webhook validation', () => {
   it('applies a failed payment to the session and restores an unexpired booking hold', async () => {
     const { api, calls } = setup({
       payment_webhook_events: [{ firstValue: null }, {}],
+      'core_payment_sessions as ps': [{ firstValue: { booking_id: bookingId, showtime_id: '7ea820de-4ddd-4b9a-b276-9114b202ee04' } }],
       core_payment_sessions: [{ firstValue: {
         id: sessionId, booking_id: bookingId, amount: 85_000, currency: 'VND', status: 'pending',
       } }, {}],
@@ -155,12 +157,14 @@ describe('payment webhook validation', () => {
   it('expires a late successful payment and releases the held seats', async () => {
     const { api, calls } = setup({
       payment_webhook_events: [{ firstValue: null }, {}],
+      'core_payment_sessions as ps': [{ firstValue: { booking_id: bookingId, showtime_id: '7ea820de-4ddd-4b9a-b276-9114b202ee04' } }],
       core_payment_sessions: [{ firstValue: {
         id: sessionId, booking_id: bookingId, amount: 85_000, currency: 'VND', status: 'pending',
       } }, {}],
       bookings: [{ firstValue: {
         id: bookingId, status: 'pending_payment', expires_at: new Date(Date.now() - 1_000),
       } }, {}],
+      showtimes: [{ firstValue: { id: '7ea820de-4ddd-4b9a-b276-9114b202ee04', status: 'on_sale' } }],
       showtime_seats: [{}],
     });
     const event = {
@@ -178,6 +182,28 @@ describe('payment webhook validation', () => {
       .toHaveBeenCalledWith({ status: 'expired' });
     expect(calls.find(({ table }) => table === 'showtime_seats').query.update)
       .toHaveBeenCalledWith({ booking_id: null });
+  });
+
+  it('does not revive a failed booking after its showtime was cancelled', async () => {
+    const { api, calls } = setup({
+      payment_webhook_events: [{ firstValue: null }, {}],
+      'core_payment_sessions as ps': [{ firstValue: { booking_id: bookingId, showtime_id: '7ea820de-4ddd-4b9a-b276-9114b202ee04' } }],
+      showtimes: [{ firstValue: { id: '7ea820de-4ddd-4b9a-b276-9114b202ee04', status: 'cancelled' } }],
+      bookings: [{ firstValue: { id: bookingId, status: 'pending_payment', expires_at: new Date(Date.now() + 120_000) } }, {}],
+      core_payment_sessions: [{ firstValue: { id: sessionId, booking_id: bookingId, amount: 85_000, currency: 'VND', status: 'pending' } }, {}],
+      showtime_seats: [{}],
+    });
+    const event = {
+      eventId: randomUUID(), paymentSessionId: sessionId, bookingId,
+      status: 'failed', amount: 85_000, currency: 'VND', occurredAt: new Date().toISOString(),
+    };
+    const signed = signedHeaders(event);
+    const response = await api.post('/api/v1/internal/v1/payments/webhook').set(signed.headers).send(signed.rawBody);
+    expect(response.status).toBe(204);
+    expect(calls.find(({ table, query }) => table === 'bookings' && query.update.mock.calls.length).query.update)
+      .toHaveBeenCalledWith({ status: 'expired' });
+    expect(calls.find(({ table }) => table === 'showtime_seats').query.update).toHaveBeenCalledWith({ booking_id: null });
+    expect(calls.some(({ table }) => table === 'tickets')).toBe(false);
   });
 
   it('replays an identical event once and rejects a reused event ID with a different payload', async () => {

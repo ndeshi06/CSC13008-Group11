@@ -9,6 +9,7 @@ import test from 'node:test';
 import { createAuthService } from '../src/auth/auth-service.js';
 import { issueAccessToken } from '../src/auth/security.js';
 import { createDatabase } from '../src/db.js';
+import { createHold } from '../src/booking/hold-service.js';
 import { checkShowtimes } from './showtimes-cases.js';
 import { checkBookings } from './booking-cases.js';
 
@@ -152,9 +153,28 @@ async function checkBookingApi(t, db, databaseUrl) {
   await assertApiError(await hold([seatA1], key), 409, 'HOLD_EXPIRED');
   const reclaimed = await hold([seatA1]);
   assert.equal(reclaimed.status, 201);
-  const { booking } = await reclaimed.json();
+  const reclaimedResult = await reclaimed.json();
+  const { booking } = reclaimedResult;
   assert.notEqual(booking.id, result.booking.id);
   assert.equal((await db('bookings').where({ id: result.booking.id }).first('status')).status, 'expired');
+
+  await db('bookings').where({ id: booking.id }).update({
+    status: 'confirmed', customer_name: 'Guest Customer', customer_email: 'guest@example.test', customer_phone: '0900000000',
+    created_at: db.raw("clock_timestamp() - interval '6 minutes'"),
+    expires_at: db.raw("clock_timestamp() - interval '1 minute'"),
+  });
+  const lookupResponse = await api('/bookings/lookup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bookingCode: booking.bookingCode, email: 'guest@example.test' }),
+  });
+  assert.equal(lookupResponse.status, 200);
+  const { lookupToken } = await lookupResponse.json();
+  await assertApiError(await api(`/bookings/${booking.id}`, {
+    headers: { Authorization: `Bearer ${reclaimedResult.guestToken}` },
+  }), 404, 'NOT_FOUND');
+  assert.equal((await api(`/bookings/${booking.id}`, {
+    headers: { Authorization: `Bearer ${lookupToken}` },
+  })).status, 200);
 
   const vipPrice = db('pricing_rules').where({ format: '2D', seat_type: 'vip', is_active: true });
   const { id: priceId } = await vipPrice.first('id');
@@ -181,6 +201,12 @@ async function checkBookingApi(t, db, databaseUrl) {
   ]);
   const userToken = await issueAccessToken({ id: userId, role: 'customer', cinemaId: null }, { secret: jwtSecret });
   const otherToken = await issueAccessToken({ id: otherUserId, role: 'customer', cinemaId: null }, { secret: jwtSecret });
+  const adminId = randomUUID();
+  await db('users').insert({
+    id: adminId, full_name: 'Integration Admin', email: `${adminId}@example.test`,
+    password_hash: 'test-hash', role: 'admin', email_verified_at: verifiedAt,
+  });
+  const adminToken = await issueAccessToken({ id: adminId, role: 'admin', cinemaId: null }, { secret: jwtSecret });
   const authenticatedHold = await api('/bookings/holds', {
     method: 'POST',
     headers: {
@@ -194,8 +220,14 @@ async function checkBookingApi(t, db, databaseUrl) {
     }),
   });
   assert.equal(authenticatedHold.status, 201);
-  const ownedBooking = (await authenticatedHold.json()).booking;
+  const authenticatedHoldPayload = await authenticatedHold.json();
+  assert.equal(Object.hasOwn(authenticatedHoldPayload, 'guestToken'), false);
+  const ownedBooking = authenticatedHoldPayload.booking;
   assert.equal((await db('bookings').where({ id: ownedBooking.id }).first('user_id')).user_id, userId);
+  assert.equal((await db('bookings').where({ id: ownedBooking.id }).first('guest_token_hash')).guest_token_hash, null);
+  await assertApiError(await api(`/bookings/${ownedBooking.id}`, {
+    headers: { Authorization: 'Bearer opaque-guest-token' },
+  }), 404, 'NOT_FOUND');
   const historyCombo = await db('combos').where({ cinema_id: '5db5b71b-e7bd-4708-a970-000000000001' })
     .first('id', 'name', 'price');
   await db('booking_combos').insert({
@@ -233,13 +265,55 @@ async function checkBookingApi(t, db, databaseUrl) {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Event-Id': event.eventId,
       'X-Timestamp': timestamp, 'X-Signature': signature }, body: rawBody,
   });
-  const confirmed = await webhook();
+  const cancellation = (screeningId) => api(`/management/showtimes/${screeningId}/status`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ status: 'cancelled' }),
+  });
+  const [confirmed, concurrentCancellation] = await Promise.all([webhook(), cancellation(ownedBooking.showtimeId)]);
   assert.equal(confirmed.status, 204);
+  assert.equal(concurrentCancellation.status, 409);
   assert.equal((await db('bookings').where({ id: ownedBooking.id }).first('status')).status, 'confirmed');
   assert.equal(Number((await db('tickets').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), ownedBooking.seatIds.length);
   assert.equal(Number((await db('notification_outbox').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), 1);
   assert.equal((await webhook()).status, 204);
   assert.equal(Number((await db('tickets').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), ownedBooking.seatIds.length);
+
+  const cancelledShowtimeId = '5db5b71b-e7bd-4708-a970-000000000023';
+  const otherSeat = await db('showtimes as st').join('rooms as r', 'r.id', 'st.room_id')
+    .join('seats as s', 's.room_id', 'r.id').where('st.id', cancelledShowtimeId)
+    .where({ 's.row_label': 'A', 's.seat_number': 1 }).first('s.id');
+  assert.ok(otherSeat, 'second cinema fixture should have a first seat');
+  const { booking: lateHold } = await createHold(db, {
+    showtimeId: cancelledShowtimeId, seatIds: [otherSeat.id], idempotencyKey: randomUUID(), userId,
+  });
+  const lateSessionId = randomUUID();
+  await db('bookings').where({ id: lateHold.id }).update({
+    status: 'pending_payment',
+    created_at: db.raw("clock_timestamp() - interval '6 minutes'"),
+    expires_at: db.raw("clock_timestamp() - interval '1 minute'"),
+  });
+  await db('core_payment_sessions').insert({
+    id: lateSessionId, booking_id: lateHold.id, status: 'pending', amount: lateHold.total,
+    currency: 'VND', expires_at: new Date(Date.now() + 240_000),
+  });
+  const cancelled = await cancellation(cancelledShowtimeId);
+  assert.equal(cancelled.status, 200);
+  const lateEvent = {
+    eventId: randomUUID(), paymentSessionId: lateSessionId, bookingId: lateHold.id,
+    status: 'succeeded', amount: lateHold.total, currency: 'VND', occurredAt: new Date().toISOString(),
+  };
+  const lateRaw = JSON.stringify(lateEvent);
+  const lateTimestamp = String(Math.floor(Date.now() / 1000));
+  const lateSignature = createHmac('sha256', paymentWebhookSecret).update(`${lateTimestamp}.${lateRaw}`).digest('hex');
+  const lateWebhook = await api('/internal/v1/payments/webhook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Event-Id': lateEvent.eventId,
+      'X-Timestamp': lateTimestamp, 'X-Signature': lateSignature }, body: lateRaw,
+  });
+  assert.equal(lateWebhook.status, 204);
+  assert.equal((await db('bookings').where({ id: lateHold.id }).first('status')).status, 'expired');
+  assert.equal((await db('core_payment_sessions').where({ id: lateSessionId }).first('status')).status, 'expired');
+  assert.equal(Number((await db('tickets').where({ booking_id: lateHold.id }).count('* as total').first()).total), 0);
+  assert.equal((await db('showtime_seats').where({ showtime_id: cancelledShowtimeId, seat_id: otherSeat.id }).first('booking_id')).booking_id, null);
 
   await t.test('limits staff attendee and check-in access to the assigned cinema', async () => {
     const { rows: [screening] } = await db.raw(`
@@ -559,11 +633,21 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     });
     assert.equal(registration.action.user.email, 'account-test@example.test');
     assert.ok(registration.action.token);
-    await auth.verifyEmail(db, registration.action.token);
+    const resent = await auth.register(db, {
+      fullName: 'Account Test Updated',
+      email: 'account-test@example.test',
+      password: 'replacement-long-password',
+    });
+    await assert.rejects(auth.verifyEmail(db, registration.action.token), { code: 'INVALID_ACTION_TOKEN' });
+    await auth.verifyEmail(db, resent.action.token);
+    await assert.rejects(auth.login(db, {
+      email: 'account-test@example.test',
+      password: 'a-long-test-password',
+    }), { code: 'INVALID_CREDENTIALS' });
 
     const signedIn = await auth.login(db, {
       email: 'ACCOUNT-TEST@example.test',
-      password: 'a-long-test-password',
+      password: 'replacement-long-password',
     });
     assert.equal(signedIn.session.expiresIn, 900);
     assert.equal(signedIn.session.user.email, 'account-test@example.test');
@@ -581,7 +665,7 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
 
     const activeSession = await auth.login(db, {
       email: 'account-test@example.test',
-      password: 'a-long-test-password',
+      password: 'replacement-long-password',
     });
     assert.equal((await auth.forgotPassword(db, 'missing@example.test')).action, null);
     const reset = await auth.forgotPassword(db, 'account-test@example.test');
@@ -589,7 +673,7 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     await assert.rejects(auth.refresh(db, activeSession.refreshToken), { code: 'UNAUTHENTICATED' });
     await assert.rejects(auth.login(db, {
       email: 'account-test@example.test',
-      password: 'a-long-test-password',
+      password: 'replacement-long-password',
     }), { code: 'INVALID_CREDENTIALS' });
     assert.equal((await auth.login(db, {
       email: 'account-test@example.test',
@@ -629,6 +713,7 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
   await t.test('guest seat holds', (bookingTest) => checkBookings(bookingTest, db));
 
   await t.test('rolls back and reapplies the account and booking migrations without losing the catalog', async () => {
+    await db.migrate.down({ name: '202612180005_allow_account_bookings_without_guest_tokens.js' });
     await db.migrate.down({ name: '202612180004_add_checkout_operations.js' });
     await db.migrate.down({ name: '202612180003_create_payment_ticket_records.js' });
     await db.migrate.down({ name: '202612180002_add_showtime_overlap.js' });
@@ -642,7 +727,8 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     assert.equal(await db.schema.hasTable('bookings'), true);
     assert.equal(await db.schema.hasTable('users'), true);
     assert.equal(await db.schema.hasTable('tickets'), true);
-    assert.equal(await db.raw("select 1 from pg_constraint where conname = 'showtimes_no_overlapping_active_times'").then(({ rows }) => rows.length), 1);
+    assert.equal((await db('bookings').columnInfo()).guest_token_hash.nullable, true);
+    assert.equal(await db.raw("select 1 from pg_constraint where conname = 'showtimes_no_overlapping_active_times' and connamespace = current_schema()::regnamespace").then(({ rows }) => rows.length), 1);
   });
 
   await t.test('serves seat maps, atomic holds and replays over HTTP', (apiTest) =>
