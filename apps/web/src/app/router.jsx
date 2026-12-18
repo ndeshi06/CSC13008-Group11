@@ -10,6 +10,7 @@ const lazyPlaceholder = () => import("../pages/placeholder");
 const customerRouteModules = {
   movies: () => import("../pages/movies"),
   "movies/:movieId": () => import("../pages/movie-detail"),
+  showtimes: () => import("../pages/showtimes"),
   "booking/:showtimeId/seats": () => import("../pages/booking-seats"),
 };
 const pageRoutes = (pages, modules = {}) =>

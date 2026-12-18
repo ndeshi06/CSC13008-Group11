@@ -129,7 +129,16 @@ export function Component() {
       type: BOOKING_ACTIONS.SET_SHOWTIME,
       showtimeId: normalizedShowtimeId,
     });
-  }, [dispatch, normalizedShowtimeId, validShowtimeId]);
+    if (location.state?.showtimeMeta) {
+      dispatch({
+        type: BOOKING_ACTIONS.SET_SHOWTIME_META,
+        meta: {
+          ...location.state.showtimeMeta,
+          id: normalizedShowtimeId,
+        },
+      });
+    }
+  }, [dispatch, location.state?.showtimeMeta, normalizedShowtimeId, validShowtimeId]);
 
   const activeHoldForShowtime =
     state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
@@ -209,11 +218,20 @@ export function Component() {
   // Đối chiếu ghế đang chọn với dữ liệu mới từ polling: giữ nguyên lựa chọn còn trống, chỉ loại bỏ ghế vừa mất.
   useEffect(() => {
     if (!seatMap?.seats || state.isSubmittingHold) return;
+    if (seatMap.cinemaId) {
+      dispatch({
+        type: BOOKING_ACTIONS.SET_SHOWTIME_META,
+        meta: {
+          id: normalizedShowtimeId,
+          cinemaId: seatMap.cinemaId,
+        },
+      });
+    }
     dispatch({
       type: BOOKING_ACTIONS.SYNC_SEAT_MAP,
       seats: seatMap.seats,
     });
-  }, [dispatch, seatMap, state.isSubmittingHold]);
+  }, [dispatch, normalizedShowtimeId, seatMap, state.isSubmittingHold]);
 
   // Đồng hồ đếm ngược thời gian giữ ghế và thời gian chờ rate-limit (429).
   const hasHoldExpiry = Boolean(activeHoldForShowtime?.booking?.expiresAt);
