@@ -1,6 +1,7 @@
 # API và service contracts — draft 0.1
 
-**Trạng thái:** đề xuất để nhóm review, chưa phải API đang chạy. Đặc tả thực thi được về mặt schema: [`api/openapi.json`](api/openapi.json), OpenAPI 3.1. Core backend là chủ sở hữu nghiệp vụ; frontend không tự xác nhận ghế/thanh toán/vé.
+OpenAPI 3.1 mô tả cả các endpoint đã triển khai và các endpoint dự kiến.
+Core API xác nhận trạng thái ghế, thanh toán và vé. [Đặc tả OpenAPI](api/openapi.json)
 
 ## Quy ước frontend ↔ core API
 
@@ -31,7 +32,7 @@
 
 ### Ví dụ JSON
 
-Giữ ghế (guest không cần access token, customer gửi JWT):
+Khách vãng lai gửi yêu cầu giữ ghế mà không có header `Authorization`. Core API trả `401 UNAUTHENTICATED` nếu request có header này.
 
 ```http
 POST /api/v1/bookings/holds
@@ -75,7 +76,7 @@ Danh sách GET /movies:
 
 ## Sơ đồ ghế và giữ ghế (W3-03)
 
-**Trạng thái:** đã chốt cho W3-03. Route và validation đã có; logic ghế do booking module cung cấp, chưa tích hợp thì trả 501 `NOT_IMPLEMENTED`.
+Core API đọc sơ đồ ghế và tạo hold cho khách vãng lai trên PostgreSQL. Suất chiếu phải đang mở bán, chưa bắt đầu, thuộc phim chưa kết thúc và dùng phòng đang hoạt động có hỗ trợ định dạng chiếu. Suất không đáp ứng điều kiện trả `404 NOT_FOUND` khi đọc sơ đồ hoặc tạo hold mới.
 
 | Nội dung | Quyết định |
 | --- | --- |
@@ -83,7 +84,7 @@ Danh sách GET /movies:
 | Số ghế mỗi request | 1–8, không trùng |
 | Ghế đôi | Phải gửi đủ cả hai ghế cùng `pairId`, sai trả 422 `INVALID_SEAT_SELECTION` |
 | Ghế lẻ | Không để lựa chọn tạo ra ghế trống đơn lẻ, sai trả 422 `INVALID_SEAT_SELECTION` (xem bên dưới) |
-| Seat status | `available`, `held`, `booked`, `unavailable`; hold hết hạn hiển thị `available` |
+| Seat status | `available`, `held`, `booked`, `unavailable`. Khi hold hết hạn, ghế đủ điều kiện bán hiển thị `available`. Ghế chưa có giá áp dụng trả `price: 0`. |
 | Response | Schema `SeatMap` và `HoldResult` trong OpenAPI |
 | Idempotency-Key | UUID, lưu ít nhất 24 giờ cùng hash của `showtimeId` và `seatIds` đã sắp xếp; cùng body trả lại kết quả cũ, khác body trả 409 `IDEMPOTENCY_CONFLICT` |
 | Guest token | Opaque, `base64url(HMAC-SHA256(GUEST_TOKEN_SECRET, bookingId))`, scope đúng một booking, chỉ lưu SHA-256, hết hạn cùng hold; gửi bằng Bearer, không đưa vào URL, log, localStorage |
@@ -91,9 +92,11 @@ Danh sách GET /movies:
 | Hold hết hạn | Giải phóng trong transaction giữ ghế tiếp theo |
 | Rate limit | 10 request/phút/IP cho `POST /bookings/holds` |
 
+GET dùng một snapshot chỉ đọc. `version` là thời điểm đọc từ PostgreSQL tính bằng Unix milliseconds. `updatedAt` là cùng thời điểm ở định dạng ISO 8601 UTC.
+
 **Quy tắc ghế lẻ.** Xét từng hàng, chỉ với ghế `standard` và `vip`. Số ghế không liên tiếp, đầu hàng, ghế đôi và ghế không `available` đều là biên. Từ chối khi sau lựa chọn còn một ghế `available` bị kẹp giữa hai biên và ít nhất một phía là ghế vừa chọn. Ngoại lệ: đoạn trống ban đầu chỉ có 2 ghế thì được chọn 1. Ghế đã lẻ từ trước không tính.
 
-**Replay.** `GUEST_TOKEN_SECRET` dài tối thiểu 32 byte, lấy từ biến môi trường. Server tính lại `guestToken` từ booking ID nên replay trả đúng token cũ. Ai có `Idempotency-Key` và body đều nhận được token, vì vậy client sinh key ngẫu nhiên (UUID v4), server không log key. Replay sau khi hold hết hạn trả 409 `HOLD_EXPIRED`.
+**Replay.** `GUEST_TOKEN_SECRET` dài tối thiểu 32 byte, lấy từ biến môi trường. Server dùng booking ID và cùng secret để trả lại booking và token cũ với HTTP 201 khi hold còn hạn. Ai có `Idempotency-Key` và body đều nhận được token, vì vậy client sinh key ngẫu nhiên (UUID v4), server không log key. Replay sau khi hold hết hạn trả 409 `HOLD_EXPIRED` trong thời gian lưu key.
 
 Booking module cung cấp `getSeatMap(db, { showtimeId })` và `createHold(db, { showtimeId, seatIds, idempotencyKey })`, trả đúng `SeatMap` và `HoldResult`, báo lỗi bằng `BookingError(code, message, details)`.
 

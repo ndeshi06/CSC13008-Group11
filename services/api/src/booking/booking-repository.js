@@ -1,12 +1,24 @@
 import { BookingError } from './booking-error.js';
 
-export async function lockInventory(trx, showtimeId) {
-  const showtime = await trx('showtimes as st')
+function sellableShowtime(db, showtimeId) {
+  return db('showtimes as st')
     .join('rooms as r', 'r.id', 'st.room_id')
     .join('movies as m', 'm.id', 'st.movie_id')
     .where({ 'st.id': showtimeId, 'st.status': 'on_sale', 'r.is_active': true })
     .whereNot('m.status', 'ended')
-    .whereRaw('st.format = any(r.supported_formats)')
+    .whereRaw('st.format = any(r.supported_formats)');
+}
+
+export async function getSeatMapTime(db, showtimeId) {
+  const showtime = await sellableShowtime(db, showtimeId)
+    .where('st.starts_at', '>', db.raw('statement_timestamp()'))
+    .first(db.raw('statement_timestamp() as at'));
+  if (!showtime) throw new BookingError('NOT_FOUND', 'Showtime not found.');
+  return showtime.at;
+}
+
+export async function lockInventory(trx, showtimeId) {
+  const showtime = await sellableShowtime(trx, showtimeId)
     .forShare()
     .first('st.room_id', 'st.starts_at');
   if (!showtime) throw new BookingError('NOT_FOUND', 'Showtime not found.');

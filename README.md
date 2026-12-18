@@ -124,23 +124,47 @@ chúng. Chạy lại seed để bổ sung các bản ghi demo còn thiếu và d
 
 ### Chạy Core API bằng Docker Compose
 
-Sau khi tạo `.env` ở thư mục gốc, lệnh sau chạy database, migration, seed và Core API
-tại `127.0.0.1:3000` (đổi cổng bằng `CORE_API_PORT`). Dừng `npm run dev:api` trước để
-tránh trùng cổng.
+Để bật giữ ghế, chạy `openssl rand -hex 32` và đặt kết quả vào
+`GUEST_TOKEN_SECRET` trong file `.env` ở thư mục gốc. Nếu chạy Core API trực tiếp
+bằng `npm run dev:api`, đặt biến trong `services/api/.env`. Dùng cùng một giá trị
+ít nhất 32 byte qua các lần khởi động và giữa các instance để replay trả lại đúng
+token. Thiếu secret hợp lệ khiến POST giữ ghế trả `503 SERVICE_UNAVAILABLE`.
+
+Lệnh sau chạy database, migration, seed và Core API tại `127.0.0.1:3000` (đổi cổng
+bằng `CORE_API_PORT`). Dừng `npm run dev:api` trước để tránh trùng cổng.
 
 ```bash
 docker compose up -d --build
-
-curl -i http://localhost:3000/api/v1/showtimes/5db5b71b-e7bd-4708-a970-000000000020/seats
-
-curl -i http://localhost:3000/api/v1/bookings/holds \
-  -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: 8b04a1bc-af8f-4f20-86c4-542c4f910001' \
-  -d '{"showtimeId":"5db5b71b-e7bd-4708-a970-000000000020","seatIds":["5db5b71b-e7bd-4708-a970-000000000010"]}'
 ```
 
-Cả hai endpoint trả `501 NOT_IMPLEMENTED` cho đến khi booking module được tích hợp.
-[Contract giữ ghế](docs/service-contracts.md#sơ-đồ-ghế-và-giữ-ghế-w3-03).
+### Thử luồng giữ ghế
+
+Ví dụ dùng suất demo đang mở bán và ghế A1 đang trống. Lệnh POST in mã HTTP
+để tránh ghi token trong đầu ra. Xem payload thành công trong [OpenAPI](docs/api/openapi.json).
+
+```bash
+showtime_id=5db5b71b-e7bd-4708-a970-000000000020
+hold_key=$(node -e 'console.log(crypto.randomUUID())')
+
+curl -i "http://localhost:3000/api/v1/showtimes/$showtime_id/seats"
+
+hold_demo_seat() {
+  curl -sS -o /dev/null -w '%{http_code}\n' http://localhost:3000/api/v1/bookings/holds \
+    -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: $1" \
+    -d "{\"showtimeId\":\"$showtime_id\",\"seatIds\":[\"$2\"]}"
+}
+
+hold_demo_seat "$hold_key" 5db5b71b-e7bd-4708-a970-000000000010 # 201, giữ A1
+hold_demo_seat "$hold_key" 5db5b71b-e7bd-4708-a970-000000000010 # 201, trả lại hold còn hạn
+hold_demo_seat "$hold_key" 5db5b71b-e7bd-4708-a970-000000000011 # 409 IDEMPOTENCY_CONFLICT
+```
+
+GET trả `200` với sơ đồ ghế và giá đọc từ PostgreSQL. POST giữ được toàn bộ ghế
+trong một giao dịch với thời hạn 5 phút hoặc trả lỗi. Key mới yêu cầu giữ ghế
+đang có người giữ sẽ nhận `409 SEAT_UNAVAILABLE`. Khi gửi lại cùng key và body
+sau khi hold hết hạn và key vẫn còn được lưu, API trả `409 HOLD_EXPIRED`.
+[Contract giữ ghế](docs/service-contracts.md#sơ-đồ-ghế-và-giữ-ghế-w3-03)
 
 ### Kiểm thử PostgreSQL
 

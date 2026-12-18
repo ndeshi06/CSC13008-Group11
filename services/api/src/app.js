@@ -17,12 +17,12 @@ const bodyErrors = new Map([
 ]);
 
 const bookingStatuses = new Map([
+  ['BAD_REQUEST', 400],
   ['NOT_FOUND', 404],
   ['SEAT_UNAVAILABLE', 409],
   ['HOLD_EXPIRED', 409],
   ['IDEMPOTENCY_CONFLICT', 409],
   ['INVALID_SEAT_SELECTION', 422],
-  ['NOT_IMPLEMENTED', 501],
   ['SERVICE_UNAVAILABLE', 503],
 ]);
 
