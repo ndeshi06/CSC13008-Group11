@@ -227,6 +227,97 @@ async function checkBookingApi(t, db, databaseUrl) {
   assert.equal(Number((await db('notification_outbox').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), 1);
   assert.equal((await webhook()).status, 204);
   assert.equal(Number((await db('tickets').where({ booking_id: ownedBooking.id }).count('* as total').first()).total), ownedBooking.seatIds.length);
+
+  await t.test('limits staff attendee and check-in access to the assigned cinema', async () => {
+    const { rows: [screening] } = await db.raw(`
+      select st.id as showtime_id, r.cinema_id
+      from showtimes st join rooms r on r.id = st.room_id
+      where st.id = ?
+    `, [ownedBooking.showtimeId]);
+    const { rows: [outsideScreening] } = await db.raw(`
+      select st.id as showtime_id, r.cinema_id
+      from showtimes st join rooms r on r.id = st.room_id
+      where r.cinema_id <> ?
+      order by st.id
+      limit 1
+    `, [screening.cinema_id]);
+    assert.ok(outsideScreening, 'the catalog fixture must contain a second cinema');
+
+    const staffId = randomUUID();
+    const otherStaffId = randomUUID();
+    await db('users').insert([
+      {
+        id: staffId, full_name: 'Assigned Staff', email: `${staffId}@example.test`,
+        password_hash: 'test-hash', role: 'staff', cinema_id: screening.cinema_id,
+        email_verified_at: new Date(),
+      },
+      {
+        id: otherStaffId, full_name: 'Other Cinema Staff', email: `${otherStaffId}@example.test`,
+        password_hash: 'test-hash', role: 'staff', cinema_id: outsideScreening.cinema_id,
+        email_verified_at: new Date(),
+      },
+    ]);
+    const staffToken = await issueAccessToken({ id: staffId, role: 'staff', cinemaId: screening.cinema_id }, { secret: jwtSecret });
+    const otherStaffToken = await issueAccessToken({ id: otherStaffId, role: 'staff', cinemaId: outsideScreening.cinema_id }, { secret: jwtSecret });
+    const ticketsResponse = await api(`/bookings/${ownedBooking.id}/tickets`, {
+      headers: { Authorization: `Bearer ${userToken}` },
+    });
+    assert.equal(ticketsResponse.status, 200);
+    const { data: tickets } = await ticketsResponse.json();
+    assert.equal(tickets.length, ownedBooking.seatIds.length);
+
+    const attendeePath = `/staff/showtimes/${ownedBooking.showtimeId}/attendees`;
+    const attendeesResponse = await api(attendeePath, {
+      headers: { Authorization: `Bearer ${staffToken}` },
+    });
+    assert.equal(attendeesResponse.status, 200);
+    const attendees = await attendeesResponse.json();
+    assert.equal(attendees.pagination.total, tickets.length);
+    assert.deepEqual(attendees.data.map(({ checkedInAt }) => checkedInAt), tickets.map(() => null));
+
+    await assertApiError(await api(attendeePath, {
+      headers: { Authorization: `Bearer ${otherStaffToken}` },
+    }), 404, 'NOT_FOUND');
+    const outsideCheckIn = await api('/staff/tickets/check-in', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${otherStaffToken}`,
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({ qrPayload: tickets[0].qrPayload }),
+    });
+    await assertApiError(outsideCheckIn, 404, 'NOT_FOUND');
+
+    const idempotencyKey = randomUUID();
+    const checkIn = () => api('/staff/tickets/check-in', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json', Authorization: `Bearer ${staffToken}`,
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify({ qrPayload: tickets[0].qrPayload }),
+    });
+    const checkedIn = await checkIn();
+    assert.equal(checkedIn.status, 200);
+    const checkInResult = await checkedIn.json();
+    assert.ok(checkInResult.checkedInAt);
+    assert.equal((await checkIn()).status, 200, 'a retry with the same idempotency key replays the check-in');
+    await assertApiError(await api('/staff/tickets/check-in', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json', Authorization: `Bearer ${staffToken}`,
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({ qrPayload: tickets[0].qrPayload }),
+    }), 409, 'TICKET_ALREADY_USED');
+
+    const refreshedAttendees = await api(attendeePath, {
+      headers: { Authorization: `Bearer ${staffToken}` },
+    });
+    assert.equal(refreshedAttendees.status, 200);
+    assert.equal((await refreshedAttendees.json()).data[0].checkedInAt, checkInResult.checkedInAt);
+  });
 }
 
 async function checkApi(t, databaseUrl) {

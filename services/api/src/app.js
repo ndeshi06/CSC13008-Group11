@@ -206,7 +206,7 @@ export function createApp({
   registerAdminRoutes(api, { jwtSecret });
   registerShowtimeRoutes(api, { jwtSecret });
   registerPublicCatalogRoutes(api);
-  registerOperationsRoutes(api, { jwtSecret, ticketQrSecret: process.env.TICKET_QR_SECRET });
+  registerOperationsRoutes(api, { jwtSecret, ticketQrSecret });
 
   app.post('/api/v1/bookings/holds', noStore, holdLimit);
   app.use('/api/v1', (req, res, next) => {
