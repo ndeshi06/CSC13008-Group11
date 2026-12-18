@@ -4840,6 +4840,31 @@
         }
       }
     },
+    "/management/rooms": {
+      "get": {
+        "operationId": "managementListRooms",
+        "tags": ["Management"],
+        "summary": "Danh sách phòng để lập lịch suất chiếu",
+        "description": "admin hoặc manager. Manager chỉ nhận phòng trong cinema được gán; yêu cầu cinemaId ngoài scope trả 404.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "name": "cinemaId", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách phòng trong phạm vi người dùng.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RoomList" } } }
+          },
+          "400": { "$ref": "#/components/responses/ApiError" },
+          "401": { "$ref": "#/components/responses/ApiError" },
+          "403": { "$ref": "#/components/responses/ApiError" },
+          "404": { "$ref": "#/components/responses/ApiError" },
+          "500": { "$ref": "#/components/responses/ApiError" }
+        }
+      }
+    },
     "/management/showtimes": {
       "get": {
         "operationId": "managementListShowtimes",
@@ -5301,6 +5326,124 @@
             }
           }
         ]
+      }
+    },
+    "/management/bookings/{bookingId}": {
+      "get": {
+        "operationId": "managementGetBooking",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Chi tiết đặt chỗ trong phạm vi rạp",
+        "description": "Chỉ admin hoặc manager. Manager chỉ đọc booking thuộc cinema được gán; booking ngoài scope và booking không tồn tại đều trả 404. Không trả thông tin liên hệ của khách ở endpoint này.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chi tiết booking, suất chiếu, ghế và combo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementBookingDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/management/bookings/{bookingId}/cancel": {
+      "post": {
+        "operationId": "managementCancelBooking",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Hủy booking theo chính sách server",
+        "description": "Admin có thể thao tác toàn hệ thống; manager chỉ trong cinema được gán. Hold/pending_payment còn hạn được hủy ngay. Booking confirmed chỉ được hủy khi còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Request cần Idempotency-Key UUID. Ngoài cinema scope trả 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Booking đã hủy hoặc replay của cùng request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
       }
     },
     "/admin/users": {
@@ -6366,6 +6509,46 @@
           "data",
           "pagination"
         ]
+      },
+      "ManagementBookingDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "booking": {
+            "$ref": "#/components/schemas/Booking"
+          },
+          "showtime": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "movieTitle": { "type": "string" },
+              "cinemaId": { "type": "string", "format": "uuid" },
+              "roomId": { "type": "string", "format": "uuid" },
+              "roomName": { "type": "string" },
+              "startsAt": { "type": "string", "format": "date-time" },
+              "endsAt": { "type": "string", "format": "date-time" },
+              "format": { "type": "string", "enum": ["2D", "3D", "IMAX"] },
+              "status": { "type": "string", "enum": ["draft", "on_sale", "started", "completed", "cancelled"] }
+            },
+            "required": ["movieTitle", "cinemaId", "roomId", "roomName", "startsAt", "endsAt", "format", "status"]
+          },
+          "seats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string", "format": "uuid" },
+                "label": { "type": "string" },
+                "type": { "type": "string" },
+                "ticketId": { "type": ["string", "null"], "format": "uuid" },
+                "checkedInAt": { "type": ["string", "null"], "format": "date-time" }
+              },
+              "required": ["id", "label", "type", "ticketId", "checkedInAt"]
+            }
+          }
+        },
+        "required": ["booking", "showtime", "seats"]
       },
       "TicketList": {
         "type": "object",

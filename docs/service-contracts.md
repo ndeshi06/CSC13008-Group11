@@ -27,6 +27,8 @@ bên dưới; browser chỉ gọi Core API. [Đặc tả OpenAPI](api/openapi.js
 | Tra cứu/hủy | POST /bookings/lookup; POST /bookings/{bookingId}/cancel |
 | Auth | POST /auth/register, /verify-email, /set-password, /login, /refresh, /logout, /forgot-password, /reset-password |
 | Tài khoản | GET/PATCH /me; GET /me/bookings |
+| Admin/manager booking | GET /management/bookings; GET /management/bookings/{bookingId}; POST /management/bookings/{bookingId}/cancel |
+| Lập suất chiếu | GET /management/rooms; GET/POST/PATCH /management/showtimes |
 | Staff | POST /staff/tickets/check-in; GET /staff/showtimes/{showtimeId}/attendees |
 | Báo cáo | GET /reports/summary?from=&to=&cinemaId=&movieId= |
 
@@ -141,13 +143,14 @@ Các endpoint và DTO quản trị dưới đây đã được triển khai ở 
 | --- | --- | --- |
 | Cụm rạp | /admin/cinemas, /admin/cinemas/{id} | admin |
 | Phòng/ghế | /admin/rooms, /admin/rooms/{id}/seats | admin |
+| Phòng để lập lịch | /management/rooms | admin/manager scopeToCinema |
 | Phim/thể loại | /admin/movies, /admin/genres | admin |
 | Suất chiếu | /management/showtimes, /management/showtimes/{id} | admin/manager scopeToCinema |
 | Giá/combo | /admin/pricing-rules, /admin/combos | admin |
-| Đặt chỗ | /management/bookings | admin/manager scopeToCinema |
+| Đặt chỗ | /management/bookings, /management/bookings/{bookingId}, /management/bookings/{bookingId}/cancel | admin/manager scopeToCinema |
 | User | /admin/users, /admin/users/{id}/access | admin |
 
-Các danh sách có pagination, input được validate ở server. Xóa resource đang được tham chiếu trả `409 RESOURCE_IN_USE`; sửa sơ đồ ghế/phòng có suất chiếu được ngăn chặn. Manager/staff nhận `404` với cinema ngoài scope được gán.
+Các danh sách có pagination, input được validate ở server. Xóa resource đang được tham chiếu trả `409 RESOURCE_IN_USE`; sửa sơ đồ ghế/phòng có suất chiếu được ngăn chặn. Manager/staff nhận `404` với cinema ngoài scope được gán. Admin/manager hủy booking theo cùng policy: hold hoặc payment pending còn hạn được hủy ngay; booking confirmed cần còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Hủy giải phóng ghế, hết hạn payment session đang pending và yêu cầu Idempotency-Key.
 
 ## Core ↔ payment service
 

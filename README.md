@@ -218,7 +218,7 @@ Playwright tự chạy Vite ở 5173, kiểm tra truy cập trực tiếp và t�
 | Khách hàng | `/`, `/movies`, `/movies/:movieId`, `/showtimes`, `/cinemas`, `/booking-lookup` |
 | Đặt vé | `/booking/:showtimeId/seats`, `/combos`, `/checkout`, `/payment` (cùng tiền tố `/booking/:showtimeId`) |
 | Kết quả | `/bookings/:bookingId/success` |
-| Tài khoản | `/auth/login`, `/auth/register`, `/auth/verify-email`, `/auth/set-password`, `/auth/forgot-password`, `/auth/reset-password`, `/account/profile`, `/account/bookings` |
+| Tài khoản | `/auth/login`, `/auth/register`, `/auth/verify-email` (xác thực và thiết lập mật khẩu), `/auth/forgot-password`, `/auth/reset-password`, `/account/profile`, `/account/bookings` |
 | Admin | `/admin`, `/admin/cinemas`, `/admin/rooms`, `/admin/movies`, `/admin/genres`, `/admin/showtimes`, `/admin/pricing`, `/admin/combos`, `/admin/bookings`, `/admin/users`, `/admin/reports` |
 | Manager | `/manager`, `/manager/showtimes`, `/manager/bookings`, `/manager/reports` |
 | Staff | `/staff`, `/staff/showtimes/:showtimeId/attendees` |

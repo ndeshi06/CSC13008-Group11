@@ -2358,15 +2358,26 @@ footer {
 .workspace-create summary { cursor: pointer; font-weight: 700; color: #183e39; }
 .workspace-editor { display: grid; gap: 1rem; padding: 1.1rem; margin-top: 1rem; }
 .workspace-editor label, .workspace-filters label { display: grid; gap: .45rem; font-weight: 600; }
-.workspace-editor textarea, .workspace-filters input, .auth-form textarea {
+.workspace-editor textarea, .workspace-editor input, .workspace-editor select, .workspace-filters input, .auth-form textarea {
   width: 100%; border: 1px solid #b9c7bc; border-radius: .65rem; padding: .7rem .8rem;
-  color: #183e39; background: #fff; font: 500 .9rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #183e39; background: #fff; font-family: inherit; font-size: .95rem; font-weight: 500; line-height: 1.5;
 }
+.workspace-editor label:has(input[type="checkbox"]) { display: flex; align-items: center; }
+.workspace-editor label:has(input[type="checkbox"]) input { width: auto; }
+.seat-segment { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; border: 1px solid #dbe3dc; border-radius: .75rem; padding: .8rem; }
+.seat-segment legend { padding: 0 .35rem; font-weight: 700; }
+.seat-segment label { min-width: 0; }
 .workspace-records { display: grid; gap: 1rem; }
 .workspace-record { padding: 1rem 1.2rem; min-width: 0; }
 .workspace-record-head, .workspace-actions { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
 .workspace-record h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.workspace-record pre { max-height: 17rem; overflow: auto; padding: .85rem; border-radius: .7rem; background: #f3f6f2; color: #314a3d; font-size: .78rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.workspace-record-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; margin: 1rem 0; }
+.workspace-record-details > div { min-width: 0; }
+.workspace-record-details dt { color: #64736a; font-size: .8rem; }
+.workspace-record-details dd { margin: .15rem 0 0; overflow-wrap: anywhere; }
+.booking-detail { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #dbe3dc; }
+.booking-detail h3 { margin: 0 0 .5rem; }
+.booking-detail h4 { margin: 1rem 0 .4rem; }
 .workspace-actions { justify-content: flex-start; }
 .workspace-notice { padding: .75rem 1rem; border-radius: .7rem; background: #edf4ed; color: #183e39; }
 .workspace-text-button { border: 0; padding: .6rem 0; color: #176b57; background: none; text-decoration: underline; cursor: pointer; }
@@ -2387,4 +2398,6 @@ footer {
   .report-cards { grid-template-columns: 1fr; }
   .workspace-filters > * { width: 100%; }
   .combo-select { align-items: flex-start; flex-direction: column; }
+  .seat-segment { grid-template-columns: 1fr; }
+  .workspace-record-details { grid-template-columns: 1fr; }
 }

@@ -110,6 +110,7 @@ export const adminPages = [
   ["cinemas", "Quản lý cụm rạp", "Cụm rạp, địa chỉ và thông tin vận hành."],
   ["rooms", "Quản lý phòng chiếu", "Phòng chiếu, sơ đồ ghế và loại ghế."],
   ["movies", "Quản lý phim", "Phim, thể loại và phân loại độ tuổi."],
+  ["genres", "Quản lý thể loại", "Danh mục thể loại phim."],
   ["showtimes", "Quản lý suất chiếu", "Lập lịch và vòng đời suất chiếu."],
   ["pricing", "Bảng giá", "Giá vé theo loại ghế, định dạng và khung giờ."],
   ["combos", "Quản lý combo", "Danh mục và giá bắp nước."],

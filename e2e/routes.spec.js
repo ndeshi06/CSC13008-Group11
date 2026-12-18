@@ -292,6 +292,192 @@ for (const [path, title] of routes) {
   });
 }
 
+test("admin can open a scoped booking detail from the operations list", async ({ page }) => {
+  const bookingId = "5db5b71b-e7bd-4708-a970-000000000099";
+  let cancelled = false;
+  let cancellationKey = "";
+  await page.route("**/api/v1/management/bookings**", async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === "POST") {
+      cancelled = true;
+      cancellationKey = route.request().headers()["idempotency-key"];
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ id: bookingId, bookingCode: "CNM12345", status: "cancelled" }),
+      });
+    }
+    const bookingStatus = cancelled ? "cancelled" : "confirmed";
+    const body = url.pathname.endsWith(`/${bookingId}`)
+      ? {
+        booking: {
+          id: bookingId,
+          bookingCode: "CNM12345",
+          showtimeId: DEMO_SHOWTIME_ID,
+          status: bookingStatus,
+          seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+          combos: [{ comboId: "5db5b71b-e7bd-4708-a970-000000000011", name: "Combo đôi", quantity: 1, unitPrice: 120000 }],
+          total: 215000,
+          currency: "VND",
+          expiresAt: null,
+          canCancel: !cancelled,
+          createdAt: "2026-12-20T12:00:00Z",
+        },
+        showtime: {
+          movieTitle: "Chuyến tàu đêm",
+          cinemaId: "5db5b71b-e7bd-4708-a970-000000000002",
+          roomId: "5db5b71b-e7bd-4708-a970-000000000003",
+          roomName: "Phòng 1",
+          startsAt: "2026-12-22T12:00:00Z",
+          endsAt: "2026-12-22T14:00:00Z",
+          format: "2D",
+          status: "on_sale",
+        },
+        seats: [{
+          id: "5db5b71b-e7bd-4708-a970-000000000010",
+          label: "A1",
+          type: "standard",
+          ticketId: "5db5b71b-e7bd-4708-a970-000000000012",
+          checkedInAt: null,
+        }],
+      }
+      : {
+        data: [{
+          id: bookingId,
+          bookingCode: "CNM12345",
+          showtimeId: DEMO_SHOWTIME_ID,
+          status: bookingStatus,
+          seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+          combos: [],
+          total: 215000,
+          currency: "VND",
+          expiresAt: null,
+          canCancel: !cancelled,
+          createdAt: "2026-12-20T12:00:00Z",
+        }],
+        pagination: { page: 1, pageSize: 20, total: 1 },
+      };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+
+  await page.goto("/admin/bookings");
+  await expect(page.getByRole("heading", { level: 1, name: "Quản lý đặt chỗ" })).toBeVisible();
+  await page.getByRole("button", { name: "Xem chi tiết" }).click();
+  await expect(page.getByRole("heading", { level: 3, name: "Chuyến tàu đêm" })).toBeVisible();
+  await expect(page.getByText("A1 · standard · chưa check-in")).toBeVisible();
+  await expect(page.getByText("Combo đôi × 1 · 120.000 đ")).toBeVisible();
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Hủy booking" }).click();
+  await expect.poll(() => cancelled).toBe(true);
+  await expect.poll(() => cancellationKey).toMatch(/^[0-9a-f-]{36}$/i);
+  await expect(page.getByRole("button", { name: "Hủy booking" })).toHaveCount(0);
+});
+
+test("admin can create a movie genre with the structured workspace form", async ({ page }) => {
+  const created = [];
+  await page.route("**/api/v1/admin/genres**", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      created.push(body);
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "genre-1", ...body }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], pagination: { page: 1, pageSize: 20, total: 0 } }),
+    });
+  });
+
+  await page.goto("/admin/genres");
+  await page.getByText("Thêm thể loại", { exact: true }).click();
+  await page.getByLabel("Tên thể loại").fill("Khoa học viễn tưởng");
+  await page.getByRole("button", { name: "Tạo mới" }).click();
+  await expect.poll(() => created).toEqual([{ name: "Khoa học viễn tưởng" }]);
+  await expect(page.getByRole("status").filter({ hasText: "Đã lưu thay đổi." })).toBeVisible();
+});
+
+test("manager creates a showtime from scoped cinema and room choices", async ({ page }) => {
+  const cinemaId = "5db5b71b-e7bd-4708-a970-000000000002";
+  const movieId = "5db5b71b-e7bd-4708-a970-000000000004";
+  const roomId = "5db5b71b-e7bd-4708-a970-000000000003";
+  let createdPayload;
+  await page.route("**/api/v1/movies**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ data: [{ id: movieId, title: "Chuyến tàu đêm", status: "now_showing" }], pagination: { page: 1, pageSize: 100, total: 1 } }),
+  }));
+  await page.route("**/api/v1/cinemas**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ data: [{ id: cinemaId, name: "Rạp Quận 1" }], pagination: { page: 1, pageSize: 100, total: 1 } }),
+  }));
+  await page.route("**/api/v1/management/rooms**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ data: [{ id: roomId, cinemaId, name: "Phòng 1", supportedFormats: ["2D"], isActive: true }], pagination: { page: 1, pageSize: 100, total: 1 } }),
+  }));
+  await page.route("**/api/v1/management/showtimes**", async (route) => {
+    if (route.request().method() === "POST") {
+      createdPayload = route.request().postDataJSON();
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "showtime-1" }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], pagination: { page: 1, pageSize: 20, total: 0 } }),
+    });
+  });
+
+  await page.goto("/manager/showtimes");
+  await page.getByText("Lập suất chiếu nháp", { exact: true }).click();
+  await page.getByLabel("Phim").selectOption(movieId);
+  await expect(page.getByLabel("Cụm rạp")).toHaveValue(cinemaId);
+  await page.getByLabel("Phòng chiếu").selectOption(roomId);
+  await page.getByLabel("Giờ bắt đầu").fill("2026-12-23T20:00");
+  await page.getByLabel("Định dạng").selectOption("2D");
+  await page.getByRole("button", { name: "Tạo suất chiếu" }).click();
+  await expect.poll(() => createdPayload?.roomId).toBe(roomId);
+  await expect.poll(() => createdPayload?.cinemaId).toBe(cinemaId);
+  expect(Number.isNaN(Date.parse(createdPayload.startsAt))).toBe(false);
+  await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật suất chiếu." })).toBeVisible();
+});
+
+test("admin builds a room seat layout by row using labeled controls", async ({ page }) => {
+  const roomId = "5db5b71b-e7bd-4708-a970-000000000003";
+  const cinemaId = "5db5b71b-e7bd-4708-a970-000000000002";
+  let savedLayout;
+  await page.route("**/api/v1/admin/rooms**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/seats")) {
+      if (route.request().method() === "PUT") {
+        savedLayout = route.request().postDataJSON();
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ roomId, seats: savedLayout.seats }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ roomId, seats: [] }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [{ id: roomId, cinemaId, name: "Phòng 1", supportedFormats: ["2D"], isActive: true }],
+        pagination: { page: 1, pageSize: 20, total: 1 },
+      }),
+    });
+  });
+
+  await page.goto("/admin/rooms");
+  await page.getByRole("button", { name: "Sửa" }).click();
+  await page.getByText("Thay sơ đồ ghế", { exact: true }).click();
+  await page.getByRole("button", { name: "Thêm dãy ghế" }).click();
+  await page.getByLabel("Hàng dãy 1").fill("A");
+  await page.getByLabel("Số ghế đầu tiên dãy 1").fill("1");
+  await page.getByLabel("Số ghế dãy 1").fill("10");
+  await page.getByLabel("Loại ghế dãy 1").selectOption("standard");
+  await page.getByRole("button", { name: "Lưu sơ đồ ghế" }).click();
+  await expect.poll(() => savedLayout?.seats.length).toBe(10);
+  expect(savedLayout.roomId).toBe(roomId);
+  expect(savedLayout.seats[0]).toMatchObject({ row: "A", number: 1, type: "standard", pairId: null, isActive: true });
+});
+
 test("account booking history shows combos and cancels only eligible bookings", async ({ page }) => {
   const bookingId = "5db5b71b-e7bd-4708-a970-000000000101";
   let cancelled = false;

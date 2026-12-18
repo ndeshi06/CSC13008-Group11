@@ -23,7 +23,7 @@ const customerRouteModules = {
   "auth/reset-password": () => import("../pages/auth/reset-password"),
 };
 const workspaceModules = Object.fromEntries([
-  "", "cinemas", "rooms", "movies", "showtimes", "pricing", "combos", "bookings", "users", "reports",
+  "", "cinemas", "rooms", "movies", "genres", "showtimes", "pricing", "combos", "bookings", "users", "reports",
   "showtimes/:showtimeId/attendees",
 ].map((path) => [path, () => import("../pages/workspace")]));
 const pageRoutes = (pages, modules = {}) =>

@@ -29,6 +29,9 @@ function paging(req, res) {
 }
 
 function bookingDto(row) {
+  const now = Date.now();
+  const activeHold = ['held', 'pending_payment'].includes(row.status) && row.expires_at && row.expires_at > new Date(now);
+  const cancellableConfirmation = row.status === 'confirmed' && !row.has_checkin && row.starts_at > new Date(now + 60 * 60_000);
   return {
     id: row.id,
     bookingCode: row.booking_code,
@@ -39,7 +42,7 @@ function bookingDto(row) {
     total: Number(row.total_amount),
     currency: row.currency,
     expiresAt: row.expires_at?.toISOString() ?? null,
-    canCancel: row.status === 'confirmed' && !row.has_checkin && row.starts_at > new Date(Date.now() + 60 * 60_000),
+    canCancel: Boolean(activeHold || cancellableConfirmation),
     createdAt: row.created_at.toISOString(),
   };
 }
@@ -83,6 +86,33 @@ export function registerOperationsRoutes(api, {
   const managerAccess = [authenticate({ secret: jwtSecret }), authorize('admin', 'manager')];
   const staffAccess = [authenticate({ secret: jwtSecret }), authorize('admin', 'manager', 'staff')];
 
+  const rooms = Router();
+  rooms.use(...managerAccess);
+  rooms.get('/', async (req, res) => {
+    const page = paging(req, res);
+    if (!page) return;
+    const cinemaId = parseQueryUuid(req.query.cinemaId, 'cinemaId');
+    const db = req.app.locals.db;
+    const query = db('rooms as r').join('cinemas as c', 'c.id', 'r.cinema_id');
+    const scoped = scopeToCinema(query, req.user, { column: 'r.cinema_id', requestedCinemaId: cinemaId });
+    const total = await scoped.clone().count({ total: 'r.id' }).first();
+    const rows = await scoped.clone().select(
+      'r.id', 'r.cinema_id', 'r.name', 'r.supported_formats', 'r.is_active',
+    ).orderBy('c.name').orderBy('r.name').orderBy('r.id')
+      .limit(page.pageSize).offset((page.page - 1) * page.pageSize);
+    return res.json({
+      data: rows.map((row) => ({
+        id: row.id,
+        cinemaId: row.cinema_id,
+        name: row.name,
+        supportedFormats: row.supported_formats,
+        isActive: row.is_active,
+      })),
+      pagination: { ...page, total: Number(total.total) },
+    });
+  });
+  api.use('/management/rooms', rooms);
+
   const managementBookings = Router();
   managementBookings.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   managementBookings.use(...managerAccess);
@@ -110,6 +140,124 @@ export function registerOperationsRoutes(api, {
         db.raw('bool_or(t.checked_in_at is not null) as has_checkin'),
       );
     return res.json({ data: rows.map(bookingDto), pagination: { ...page, total: Number(total.total) } });
+  });
+  managementBookings.get('/:bookingId', async (req, res) => {
+    if (!isUuid(req.params.bookingId)) return fail(res, 400, 'BAD_REQUEST', 'bookingId must be a UUID.');
+    const db = req.app.locals.db;
+    const row = await bookingQuery(db, req.user)
+      .join('movies as m', 'm.id', 'st.movie_id')
+      .where('b.id', req.params.bookingId.toLowerCase())
+      .select(
+        'b.id', 'b.booking_code', 'b.showtime_id', 'b.status', 'b.total_amount',
+        'b.currency', 'b.expires_at', 'b.created_at', 'st.starts_at', 'st.ends_at',
+        'st.format', 'st.status as showtime_status', 'r.cinema_id', 'r.id as room_id',
+        'r.name as room_name', 'm.title as movie_title',
+      ).first();
+    if (!row) throw new ManagementError(404, 'NOT_FOUND', 'Booking not found.');
+
+    const seats = await db('booking_seats as bs')
+      .join('seats as s', 's.id', 'bs.seat_id')
+      .leftJoin('tickets as t', function joinBookingTicket() {
+        this.on('t.booking_id', '=', 'bs.booking_id').andOn('t.seat_id', '=', 'bs.seat_id');
+      })
+      .where('bs.booking_id', row.id)
+      .select(
+        's.id', 's.row_label', 's.seat_number', 's.seat_type', 't.id as ticket_id', 't.checked_in_at',
+      )
+      .orderBy('s.row_label').orderBy('s.seat_number');
+    const combos = await db('booking_combos as bc')
+      .join('combos as c', 'c.id', 'bc.combo_id')
+      .where('bc.booking_id', row.id)
+      .select('bc.combo_id as comboId', 'c.name', 'bc.quantity', 'bc.unit_price as unitPrice')
+      .orderBy('c.name');
+    row.seat_ids = seats.map((seat) => seat.id);
+    row.has_checkin = seats.some((seat) => seat.checked_in_at);
+
+    return res.json({
+      booking: {
+        ...bookingDto(row),
+        combos: combos.map((combo) => ({ ...combo, unitPrice: Number(combo.unitPrice) })),
+      },
+      showtime: {
+        movieTitle: row.movie_title,
+        cinemaId: row.cinema_id,
+        roomId: row.room_id,
+        roomName: row.room_name,
+        startsAt: row.starts_at.toISOString(),
+        endsAt: row.ends_at.toISOString(),
+        format: row.format,
+        status: row.showtime_status,
+      },
+      seats: seats.map((seat) => ({
+        id: seat.id,
+        label: `${seat.row_label}${seat.seat_number}`,
+        type: seat.seat_type,
+        ticketId: seat.ticket_id,
+        checkedInAt: seat.checked_in_at?.toISOString() ?? null,
+      })),
+    });
+  });
+  managementBookings.post('/:bookingId/cancel', async (req, res) => {
+    if (!isUuid(req.params.bookingId)) return fail(res, 400, 'BAD_REQUEST', 'bookingId must be a UUID.');
+    const idempotencyKey = req.get('idempotency-key');
+    if (!isUuid(idempotencyKey)) return fail(res, 400, 'BAD_REQUEST', 'Idempotency-Key must be a UUID.');
+    const bookingId = req.params.bookingId.toLowerCase();
+    const normalizedKey = idempotencyKey.toLowerCase();
+    const keyHash = createHash('sha256').update(normalizedKey).digest();
+    const requestHash = createHash('sha256').update(`cancel:${bookingId}`).digest();
+    const db = req.app.locals.db;
+    const cancelled = await db.transaction(async (trx) => {
+      await trx.raw('select pg_advisory_xact_lock(hashtextextended(?, 0))', [normalizedKey]);
+      const reference = await bookingQuery(trx, req.user).where('b.id', bookingId)
+        .select('b.id', 'b.showtime_id').first();
+      if (!reference) throw new ManagementError(404, 'NOT_FOUND', 'Booking not found.');
+
+      const showtime = await trx('showtimes').where({ id: reference.showtime_id })
+        .forUpdate().first('starts_at');
+      const current = await trx('bookings').where({ id: bookingId }).forUpdate().first();
+      if (!current || !showtime) throw new ManagementError(404, 'NOT_FOUND', 'Booking not found.');
+
+      const oldKey = await trx('booking_cancel_idempotency').where({ key_hash: keyHash }).forUpdate().first();
+      if (oldKey) {
+        if (!oldKey.request_hash.equals(requestHash) || oldKey.booking_id !== bookingId) {
+          throw new ManagementError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was used for a different booking.');
+        }
+        return { ...current, starts_at: showtime.starts_at, has_checkin: current.has_checkin };
+      }
+
+      const now = new Date();
+      if (current.status === 'cancelled') {
+        await trx('booking_cancel_idempotency').insert({
+          key_hash: keyHash, request_hash: requestHash, booking_id: bookingId,
+          expires_at: new Date(now.getTime() + 24 * 60 * 60_000),
+        });
+        return { ...current, starts_at: showtime.starts_at, has_checkin: false };
+      }
+      if (['held', 'pending_payment'].includes(current.status)) {
+        if (!current.expires_at || current.expires_at <= now) {
+          throw new ManagementError(409, 'CANCELLATION_NOT_ALLOWED', 'Booking can no longer be cancelled.');
+        }
+      } else if (current.status === 'confirmed') {
+        const checkedIn = await trx('tickets').where({ booking_id: bookingId }).whereNotNull('checked_in_at').first('id');
+        if (checkedIn || showtime.starts_at <= new Date(now.getTime() + 60 * 60_000)) {
+          throw new ManagementError(409, 'CANCELLATION_NOT_ALLOWED', 'Booking can no longer be cancelled.');
+        }
+        current.has_checkin = false;
+      } else {
+        throw new ManagementError(409, 'CANCELLATION_NOT_ALLOWED', 'Booking can no longer be cancelled.');
+      }
+
+      await trx('bookings').where({ id: bookingId }).update({ status: 'cancelled' });
+      await trx('showtime_seats').where({ booking_id: bookingId }).update({ booking_id: null });
+      await trx('core_payment_sessions').where({ booking_id: bookingId, status: 'pending' })
+        .update({ status: 'expired', updated_at: now });
+      await trx('booking_cancel_idempotency').insert({
+        key_hash: keyHash, request_hash: requestHash, booking_id: bookingId,
+        expires_at: new Date(now.getTime() + 24 * 60 * 60_000),
+      });
+      return { ...current, status: 'cancelled', starts_at: showtime.starts_at, has_checkin: false };
+    });
+    return res.json(bookingDto(cancelled));
   });
   api.use('/management/bookings', managementBookings);
 

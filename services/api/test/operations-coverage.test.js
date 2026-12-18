@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -262,6 +263,142 @@ describe('admin and cinema operations route coverage', () => {
       .toHaveBeenCalledWith('r.cinema_id', cinemaId);
   });
 
+  it('returns booking details only inside the manager cinema scope', async () => {
+    const now = new Date('2026-12-20T12:00:00Z');
+    const booking = {
+      id: resourceId, booking_code: 'ABCD1234', showtime_id: showtimeId, status: 'confirmed',
+      total_amount: '110000', currency: 'VND', expires_at: null, created_at: now,
+      starts_at: new Date('2026-12-22T12:00:00Z'), ends_at: new Date('2026-12-22T14:00:00Z'),
+      format: '2D', showtime_status: 'on_sale', cinema_id: cinemaId, room_id: 'e529f57f-afc2-49a2-9952-9408d42f8a99',
+      room_name: 'Screen A', movie_title: 'A Test Film',
+    };
+    const seat = {
+      id: '9eaf9506-7e89-41d2-a63b-872ad2359582', row_label: 'A', seat_number: 1,
+      seat_type: 'standard', ticket_id: 'd61cf64e-34d9-4d8c-aab3-ef1f268ba230', checked_in_at: null,
+    };
+    const combo = { comboId: '69c54d45-0199-4fe7-a0c5-0ad786fa6891', name: 'Duo', quantity: 1, unitPrice: '20000' };
+    const { api, token, calls } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
+      'bookings as b': [{ firstValue: booking }],
+      'booking_seats as bs': [{ rows: [seat] }],
+      'booking_combos as bc': [{ rows: [combo] }],
+    } });
+    const response = await api.get(`/api/v1/management/bookings/${resourceId}`).set(auth(token));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      booking: { id: resourceId, bookingCode: 'ABCD1234', status: 'confirmed', seatIds: [seat.id], combos: [{ name: 'Duo', unitPrice: 20000 }] },
+      showtime: { movieTitle: 'A Test Film', cinemaId, roomName: 'Screen A', format: '2D' },
+      seats: [{ id: seat.id, label: 'A1', ticketId: seat.ticket_id, checkedInAt: null }],
+    });
+    expect(calls.find(({ table }) => table === 'bookings as b').query.where)
+      .toHaveBeenCalledWith('r.cinema_id', cinemaId);
+
+    const outside = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
+      'bookings as b': [{ firstValue: null }],
+    } });
+    const hiddenBooking = await outside.api.get(`/api/v1/management/bookings/${resourceId}`).set(auth(outside.token));
+    expect(hiddenBooking.status).toBe(404);
+  });
+
+  it('rejects malformed booking detail ids and blocks customers from management booking details', async () => {
+    const { api, token } = await setup();
+    expect((await api.get('/api/v1/management/bookings/not-a-uuid').set(auth(token))).status).toBe(400);
+    const customer = await setup({ role: 'customer' });
+    expect((await customer.api.get(`/api/v1/management/bookings/${resourceId}`).set(auth(customer.token))).status).toBe(403);
+  });
+
+  it('lets a scoped manager cancel a live pending booking and releases dependent state', async () => {
+    const expiresAt = new Date(Date.now() + 5 * 60_000);
+    const key = 'edee1b03-e7ca-423f-8a84-e12f468d3917';
+    const { api, token, calls } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
+      'bookings as b': [{ firstValue: { id: resourceId, showtime_id: showtimeId } }],
+      showtimes: [{ firstValue: { starts_at: new Date(Date.now() + 3 * 60 * 60_000) } }],
+      bookings: [{ firstValue: {
+        id: resourceId, booking_code: 'ABCD1234', showtime_id: showtimeId, status: 'pending_payment',
+        total_amount: '90000', currency: 'VND', expires_at: expiresAt, created_at: new Date(),
+      } }],
+      booking_cancel_idempotency: [{ firstValue: null }, {}],
+      showtime_seats: [{}],
+      core_payment_sessions: [{}],
+    } });
+    const sendCancel = () => api.post(`/api/v1/management/bookings/${resourceId}/cancel`)
+      .set(auth(token)).set('Idempotency-Key', key);
+    const response = await sendCancel();
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: resourceId, status: 'cancelled', canCancel: false });
+    expect(calls.find(({ table, query }) => table === 'bookings' && query.update.mock.calls.length).query.update)
+      .toHaveBeenCalledWith({ status: 'cancelled' });
+    expect(calls.find(({ table }) => table === 'showtime_seats').query.update)
+      .toHaveBeenCalledWith({ booking_id: null });
+    expect(calls.find(({ table }) => table === 'core_payment_sessions').query.update)
+      .toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }));
+  });
+
+  it('returns 404 for out-of-scope cancellation and 409 when the confirmed ticket is checked in', async () => {
+    const outside = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
+      'bookings as b': [{ firstValue: null }],
+    } });
+    const outsideResult = await outside.api.post(`/api/v1/management/bookings/${resourceId}/cancel`)
+      .set(auth(outside.token)).set('Idempotency-Key', 'edee1b03-e7ca-423f-8a84-e12f468d3917');
+    expect(outsideResult.status).toBe(404);
+
+    const deniedByPolicy = await setup({ queries: {
+      'bookings as b': [{ firstValue: { id: resourceId, showtime_id: showtimeId } }],
+      showtimes: [{ firstValue: { starts_at: new Date(Date.now() + 3 * 60 * 60_000) } }],
+      bookings: [{ firstValue: {
+        id: resourceId, booking_code: 'ABCD1234', showtime_id: showtimeId, status: 'confirmed',
+        total_amount: '90000', currency: 'VND', expires_at: null, created_at: new Date(),
+      } }],
+      booking_cancel_idempotency: [{ firstValue: null }],
+      tickets: [{ firstValue: { id: 'ticket-1' } }],
+    } });
+    const policyResult = await deniedByPolicy.api.post(`/api/v1/management/bookings/${resourceId}/cancel`)
+      .set(auth(deniedByPolicy.token)).set('Idempotency-Key', 'edee1b03-e7ca-423f-8a84-e12f468d3917');
+    expect(policyResult.status).toBe(409);
+    expect(policyResult.body.error.code).toBe('CANCELLATION_NOT_ALLOWED');
+  });
+
+  it('allows admin cancellation of a confirmed booking more than an hour before showtime', async () => {
+    const { api, token } = await setup({ queries: {
+      'bookings as b': [{ firstValue: { id: resourceId, showtime_id: showtimeId } }],
+      showtimes: [{ firstValue: { starts_at: new Date(Date.now() + 2 * 60 * 60_000) } }],
+      bookings: [{ firstValue: {
+        id: resourceId, booking_code: 'ABCD1234', showtime_id: showtimeId, status: 'confirmed',
+        total_amount: '90000', currency: 'VND', expires_at: null, created_at: new Date(),
+      } }],
+      booking_cancel_idempotency: [{ firstValue: null }, {}],
+      tickets: [{ firstValue: null }],
+      showtime_seats: [{}],
+      core_payment_sessions: [{}],
+    } });
+    const response = await api.post(`/api/v1/management/bookings/${resourceId}/cancel`)
+      .set(auth(token)).set('Idempotency-Key', 'edee1b03-e7ca-423f-8a84-e12f468d3917');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: resourceId, status: 'cancelled' });
+  });
+
+  it('replays an existing management cancellation key without repeating mutations', async () => {
+    const key = 'edee1b03-e7ca-423f-8a84-e12f468d3917';
+    const requestHash = createHash('sha256').update(`cancel:${resourceId}`).digest();
+    const { api, token, calls } = await setup({ queries: {
+      'bookings as b': [{ firstValue: { id: resourceId, showtime_id: showtimeId } }],
+      showtimes: [{ firstValue: { starts_at: new Date(Date.now() + 3 * 60 * 60_000) } }],
+      bookings: [{ firstValue: {
+        id: resourceId, booking_code: 'ABCD1234', showtime_id: showtimeId, status: 'cancelled',
+        total_amount: '90000', currency: 'VND', expires_at: null, created_at: new Date(),
+      } }],
+      booking_cancel_idempotency: [{ firstValue: { request_hash: requestHash, booking_id: resourceId } }],
+    } });
+    const response = await api.post(`/api/v1/management/bookings/${resourceId}/cancel`)
+      .set(auth(token)).set('Idempotency-Key', key);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: resourceId, status: 'cancelled' });
+    expect(calls.find(({ table }) => table === 'bookings').query.update).not.toHaveBeenCalled();
+  });
+
   it('lists confirmed attendees only within the assigned cinema', async () => {
     const attendee = {
       ticket_id: resourceId, booking_id: showtimeId, checked_in_at: null, booking_code: 'ABCD1234',
@@ -338,6 +475,27 @@ describe('admin and cinema operations route coverage', () => {
     });
     expect(calls.find(({ table }) => table === 'showtimes as st').query.where)
       .toHaveBeenCalledWith('r.cinema_id', cinemaId);
+  });
+
+  it('lists rooms available to a manager only within their assigned cinema', async () => {
+    const room = {
+      id: resourceId, cinema_id: cinemaId, name: 'Screen A',
+      supported_formats: ['2D'], is_active: true,
+    };
+    const { api, token, calls } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
+      'rooms as r': [{ firstValue: { total: '1' }, rows: [room] }],
+    } });
+    const response = await api.get('/api/v1/management/rooms?page=1&pageSize=10').set(auth(token));
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0]).toEqual({
+      id: resourceId, cinemaId, name: 'Screen A', supportedFormats: ['2D'], isActive: true,
+    });
+    expect(calls.find(({ table }) => table === 'rooms as r').query.where)
+      .toHaveBeenCalledWith('r.cinema_id', cinemaId);
+
+    const outside = await api.get(`/api/v1/management/rooms?cinemaId=${userId}`).set(auth(token));
+    expect(outside.status).toBe(404);
   });
 
   it('creates a future draft showtime after validating room and movie inputs', async () => {
