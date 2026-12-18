@@ -28,6 +28,45 @@ services:
       PGUSER: cinema
       PGDATABASE: cinema_core
       PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+      DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+      DEMO_MANAGER_EMAIL: ${DEMO_MANAGER_EMAIL:-}
+      DEMO_MANAGER_PASSWORD: ${DEMO_MANAGER_PASSWORD:-}
+      DEMO_STAFF_EMAIL: ${DEMO_STAFF_EMAIL:-}
+      DEMO_STAFF_PASSWORD: ${DEMO_STAFF_PASSWORD:-}
+
+  payment-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: cinema_payment
+      POSTGRES_USER: cinema
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in the root .env}
+    volumes:
+      - payment-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cinema", "-d", "cinema_payment"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  notification-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: cinema_notification
+      POSTGRES_USER: cinema
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in the root .env}
+    volumes:
+      - notification-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cinema", "-d", "cinema_notification"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
 
   core-api:
     build:
@@ -38,6 +77,10 @@ services:
         condition: service_healthy
       core-db-init:
         condition: service_completed_successfully
+      payment-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
     environment:
       HOST: 0.0.0.0
       PORT: "3000"
@@ -47,6 +90,19 @@ services:
       PGDATABASE: cinema_core
       PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
       GUEST_TOKEN_SECRET: ${GUEST_TOKEN_SECRET:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-2592000}
+      VERIFY_EMAIL_TOKEN_TTL_SECONDS: ${VERIFY_EMAIL_TOKEN_TTL_SECONDS:-3600}
+      RESET_PASSWORD_TOKEN_TTL_SECONDS: ${RESET_PASSWORD_TOKEN_TTL_SECONDS:-1800}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      PAYMENT_SERVICE_URL: http://payment-service:3001
+      PAYMENT_SERVICE_API_KEY: ${PAYMENT_SERVICE_API_KEY:-}
+      NOTIFICATION_SERVICE_URL: http://notification-service:3002
+      NOTIFICATION_SERVICE_API_KEY: ${NOTIFICATION_SERVICE_API_KEY:-}
+      CORE_SERVICE_PRIVATE_KEY: ${CORE_SERVICE_PRIVATE_KEY:-}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:5173}
     ports:
       - "127.0.0.1:${CORE_API_PORT:-3000}:3000"
     healthcheck:
@@ -55,5 +111,60 @@ services:
       timeout: 3s
       retries: 10
 
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment/Dockerfile
+    depends_on:
+      payment-db:
+        condition: service_healthy
+    environment:
+      PAYMENT_HOST: 0.0.0.0
+      PAYMENT_PORT: "3001"
+      PGHOST: payment-db
+      PGPORT: "5432"
+      PGUSER: cinema
+      PGDATABASE: cinema_payment
+      PGPASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in the root .env}
+      PAYMENT_SERVICE_API_KEY: ${PAYMENT_SERVICE_API_KEY:-}
+      CORE_SERVICE_PUBLIC_KEY: ${CORE_SERVICE_PUBLIC_KEY:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      CORE_API_INTERNAL_URL: http://core-api:3000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification/Dockerfile
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      NOTIFICATION_HOST: 0.0.0.0
+      NOTIFICATION_PORT: "3002"
+      PGHOST: notification-db
+      PGPORT: "5432"
+      PGUSER: cinema
+      PGDATABASE: cinema_notification
+      PGPASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in the root .env}
+      NOTIFICATION_SERVICE_API_KEY: ${NOTIFICATION_SERVICE_API_KEY:-}
+      CORE_SERVICE_PUBLIC_KEY: ${CORE_SERVICE_PUBLIC_KEY:-}
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_FROM: ${MAIL_FROM:-Cinema Demo <cinema@localhost>}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   core-db-data:
+  payment-db-data:
+  notification-db-data:

@@ -1,3 +1,5 @@
+import bcrypt from 'bcrypt';
+
 const demoId = (number) => '5db5b71b-e7bd-4708-a970-' + String(number).padStart(12, '0');
 
 export async function seed(db) {
@@ -130,4 +132,25 @@ export async function seed(db) {
       description: 'Một phần bắp rang và hai ly nước.', price: 95_000,
     }).onConflict('id').ignore();
   });
+
+  const demoCinemaId = demoId(1);
+  const demoAccounts = [
+    ['DEMO_ADMIN_EMAIL', 'DEMO_ADMIN_PASSWORD', 'admin', null, 'Quản trị demo'],
+    ['DEMO_MANAGER_EMAIL', 'DEMO_MANAGER_PASSWORD', 'manager', demoCinemaId, 'Quản lý demo'],
+    ['DEMO_STAFF_EMAIL', 'DEMO_STAFF_PASSWORD', 'staff', demoCinemaId, 'Nhân viên demo'],
+  ];
+  for (const [emailKey, passwordKey, role, cinemaId, fullName] of demoAccounts) {
+    const email = process.env[emailKey]?.trim().toLowerCase();
+    const password = process.env[passwordKey];
+    if (!email && !password) continue;
+    if (!email || !password || Buffer.byteLength(password, 'utf8') < 12 || Buffer.byteLength(password, 'utf8') > 72) {
+      throw new Error(`${emailKey}/${passwordKey} must be set together; password must contain 12–72 UTF-8 bytes.`);
+    }
+    const existing = await db('users').where({ email }).first('id');
+    if (existing) continue;
+    await db('users').insert({
+      full_name: fullName, email, password_hash: await bcrypt.hash(password, 12), role,
+      cinema_id: cinemaId, email_verified_at: db.fn.now(), is_active: true,
+    });
+  }
 }

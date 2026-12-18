@@ -20,7 +20,7 @@
     "lint": "npm run lint --workspaces --if-present",
     "test:web": "npm run test --workspace @cinema/web",
     "test:e2e": "playwright test",
-    "contract:lint": "redocly lint docs/api/openapi.json",
+    "contract:lint": "redocly lint docs/api/openapi.json docs/api/payment-openapi.json docs/api/notification-openapi.json",
     "test:api": "npm run test:api --workspace @cinema/api && node --test services/api/test/seat-rules.test.js services/payment/test/health.test.js services/notification/test/health.test.js",
     "test:db": "node --test services/api/test/database.test.js"
   },
