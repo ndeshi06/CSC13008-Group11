@@ -304,12 +304,18 @@ export function createAuthService({
       });
     },
 
-    async resetPassword(db, token, password) {
+    async resetPassword(db, token, password, fullName) {
       requireDatabase(db);
       const passwordBytes = Buffer.byteLength(password, 'utf8');
       if (passwordBytes < 12 || passwordBytes > 72) {
         throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Password must contain 12–72 UTF-8 bytes.', [
           { field: 'password', message: 'Password must contain 12–72 UTF-8 bytes.' },
+        ]);
+      }
+      const normalizedName = fullName?.trim();
+      if (fullName !== undefined && (typeof normalizedName !== 'string' || normalizedName.length < 2 || normalizedName.length > 100)) {
+        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Name must contain 2–100 characters.', [
+          { field: 'fullName', message: 'Name must contain 2–100 characters.' },
         ]);
       }
       const timestamp = new Date(now());
@@ -320,7 +326,16 @@ export function createAuthService({
           purpose: 'reset_password',
         }).forUpdate().first();
         if (!action || action.consumed_at || action.expires_at <= timestamp) return false;
-        await trx('users').where({ id: action.user_id, is_active: true }).update({
+        const user = await trx('users').where({ id: action.user_id, is_active: true })
+          .forUpdate().first(['id', 'full_name', 'password_hash', 'email_verified_at']);
+        if (!user?.email_verified_at) return false;
+        if (!user.password_hash && !normalizedName) {
+          throw new AuthServiceError(422, 'VALIDATION_ERROR', 'A name is required to complete account setup.', [
+            { field: 'fullName', message: 'Enter your name to complete account setup.' },
+          ]);
+        }
+        await trx('users').where({ id: user.id, is_active: true }).update({
+          ...(!user.password_hash ? { full_name: normalizedName } : {}),
           password_hash: passwordHash,
           updated_at: timestamp,
         });

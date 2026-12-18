@@ -102,6 +102,17 @@ describe('authentication HTTP routes', () => {
     expect(invalid.status).toBe(422);
   });
 
+  it('accepts a name for password recovery when completing account setup', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/reset-password').send({
+      token: 'reset-token', fullName: 'Recovery Owner', password: 'owner-recovery-password',
+    });
+    expect(response.status).toBe(200);
+    expect(authService.resetPassword).toHaveBeenCalledWith(
+      undefined, 'reset-token', 'owner-recovery-password', 'Recovery Owner',
+    );
+  });
+
   it('returns the access token in JSON and sets refresh only as a protected cookie', async () => {
     const { api } = setup();
     const response = await api.post('/api/v1/auth/login')

@@ -55,11 +55,15 @@ export function Component() {
       </div>
       <div className="auth-form" aria-live="polite">
         {status === "ready" && token && <Button onClick={confirm}>Xác thực email</Button>}
-        {status === "ready" && !token && <p className="form-alert">Liên kết thiếu mã xác thực.</p>}
+        {status === "ready" && !token && (
+          <div className="form-alert" role="alert">
+            <p>Liên kết thiếu mã xác thực. Nếu bạn đã xác thực email nhưng chưa thiết lập mật khẩu, hãy nhận liên kết qua <Link to="/auth/forgot-password">Quên mật khẩu</Link>.</p>
+          </div>
+        )}
         {status === "loading" && <p role="status">Đang xác thực…</p>}
         {status === "setup" && (
           <form onSubmit={handleSubmit(submitPassword)} noValidate>
-            <p>Email đã được xác thực. Hãy tự đặt tên và mật khẩu cho tài khoản.</p>
+            <p>Email đã được xác thực. Hãy hoàn tất ngay trên trang này. Nếu tải lại trang trước khi lưu mật khẩu, hãy dùng <Link to="/auth/forgot-password">Quên mật khẩu</Link> để tiếp tục.</p>
             {serverError && <p className="form-alert" role="alert">{serverError}</p>}
             <div className="filter-field">
               <label htmlFor="setup-name">Họ và tên</label>
@@ -81,7 +85,12 @@ export function Component() {
           </form>
         )}
         {status === "done" && <div className="form-success"><p>Tài khoản đã sẵn sàng.</p><Link to="/auth/login">Đăng nhập</Link></div>}
-        {status === "invalid" && <p className="form-alert" role="alert">Liên kết không hợp lệ hoặc đã hết hạn.</p>}
+        {status === "invalid" && (
+          <div className="form-alert" role="alert">
+            <p>Liên kết không hợp lệ, đã hết hạn hoặc đã được sử dụng.</p>
+            <p>Nếu bạn đã xác thực email nhưng chưa thiết lập mật khẩu, hãy nhận liên kết mới qua <Link to="/auth/forgot-password">Quên mật khẩu</Link>.</p>
+          </div>
+        )}
         {status === "limited" && <p className="form-alert" role="alert">Bạn đã thử quá nhiều lần. Hãy thử lại sau.</p>}
       </div>
     </section>

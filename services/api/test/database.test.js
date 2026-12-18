@@ -726,6 +726,7 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
   await t.test('guest seat holds', (bookingTest) => checkBookings(bookingTest, db));
 
   await t.test('rolls back and reapplies the account and booking migrations without losing the catalog', async () => {
+    await db.migrate.down({ name: '202612180006_require_email_verification_before_password.js' });
     await db.migrate.down({ name: '202612180005_allow_account_bookings_without_guest_tokens.js' });
     await db.migrate.down({ name: '202612180004_add_checkout_operations.js' });
     await db.migrate.down({ name: '202612180003_create_payment_ticket_records.js' });
@@ -741,6 +742,9 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     assert.equal(await db.schema.hasTable('users'), true);
     assert.equal(await db.schema.hasTable('tickets'), true);
     assert.equal((await db('bookings').columnInfo()).guest_token_hash.nullable, true);
+    assert.equal((await db('users').columnInfo()).password_hash.nullable, true);
+    assert.equal(await db.raw("select 1 from pg_constraint where conname = 'users_password_requires_verified_email' and connamespace = current_schema()::regnamespace").then(({ rows }) => rows.length), 1);
+    assert.equal(await db.raw("select 1 from pg_constraint where conname = 'auth_action_tokens_purpose_check' and connamespace = current_schema()::regnamespace and pg_get_constraintdef(oid) like '%set_password%'").then(({ rows }) => rows.length), 1);
     assert.equal(await db.raw("select 1 from pg_constraint where conname = 'showtimes_no_overlapping_active_times' and connamespace = current_schema()::regnamespace").then(({ rows }) => rows.length), 1);
   });
 

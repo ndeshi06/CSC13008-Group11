@@ -205,8 +205,10 @@ export function requestPasswordReset(email) {
   return apiPost("/auth/forgot-password", { body: { email } });
 }
 
-export function resetPassword(token, password) {
-  return apiPost("/auth/reset-password", { body: { token, password } });
+export function resetPassword(token, password, fullName) {
+  return apiPost("/auth/reset-password", {
+    body: { token, password, ...(fullName?.trim() ? { fullName: fullName.trim() } : {}) },
+  });
 }
 
 export function fetchMe(options = {}) {

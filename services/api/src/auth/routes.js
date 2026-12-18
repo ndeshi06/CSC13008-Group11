@@ -12,7 +12,11 @@ const registerSchema = z.object({
 const loginSchema = z.object({ email: emailSchema, password: passwordSchema }).strict();
 const tokenSchema = z.object({ token: z.string().min(1).max(512) }).strict();
 const forgotSchema = z.object({ email: emailSchema }).strict();
-const resetSchema = z.object({ token: z.string().min(1).max(512), password: z.string().min(12).max(72) }).strict();
+const resetSchema = z.object({
+  token: z.string().min(1).max(512),
+  password: z.string().min(12).max(72),
+  fullName: z.string().trim().min(2).max(100).optional(),
+}).strict();
 const setPasswordSchema = z.object({
   token: z.string().min(1).max(512),
   fullName: z.string().trim().min(2).max(100),
@@ -146,7 +150,11 @@ export function registerAuthRoutes(api, {
   router.post('/reset-password', actionLimit, async (req, res) => {
     const input = validateBody(resetSchema, req, res, sendError);
     if (!input) return;
-    await authService.resetPassword(req.app.locals.db, input.token, input.password);
+    if (input.fullName) {
+      await authService.resetPassword(req.app.locals.db, input.token, input.password, input.fullName);
+    } else {
+      await authService.resetPassword(req.app.locals.db, input.token, input.password);
+    }
     return res.json({ message: 'Password updated. Sign in again with the new password.' });
   });
 

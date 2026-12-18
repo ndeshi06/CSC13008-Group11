@@ -592,6 +592,12 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "fullName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100,
+                    "description": "Bắt buộc nếu đây là lần đầu đặt mật khẩu sau xác thực email; nếu không, trường này có thể bỏ qua."
+                  },
                   "password": {
                     "type": "string",
                     "minLength": 12,

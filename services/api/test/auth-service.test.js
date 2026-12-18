@@ -278,6 +278,22 @@ describe('account service contract', () => {
     expect(secondSession.refreshToken).not.toBe(session.refreshToken);
   });
 
+  it('requires and saves a name when password recovery finishes an incomplete account', async () => {
+    const db = memoryDatabase({ users: [{
+      ...user, full_name: 'Pending Account', password_hash: null,
+    }] });
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+    const reset = await auth.forgotPassword(db, user.email);
+
+    await expect(auth.resetPassword(db, reset.action.token, 'recovery-long-password'))
+      .rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR', details: [{ field: 'fullName' }] });
+    expect(db.tables.users[0].password_hash).toBeNull();
+    await auth.resetPassword(db, reset.action.token, 'recovery-long-password', 'Recovery Owner');
+    expect(db.tables.users[0]).toMatchObject({
+      full_name: 'Recovery Owner', password_hash: 'hash:recovery-long-password',
+    });
+  });
+
   it('does not reveal unknown accounts in password recovery', async () => {
     const db = memoryDatabase();
     const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
