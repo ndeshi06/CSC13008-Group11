@@ -21,6 +21,9 @@ export async function seed(db) {
   tomorrow.setUTCHours(12, 0, 0, 0);
 
   await db.transaction(async (trx) => {
+    // Serialize demo seed runs so a concurrent init cannot race the showtime
+    // overlap check below.
+    await trx.raw("select pg_advisory_xact_lock(hashtext('cinema-demo-catalog-seed'))");
     await trx('cinemas').insert([
       { id: cinemaId, name: 'Cinema Demo', address: '12 Nguyễn Văn Cừ', city: 'TP. Hồ Chí Minh' },
       { id: secondCinemaId, name: 'Cinema Demo Đà Nẵng', address: '45 Bạch Đằng', city: 'Đà Nẵng' },
@@ -106,13 +109,45 @@ export async function seed(db) {
       format: '3D',
       status: 'on_sale',
     });
-    // Keep future schedules and refresh expired occurrences of these seeded identities.
-    await trx('showtimes').insert(showtimes).onConflict('id').merge(['starts_at', 'ends_at'])
-      .where('showtimes.status', 'on_sale')
-      .whereColumn('showtimes.movie_id', 'excluded.movie_id')
-      .whereColumn('showtimes.room_id', 'excluded.room_id')
-      .whereColumn('showtimes.format', 'excluded.format')
-      .where('showtimes.starts_at', '<=', trx.fn.now());
+    // Keep future schedules, refresh expired seeded identities, and avoid
+    // inserting a second row when an older seed used a different showtime ID.
+    const showtimeIds = showtimes.map(({ id }) => id);
+    const existingShowtimes = await trx('showtimes').whereIn('id', showtimeIds).forUpdate();
+    const existingById = new Map(existingShowtimes.map((showtime) => [showtime.id, showtime]));
+    for (const showtime of showtimes) {
+      const existing = existingById.get(showtime.id);
+      if (existing) {
+        const matchesSeededIdentity = existing.status === 'on_sale'
+          && existing.movie_id === showtime.movie_id
+          && existing.room_id === showtime.room_id
+          && existing.format === showtime.format;
+        if (!matchesSeededIdentity) continue;
+
+        const overlapsAnotherShowtime = await trx('showtimes')
+          .where('room_id', showtime.room_id)
+          .whereIn('status', ['on_sale', 'started', 'completed'])
+          .whereNot('id', showtime.id)
+          .where('starts_at', '<', showtime.ends_at)
+          .where('ends_at', '>', showtime.starts_at)
+          .first('id');
+        if (!overlapsAnotherShowtime) {
+          await trx('showtimes').where('id', showtime.id)
+            .where('starts_at', '<=', trx.fn.now())
+            .update({ starts_at: showtime.starts_at, ends_at: showtime.ends_at });
+        }
+        continue;
+      }
+
+      const overlapsExistingShowtime = await trx('showtimes')
+        .where('room_id', showtime.room_id)
+        .whereIn('status', ['on_sale', 'started', 'completed'])
+        .where('starts_at', '<', showtime.ends_at)
+        .where('ends_at', '>', showtime.starts_at)
+        .first('id');
+      if (!overlapsExistingShowtime) {
+        await trx('showtimes').insert(showtime).onConflict('id').ignore();
+      }
+    }
 
     const pricingRules = formats.flatMap((format, formatIndex) => seatTypes.map((seatType, seatIndex) => ({
       id: demoId(30 + formatIndex * seatTypes.length + seatIndex),

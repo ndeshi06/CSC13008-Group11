@@ -494,6 +494,24 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
         assert.equal(Number(count), expected, `${table}, seed run ${attempt}`);
       }
     }
+
+    // Older installations may contain the same demo schedule under a legacy
+    // ID. Seeding must preserve that schedule instead of violating the room
+    // overlap exclusion constraint while trying to insert the current ID.
+    const seededShowtimeId = '5db5b71b-e7bd-4708-a970-000000000020';
+    const legacyShowtimeId = randomUUID();
+    await db('showtimes').where({ id: seededShowtimeId }).update({ id: legacyShowtimeId });
+    try {
+      await db.seed.run();
+      assert.equal(await db('showtimes').where({ id: legacyShowtimeId }).count('* as count').first()
+        .then(({ count }) => Number(count)), 1);
+      assert.equal(await db('showtimes').where({ id: seededShowtimeId }).count('* as count').first()
+        .then(({ count }) => Number(count)), 0);
+      assert.equal(Number((await db('showtimes').count('* as count').first()).count), catalogCounts.showtimes);
+    } finally {
+      await db('showtimes').where({ id: legacyShowtimeId }).update({ id: seededShowtimeId });
+    }
+
     const demo = await db('movies').where({ slug: 'chuyen-tau-dem' }).first();
     assert.equal(new URL(demo.poster_url).protocol, 'https:');
   });
