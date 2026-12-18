@@ -113,15 +113,14 @@ describe('account service contract', () => {
 
   it('rejects invalid email token durations', () => {
     expect(() => createAuthService({ verifyEmailTtlMs: Number.NaN })).toThrow(/VERIFY_EMAIL_TOKEN_TTL_SECONDS/);
+    expect(() => createAuthService({ passwordSetupTtlMs: 0 })).toThrow(/PASSWORD_SETUP_TOKEN_TTL_SECONDS/);
     expect(() => createAuthService({ resetPasswordTtlMs: 0 })).toThrow(/RESET_PASSWORD_TOKEN_TTL_SECONDS/);
   });
 
-  it('enforces the bcrypt UTF-8 byte limit for registration passwords', async () => {
+  it('enforces the bcrypt UTF-8 byte limit when a password is set', async () => {
     const auth = createAuthService();
-    await expect(auth.register({}, {
-      fullName: 'Demo User',
-      email: 'demo@example.com',
-      password: 'é'.repeat(37),
+    await expect(auth.setPassword({}, 'setup-token', {
+      fullName: 'Demo User', password: 'é'.repeat(37),
     })).rejects.toMatchObject({
       status: 422,
       code: 'VALIDATION_ERROR',
@@ -135,55 +134,72 @@ describe('account service contract', () => {
       .rejects.toBeInstanceOf(AuthServiceError);
   });
 
-  it('registers a normalized customer and stores only a hashed verification token', async () => {
+  it('registers only the normalized email and stores a hashed verification token', async () => {
     const db = memoryDatabase();
     const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret, verifyEmailTtlMs: 60_000 });
 
-    const result = await auth.register(db, {
-      fullName: '  Demo User  ', email: '  DEMO@Example.com ', password: 'a-long-password',
-    });
+    passwordHasher.hash.mockClear();
+    const result = await auth.register(db, { email: '  DEMO@Example.com ' });
 
     expect(result.action.template).toBe('verify-email');
     expect(result.action.user.email).toBe('demo@example.com');
     expect(db.tables.users[0]).toMatchObject({
-      full_name: 'Demo User', email: 'demo@example.com', password_hash: 'hash:a-long-password', role: 'customer',
+      full_name: 'Pending Account', email: 'demo@example.com', password_hash: null, role: 'customer',
     });
+    expect(passwordHasher.hash).not.toHaveBeenCalled();
     expect(db.tables.auth_action_tokens[0].token_hash).toEqual(hashOpaqueToken(result.action.token));
     expect(db.tables.auth_action_tokens[0].token_hash.toString()).not.toBe(result.action.token);
     expect(result.action.expiresAt.getTime()).toBe(fixedNow + 60_000);
   });
 
-  it('replaces pending credentials and invalidates the old verification link on re-registration', async () => {
+  it('lets the email owner choose credentials after repeated registrations replace verification links', async () => {
     const db = memoryDatabase();
-    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
-    const first = await auth.register(db, {
-      fullName: 'First Pending Name', email: 'pending@example.test', password: 'first-long-password',
-    });
-    const second = await auth.register(db, {
-      fullName: 'Owner Chosen Name', email: 'PENDING@example.test', password: 'second-long-password',
-    });
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret, passwordSetupTtlMs: 30_000 });
+    passwordHasher.hash.mockClear();
+    const firstA = await auth.register(db, { email: 'owner@example.test' });
+    const registrationB = await auth.register(db, { email: 'OWNER@example.test' });
+    const secondA = await auth.register(db, { email: 'owner@example.test' });
 
-    expect(db.tables.users[0]).toMatchObject({
-      full_name: 'Owner Chosen Name', password_hash: 'hash:second-long-password',
-    });
+    expect(db.tables.users[0]).toMatchObject({ full_name: 'Pending Account', password_hash: null });
+    expect(passwordHasher.hash).not.toHaveBeenCalled();
     expect(db.tables.auth_action_tokens).toHaveLength(1);
-    await expect(auth.verifyEmail(db, first.action.token))
+    await expect(auth.verifyEmail(db, firstA.action.token))
       .rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
-    await expect(auth.verifyEmail(db, second.action.token)).resolves.toMatchObject({ emailVerified: true });
-    await expect(auth.login(db, { email: 'pending@example.test', password: 'first-long-password' }))
+    await expect(auth.verifyEmail(db, registrationB.action.token))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+
+    const verified = await auth.verifyEmail(db, secondA.action.token);
+    expect(verified.setupToken).toBeTruthy();
+    expect(verified.expiresAt.getTime()).toBe(fixedNow + 30_000);
+    expect(db.tables.users[0].email_verified_at).toEqual(new Date(fixedNow));
+    expect(db.tables.users[0].password_hash).toBeNull();
+    expect(passwordHasher.hash).not.toHaveBeenCalled();
+
+    await auth.setPassword(db, verified.setupToken, {
+      fullName: 'Email Owner B', password: 'owner-b-long-password',
+    });
+    expect(db.tables.users[0]).toMatchObject({
+      full_name: 'Email Owner B', password_hash: 'hash:owner-b-long-password',
+    });
+    expect(passwordHasher.hash).toHaveBeenCalledOnce();
+    await expect(auth.login(db, { email: 'owner@example.test', password: 'attacker-a-password' }))
       .rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
-    await expect(auth.login(db, { email: 'pending@example.test', password: 'second-long-password' }))
-      .resolves.toMatchObject({ session: { user: { fullName: 'Owner Chosen Name' } } });
+    await expect(auth.login(db, { email: 'owner@example.test', password: 'owner-b-long-password' }))
+      .resolves.toMatchObject({ session: { user: { fullName: 'Email Owner B' } } });
+    await expect(auth.setPassword(db, verified.setupToken, {
+      fullName: 'Attacker A', password: 'attacker-a-password',
+    })).rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
   });
 
   it('verifies an email action once and rejects an expired verification token', async () => {
     const db = memoryDatabase();
     const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
-    const { action } = await auth.register(db, {
-      fullName: 'Demo User', email: 'demo@example.com', password: 'a-long-password',
-    });
+    const { action } = await auth.register(db, { email: 'demo@example.com' });
 
-    await expect(auth.verifyEmail(db, action.token)).resolves.toMatchObject({ emailVerified: true });
+    const result = await auth.verifyEmail(db, action.token);
+    expect(result.setupToken).toBeTruthy();
+    expect(db.tables.users[0].email_verified_at).toEqual(new Date(fixedNow));
+    expect(db.tables.users[0].password_hash).toBeNull();
     await expect(auth.verifyEmail(db, action.token)).rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
 
     db.tables.auth_action_tokens.push({
@@ -191,6 +207,20 @@ describe('account service contract', () => {
       purpose: 'verify_email', expires_at: new Date(fixedNow - 1), consumed_at: null,
     });
     await expect(auth.verifyEmail(db, 'expired-token')).rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+  });
+
+  it('rejects an expired one-time password setup token', async () => {
+    let currentTime = fixedNow;
+    const db = memoryDatabase();
+    const auth = createAuthService({ now: () => currentTime, passwordHasher, jwtSecret, passwordSetupTtlMs: 30_000 });
+    const registration = await auth.register(db, { email: 'owner@example.test' });
+    const verification = await auth.verifyEmail(db, registration.action.token);
+    currentTime += 30_001;
+
+    await expect(auth.setPassword(db, verification.setupToken, {
+      fullName: 'Email Owner', password: 'owner-b-long-password',
+    })).rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+    expect(db.tables.users[0].password_hash).toBeNull();
   });
 
   it('rejects bad credentials and unverified accounts before creating a session', async () => {

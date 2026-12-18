@@ -105,7 +105,7 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Đăng ký và gửi email xác thực",
+        "summary": "Đăng ký email và gửi liên kết xác thực",
         "responses": {
           "202": {
             "description": "Thành công.",
@@ -146,6 +146,7 @@
           }
         },
         "security": [],
+        "description": "Chỉ nhận email. Chưa lưu tên hoặc mật khẩu; chủ email thiết lập credentials sau khi xác thực.",
         "requestBody": {
           "required": true,
           "content": {
@@ -154,27 +155,14 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "fullName": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 100
-                  },
                   "email": {
                     "type": "string",
                     "format": "email",
                     "maxLength": 254
-                  },
-                  "password": {
-                    "type": "string",
-                    "minLength": 12,
-                    "maxLength": 72,
-                    "description": "Bcrypt tối đa 72 byte UTF-8; server kiểm tra byte length."
                   }
                 },
                 "required": [
-                  "fullName",
-                  "email",
-                  "password"
+                  "email"
                 ]
               }
             }
@@ -188,14 +176,20 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Xác thực email bằng token một lần",
+        "summary": "Xác thực email và cấp token thiết lập mật khẩu",
         "responses": {
           "200": {
             "description": "Thành công.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Message"
+                  "type": "object",
+                  "required": ["message", "setupToken", "expiresAt"],
+                  "properties": {
+                    "message": { "type": "string" },
+                    "setupToken": { "type": "string", "description": "Opaque one-time token issued only after email verification." },
+                    "expiresAt": { "type": "string", "format": "date-time" }
+                  }
                 }
               }
             }
@@ -248,6 +242,45 @@
               }
             }
           }
+        }
+      }
+    },
+    "/auth/set-password": {
+      "post": {
+        "operationId": "setPasswordAfterEmailVerification",
+        "tags": ["Auth"],
+        "summary": "Chủ email tự thiết lập credentials",
+        "description": "Chỉ chấp nhận token một lần được cấp sau khi xác thực email thành công. Token có hạn 30 phút theo mặc định.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "token": { "type": "string", "minLength": 1, "maxLength": 512 },
+                  "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+                  "password": {
+                    "type": "string", "minLength": 12, "maxLength": 72,
+                    "description": "Bcrypt tối đa 72 byte UTF-8; server kiểm tra byte length."
+                  }
+                },
+                "required": ["token", "fullName", "password"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mật khẩu đã được thiết lập.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } }
+          },
+          "401": { "$ref": "#/components/responses/ApiError" },
+          "422": { "$ref": "#/components/responses/ApiError" },
+          "429": { "$ref": "#/components/responses/ApiError" },
+          "500": { "$ref": "#/components/responses/ApiError" }
         }
       }
     },

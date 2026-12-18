@@ -25,10 +25,16 @@ bên dưới; browser chỉ gọi Core API. [Đặc tả OpenAPI](api/openapi.js
 | Thanh toán mô phỏng | POST /bookings/{bookingId}/payment-sessions; GET .../{paymentSessionId}; POST .../{paymentSessionId}/simulate |
 | Kết quả/vé | GET /bookings/{bookingId}; GET /bookings/{bookingId}/tickets |
 | Tra cứu/hủy | POST /bookings/lookup; POST /bookings/{bookingId}/cancel |
-| Auth | POST /auth/register, /verify-email, /login, /refresh, /logout, /forgot-password, /reset-password |
+| Auth | POST /auth/register, /verify-email, /set-password, /login, /refresh, /logout, /forgot-password, /reset-password |
 | Tài khoản | GET/PATCH /me; GET /me/bookings |
 | Staff | POST /staff/tickets/check-in; GET /staff/showtimes/{showtimeId}/attendees |
 | Báo cáo | GET /reports/summary?from=&to=&cinemaId=&movieId= |
+
+### Tạo tài khoản và xác thực email
+
+`POST /auth/register` chỉ nhận email. Core lưu tài khoản khách hàng ở trạng thái chưa xác thực với `password_hash = null`, rồi gửi liên kết xác thực dùng một lần (mặc định 60 phút). Đăng ký lại sẽ thay token cũ nhưng không nhận hay thay đổi tên/mật khẩu. Vì vậy người khác có thể yêu cầu gửi lại liên kết, nhưng không thể chọn credentials cho chủ email.
+
+Chủ hộp thư mở liên kết và gọi `POST /auth/verify-email`. Sau khi tiêu thụ token xác thực, Core đánh dấu email đã xác thực và trả một token `set_password` dùng một lần (mặc định 30 phút). Chủ email gửi token này cùng `fullName` và mật khẩu mới tới `POST /auth/set-password`. Chỉ bước này mới lưu password hash và hoàn tất việc tạo tài khoản. Nếu token thiết lập hết hạn hoặc bị mất, chủ email có thể yêu cầu liên kết qua luồng Quên mật khẩu.
 
 ### Ví dụ JSON
 

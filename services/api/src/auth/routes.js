@@ -7,14 +7,17 @@ import { configuredOrigins, refreshCookieOptions } from './security.js';
 const emailSchema = z.string().trim().email().max(254);
 const passwordSchema = z.string().min(1).max(72);
 const registerSchema = z.object({
-  fullName: z.string().trim().min(2).max(100),
   email: emailSchema,
-  password: z.string().min(12).max(72),
 }).strict();
 const loginSchema = z.object({ email: emailSchema, password: passwordSchema }).strict();
 const tokenSchema = z.object({ token: z.string().min(1).max(512) }).strict();
 const forgotSchema = z.object({ email: emailSchema }).strict();
 const resetSchema = z.object({ token: z.string().min(1).max(512), password: z.string().min(12).max(72) }).strict();
+const setPasswordSchema = z.object({
+  token: z.string().min(1).max(512),
+  fullName: z.string().trim().min(2).max(100),
+  password: z.string().min(12).max(72),
+}).strict();
 const profileSchema = z.object({ fullName: z.string().trim().min(2).max(100) }).strict();
 
 function details(error) {
@@ -94,8 +97,19 @@ export function registerAuthRoutes(api, {
   router.post('/verify-email', actionLimit, async (req, res) => {
     const input = validateBody(tokenSchema, req, res, sendError);
     if (!input) return;
-    await authService.verifyEmail(req.app.locals.db, input.token);
-    return res.json({ message: 'Email verified. You can now sign in.' });
+    const result = await authService.verifyEmail(req.app.locals.db, input.token);
+    return res.json({
+      message: 'Email verified. Set a password to complete registration.',
+      setupToken: result.setupToken,
+      expiresAt: result.expiresAt.toISOString(),
+    });
+  });
+
+  router.post('/set-password', actionLimit, async (req, res) => {
+    const input = validateBody(setPasswordSchema, req, res, sendError);
+    if (!input) return;
+    await authService.setPassword(req.app.locals.db, input.token, input);
+    return res.json({ message: 'Password set. You can now sign in.' });
   });
 
   router.post('/login', loginLimit, noStore, async (req, res) => {

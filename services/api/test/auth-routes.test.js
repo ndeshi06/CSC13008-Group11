@@ -27,7 +27,10 @@ const authSession = {
 function setup(overrides = {}) {
   const authService = {
     register: vi.fn().mockResolvedValue({ action: null }),
-    verifyEmail: vi.fn().mockResolvedValue({}),
+    verifyEmail: vi.fn().mockResolvedValue({
+      setupToken: 'password-setup-token', expiresAt: new Date('2026-12-18T10:30:00.000Z'),
+    }),
+    setPassword: vi.fn().mockResolvedValue(undefined),
     login: vi.fn().mockResolvedValue(authSession),
     refresh: vi.fn().mockResolvedValue(authSession),
     logout: vi.fn().mockResolvedValue(undefined),
@@ -57,13 +60,46 @@ describe('authentication HTTP routes', () => {
 
   it('does not claim registration works when email delivery is not configured', async () => {
     const { api } = setup({ deliverAuthAction: undefined });
-    const response = await api.post('/api/v1/auth/register').send({
-      fullName: 'Demo User',
-      email: 'demo@example.com',
-      password: 'long-enough-password',
-    });
+    const response = await api.post('/api/v1/auth/register').send({ email: 'demo@example.com' });
     expect(response.status).toBe(503);
     expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('accepts only email during registration so no registrant can choose pending credentials', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/register').send({
+      email: 'demo@example.com', fullName: 'Attacker', password: 'attacker-long-password',
+    });
+    expect(response.status).toBe(422);
+    expect(authService.register).not.toHaveBeenCalled();
+  });
+
+  it('returns a one-time password setup token after email verification', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/verify-email').send({ token: 'email-token' });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      message: 'Email verified. Set a password to complete registration.',
+      setupToken: 'password-setup-token',
+      expiresAt: '2026-12-18T10:30:00.000Z',
+    });
+    expect(authService.verifyEmail).toHaveBeenCalledWith(undefined, 'email-token');
+  });
+
+  it('requires verified setup token and owner-selected credentials to set a password', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/set-password').send({
+      token: 'setup-token', fullName: 'Email Owner', password: 'owner-selected-password',
+    });
+    expect(response.status).toBe(200);
+    expect(authService.setPassword).toHaveBeenCalledWith(undefined, 'setup-token', {
+      token: 'setup-token', fullName: 'Email Owner', password: 'owner-selected-password',
+    });
+
+    const invalid = await api.post('/api/v1/auth/set-password').send({
+      token: 'setup-token', fullName: 'Email Owner', password: 'short', extra: true,
+    });
+    expect(invalid.status).toBe(422);
   });
 
   it('returns the access token in JSON and sets refresh only as a protected cookie', async () => {

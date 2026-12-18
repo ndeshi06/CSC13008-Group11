@@ -197,6 +197,10 @@ export function verifyEmail(token) {
   return apiPost("/auth/verify-email", { body: { token } });
 }
 
+export function setAccountPassword(token, { fullName, password }) {
+  return apiPost("/auth/set-password", { body: { token, fullName, password } });
+}
+
 export function requestPasswordReset(email) {
   return apiPost("/auth/forgot-password", { body: { email } });
 }

@@ -89,44 +89,39 @@ export function createAuthService({
   jwtSecret = process.env.JWT_SECRET,
   refreshTtlMs = Number(process.env.REFRESH_TOKEN_TTL_SECONDS ?? 2_592_000) * 1000,
   verifyEmailTtlMs = Number(process.env.VERIFY_EMAIL_TOKEN_TTL_SECONDS ?? 3_600) * 1000,
+  passwordSetupTtlMs = Number(process.env.PASSWORD_SETUP_TOKEN_TTL_SECONDS ?? 1_800) * 1000,
   resetPasswordTtlMs = Number(process.env.RESET_PASSWORD_TOKEN_TTL_SECONDS ?? 1_800) * 1000,
 } = {}) {
   assertDuration('REFRESH_TOKEN_TTL_SECONDS', refreshTtlMs);
   assertDuration('VERIFY_EMAIL_TOKEN_TTL_SECONDS', verifyEmailTtlMs);
+  assertDuration('PASSWORD_SETUP_TOKEN_TTL_SECONDS', passwordSetupTtlMs);
   assertDuration('RESET_PASSWORD_TOKEN_TTL_SECONDS', resetPasswordTtlMs);
 
   return {
     async register(db, input) {
       requireDatabase(db);
       const email = input.email.trim().toLowerCase();
-      const passwordBytes = Buffer.byteLength(input.password, 'utf8');
-      if (passwordBytes < 12 || passwordBytes > 72) {
-        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Password must contain 12–72 UTF-8 bytes.', [
-          { field: 'password', message: 'Password must contain 12–72 UTF-8 bytes.' },
-        ]);
-      }
       const timestamp = now();
-      const passwordHash = await passwordHasher.hash(input.password, 12);
       return db.transaction(async (trx) => {
         const existing = await trx('users').where({ email }).first(userFields).forUpdate();
         if (existing?.email_verified_at) return { action: null };
         let user = existing;
         if (!user) {
           [user] = await trx('users').insert({
-            full_name: input.fullName.trim(),
+            full_name: 'Pending Account',
             email,
-            password_hash: passwordHash,
+            password_hash: null,
             role: 'customer',
             is_active: true,
             created_at: new Date(timestamp),
             updated_at: new Date(timestamp),
           }).returning(userFields);
         } else {
-          // A new verification link replaces the prior pending registration.
-          // Keep its name and password paired with that latest token.
+          // Registrations only prove control of an email after its owner opens
+          // a link. Never accept credentials from an unverified registrant.
           [user] = await trx('users').where({ id: existing.id }).update({
-            full_name: input.fullName.trim(),
-            password_hash: passwordHash,
+            full_name: 'Pending Account',
+            password_hash: null,
             updated_at: new Date(timestamp),
           }, userFields);
         }
@@ -145,34 +140,83 @@ export function createAuthService({
     async verifyEmail(db, token) {
       requireDatabase(db);
       const tokenHash = hashOpaqueToken(token);
-      const timestamp = new Date(now());
+      const timestamp = now();
       const result = await db.transaction(async (trx) => {
-        const action = await trx('auth_action_tokens').where({ token_hash: tokenHash, purpose: 'verify_email' })
-          .forUpdate().first();
-        if (!action || action.consumed_at || action.expires_at <= timestamp) return null;
-        await trx('auth_action_tokens').where({ token_hash: tokenHash }).update({ consumed_at: timestamp });
-        const [user] = await trx('users').where({ id: action.user_id }).update({
-          email_verified_at: timestamp,
-          updated_at: timestamp,
-        }, userFields);
-        return user ?? null;
+        // Lock user before action token so registration and verification use
+        // the same lock order when a new link replaces an older one.
+        const reference = await trx('auth_action_tokens')
+          .where({ token_hash: tokenHash, purpose: 'verify_email' }).first('user_id');
+        if (!reference) return null;
+        const user = await trx('users').where({ id: reference.user_id }).forUpdate().first(userFields);
+        const action = await trx('auth_action_tokens')
+          .where({ token_hash: tokenHash, purpose: 'verify_email' }).forUpdate().first();
+        if (!user || !action || action.consumed_at || action.expires_at <= new Date(timestamp)) return null;
+        if (user.email_verified_at) return null;
+        await trx('auth_action_tokens').where({ token_hash: tokenHash }).update({ consumed_at: new Date(timestamp) });
+        await trx('users').where({ id: user.id }).update({
+          email_verified_at: new Date(timestamp),
+          updated_at: new Date(timestamp),
+        });
+        const setupToken = await saveActionToken(trx, user.id, 'set_password', timestamp, passwordSetupTtlMs);
+        return { setupToken, expiresAt: actionExpiry(timestamp, passwordSetupTtlMs) };
       });
       if (!result) throw new AuthServiceError(401, 'INVALID_ACTION_TOKEN', 'Verification link is invalid or expired.');
-      return userDto(result);
+      return result;
+    },
+
+    async setPassword(db, token, input) {
+      requireDatabase(db);
+      const fullName = input.fullName.trim();
+      if (fullName.length < 2 || fullName.length > 100) {
+        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Name must contain 2–100 characters.', [
+          { field: 'fullName', message: 'Name must contain 2–100 characters.' },
+        ]);
+      }
+      const passwordBytes = Buffer.byteLength(input.password, 'utf8');
+      if (passwordBytes < 12 || passwordBytes > 72) {
+        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Password must contain 12–72 UTF-8 bytes.', [
+          { field: 'password', message: 'Password must contain 12–72 UTF-8 bytes.' },
+        ]);
+      }
+      const timestamp = new Date(now());
+      const passwordHash = await passwordHasher.hash(input.password, 12);
+      const updated = await db.transaction(async (trx) => {
+        const tokenHash = hashOpaqueToken(token);
+        const reference = await trx('auth_action_tokens')
+          .where({ token_hash: tokenHash, purpose: 'set_password' }).first('user_id');
+        if (!reference) return false;
+        const user = await trx('users').where({ id: reference.user_id }).forUpdate().first();
+        const action = await trx('auth_action_tokens')
+          .where({ token_hash: tokenHash, purpose: 'set_password' }).forUpdate().first();
+        if (!user || !action || action.consumed_at || action.expires_at <= timestamp ||
+            !user.email_verified_at || user.password_hash || !user.is_active) return false;
+        await trx('users').where({ id: user.id }).update({
+          full_name: fullName,
+          password_hash: passwordHash,
+          updated_at: timestamp,
+        });
+        await trx('auth_action_tokens').where({ user_id: user.id, purpose: 'set_password' })
+          .whereNull('consumed_at').update({ consumed_at: timestamp });
+        return true;
+      });
+      if (!updated) throw new AuthServiceError(401, 'INVALID_ACTION_TOKEN', 'Password setup link is invalid or expired.');
     },
 
     async login(db, input) {
       requireDatabase(db);
       const email = input.email.trim().toLowerCase();
       const user = await db('users').where({ email }).first([...userFields, 'password_hash']);
-      const passwordMatches = user
+      const passwordMatches = user?.password_hash
         ? await passwordHasher.compare(input.password, user.password_hash)
         : await passwordHasher.compare(input.password, dummyPasswordHash);
-      if (!user || !passwordMatches || !user.is_active) {
+      if (!user || !user.is_active || (user.password_hash && !passwordMatches)) {
         throw new AuthServiceError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
       }
       if (!user.email_verified_at) {
         throw new AuthServiceError(403, 'EMAIL_NOT_VERIFIED', 'Verify your email before signing in.');
+      }
+      if (!user.password_hash) {
+        throw new AuthServiceError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
       }
       const timestamp = now();
       return db.transaction(async (trx) => createSession(trx, user, {

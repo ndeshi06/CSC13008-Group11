@@ -602,8 +602,16 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
       password_hash: '$2b$12$test-hash-not-used-by-this-database-check',
       role: 'manager',
       cinema_id: cinema.id,
+      email_verified_at: db.fn.now(),
     }).returning(['id', 'role', 'cinema_id']);
     assert.deepEqual(manager, { id: manager.id, role: 'manager', cinema_id: cinema.id });
+    await assert.rejects(async () => db('users').insert({
+      full_name: 'Unverified Account',
+      email: 'unverified-account@example.test',
+      password_hash: 'attacker-selected-hash',
+      role: 'customer',
+      cinema_id: null,
+    }), { code: '23514' });
     await assert.rejects(async () => db('users').insert({
       full_name: 'Invalid Manager',
       email: 'invalid-manager@example.test',
@@ -620,34 +628,39 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     }), { code: '23514' });
   });
 
-  await t.test('registers, verifies, rotates refresh tokens and revokes a reused family', async () => {
+  await t.test('verifies email before the owner sets credentials, then rotates and revokes refresh tokens', async () => {
     const now = Date.now();
     const auth = createAuthService({
       now: () => now,
       jwtSecret: randomBytes(32).toString('hex'),
     });
-    const registration = await auth.register(db, {
-      fullName: 'Account Test',
-      email: '  account-test@example.test ',
-      password: 'a-long-test-password',
+    // A registers first, B requests another link, then A requests one again.
+    // None of these requests may write a password or name before mailbox proof.
+    const registrationA1 = await auth.register(db, { email: '  account-test@example.test ' });
+    const registrationB = await auth.register(db, { email: 'account-test@example.test' });
+    const registrationA2 = await auth.register(db, { email: 'account-test@example.test' });
+    const pending = await db('users').where({ email: 'account-test@example.test' }).first();
+    assert.equal(pending.password_hash, null);
+    assert.equal(pending.full_name, 'Pending Account');
+    await assert.rejects(auth.verifyEmail(db, registrationA1.action.token), { code: 'INVALID_ACTION_TOKEN' });
+    await assert.rejects(auth.verifyEmail(db, registrationB.action.token), { code: 'INVALID_ACTION_TOKEN' });
+    const verified = await auth.verifyEmail(db, registrationA2.action.token);
+    assert.ok(verified.setupToken);
+    const verifiedAccount = await db('users').where({ email: 'account-test@example.test' }).first();
+    assert.ok(verifiedAccount.email_verified_at);
+    assert.equal(verifiedAccount.password_hash, null);
+    await auth.setPassword(db, verified.setupToken, {
+      fullName: 'Account Owner B',
+      password: 'owner-b-test-password',
     });
-    assert.equal(registration.action.user.email, 'account-test@example.test');
-    assert.ok(registration.action.token);
-    const resent = await auth.register(db, {
-      fullName: 'Account Test Updated',
-      email: 'account-test@example.test',
-      password: 'replacement-long-password',
-    });
-    await assert.rejects(auth.verifyEmail(db, registration.action.token), { code: 'INVALID_ACTION_TOKEN' });
-    await auth.verifyEmail(db, resent.action.token);
     await assert.rejects(auth.login(db, {
       email: 'account-test@example.test',
-      password: 'a-long-test-password',
+      password: 'attacker-a-test-password',
     }), { code: 'INVALID_CREDENTIALS' });
 
     const signedIn = await auth.login(db, {
       email: 'ACCOUNT-TEST@example.test',
-      password: 'replacement-long-password',
+      password: 'owner-b-test-password',
     });
     assert.equal(signedIn.session.expiresIn, 900);
     assert.equal(signedIn.session.user.email, 'account-test@example.test');
@@ -665,7 +678,7 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
 
     const activeSession = await auth.login(db, {
       email: 'account-test@example.test',
-      password: 'replacement-long-password',
+      password: 'owner-b-test-password',
     });
     assert.equal((await auth.forgotPassword(db, 'missing@example.test')).action, null);
     const reset = await auth.forgotPassword(db, 'account-test@example.test');
@@ -673,7 +686,7 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     await assert.rejects(auth.refresh(db, activeSession.refreshToken), { code: 'UNAUTHENTICATED' });
     await assert.rejects(auth.login(db, {
       email: 'account-test@example.test',
-      password: 'replacement-long-password',
+      password: 'owner-b-test-password',
     }), { code: 'INVALID_CREDENTIALS' });
     assert.equal((await auth.login(db, {
       email: 'account-test@example.test',

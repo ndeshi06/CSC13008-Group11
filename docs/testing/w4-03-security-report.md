@@ -8,12 +8,12 @@ Ngày chạy: 2026-12-18. Kết quả áp dụng cho mã nguồn sau khi xử l�
 | --- | --- |
 | `npm run lint` | Đạt, tất cả workspace |
 | `npm run contract:lint` | Đạt, 3 OpenAPI documents |
-| `npm run build --workspace @cinema/web` | Đạt; entry chính 130.44 KB gzip |
+| `npm run build --workspace @cinema/web` | Đạt; entry chính 130.49 KB gzip |
 | `npm run test:web` | Đạt, 2/2 test files |
-| `npm run test:api` | Đạt, 117/117 Vitest tests; statements 60.36%, branches 47.95%, functions 67.63%, lines 65.56% |
+| `npm run test:api` | Đạt, 121/121 Vitest tests; statements 61.17%, branches 49.06%, functions 68.26%, lines 66.42% |
 | Node tests được gọi trong `npm run test:api` | Đạt, 6/6 tests (seat rules, health và payment expiry webhook schema) |
 | PostgreSQL integration (`database.test.js`) | Đạt, 47/47 tests; chạy trên schema tạm được tạo và xóa sau test trong PostgreSQL local |
-| Playwright E2E | Đạt, 52/52 tests; dùng cổng 4174 vì cổng 5173 đã có Vite khác |
+| Playwright E2E | Đạt, 52/52 tests; dùng cổng 4174 |
 | `docker compose config --quiet` | Đạt với cấu hình local |
 
 Coverage statements của `services/api` vừa vượt ngưỡng tối thiểu 60% trong hướng dẫn repository. Coverage được đo bởi Vitest; PostgreSQL integration chạy riêng.
@@ -23,7 +23,7 @@ Coverage statements của `services/api` vừa vượt ngưỡng tối thiểu 6
 | Khu vực | Bằng chứng trong test | Phạm vi đã kiểm tra |
 | --- | --- | --- |
 | Access/refresh token | `auth-security.test.js`, `auth-service.test.js`, `auth-routes.test.js` | Claims/expiry và chữ ký access token; refresh rotation, reuse/revoke family, logout; cookie `HttpOnly`, `Secure`, `SameSite=Strict`; Origin và CORS credentials cho login |
-| Tài khoản chưa xác thực | `auth-service.test.js`, `database.test.js` | Đăng ký lại thay credentials của tài khoản pending, hủy verification token cũ và chỉ chấp nhận mật khẩu/token mới |
+| Đăng ký và xác thực email | `auth-routes.test.js`, `auth-service.test.js`, `database.test.js` | Đăng ký chỉ nhận email; không lưu password hash trước email verification; A đăng ký, B đăng ký lại, A đăng ký lần nữa; chỉ liên kết mới nhất xác thực được; B tự đặt mật khẩu bằng setup token một lần có hạn; A không đăng nhập bằng mật khẩu A |
 | Middleware và role | `auth-middleware.test.js`, `management-routes.test.js`, `database.test.js` | Anonymous bị chặn; role không đủ quyền bị từ chối; manager/staff bị giới hạn cinema scope |
 | Booking ownership | `booking-ownership.test.js`, `booking-routes.test.js`, `database.test.js` | Người khác không đọc/sửa booking qua ID; account booking không phát guest token; guest token hết hạn chỉ còn tra cứu bằng booking code/email |
 | Service-to-service | `internal-service-auth.test.js` | API key/token service, audience/scope/expiry và chữ ký sai hoặc token hết hạn |
