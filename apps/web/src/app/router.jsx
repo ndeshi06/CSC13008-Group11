@@ -16,6 +16,7 @@ const customerRouteModules = {
   "booking/:showtimeId/checkout": () => import("../pages/booking-checkout"),
   "booking/:showtimeId/payment": () => import("../pages/booking-payment"),
   "bookings/:bookingId/success": () => import("../pages/booking-result"),
+  "booking-lookup": () => import("../pages/booking-lookup"),
 };
 const pageRoutes = (pages, modules = {}) =>
   pages.map(({ path, ...page }) => ({
