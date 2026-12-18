@@ -1,0 +1,195 @@
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app.js';
+import { issueAccessToken } from '../src/auth/security.js';
+
+const origin = 'http://localhost:5173';
+const jwtSecret = 'test-secret-with-at-least-thirty-two-bytes';
+const refreshExpiresAt = new Date(Date.now() + 60_000);
+const authSession = {
+  session: {
+    accessToken: 'in-memory-access-token',
+    expiresIn: 900,
+    user: {
+      id: '7ea820de-4ddd-4b9a-b276-9114b202ee01',
+      fullName: 'Demo User',
+      email: 'demo@example.com',
+      role: 'customer',
+      emailVerified: true,
+      cinemaId: null,
+      isActive: true,
+    },
+  },
+  refreshToken: 'refresh-token-value',
+  refreshExpiresAt,
+};
+
+function setup(overrides = {}) {
+  const authService = {
+    register: vi.fn().mockResolvedValue({ action: null }),
+    verifyEmail: vi.fn().mockResolvedValue({}),
+    login: vi.fn().mockResolvedValue(authSession),
+    refresh: vi.fn().mockResolvedValue(authSession),
+    logout: vi.fn().mockResolvedValue(undefined),
+    forgotPassword: vi.fn().mockResolvedValue({ action: null }),
+    resetPassword: vi.fn().mockResolvedValue(undefined),
+    ...overrides.authService,
+  };
+  const app = createApp({
+    authService,
+    deliverAuthAction: vi.fn().mockResolvedValue(undefined),
+    allowedOrigins: new Set([origin]),
+    jwtSecret,
+    ...overrides,
+  });
+  return { api: request(app), app, authService };
+}
+
+describe('authentication HTTP routes', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('validates registration input before attempting email delivery', async () => {
+    const { api } = setup({ deliverAuthAction: undefined });
+    const response = await api.post('/api/v1/auth/register').send({ email: 'bad' });
+    expect(response.status).toBe(422);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('does not claim registration works when email delivery is not configured', async () => {
+    const { api } = setup({ deliverAuthAction: undefined });
+    const response = await api.post('/api/v1/auth/register').send({
+      fullName: 'Demo User',
+      email: 'demo@example.com',
+      password: 'long-enough-password',
+    });
+    expect(response.status).toBe(503);
+    expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('returns the access token in JSON and sets refresh only as a protected cookie', async () => {
+    const { api } = setup();
+    const response = await api.post('/api/v1/auth/login')
+      .send({ email: 'demo@example.com', password: 'correct-password' });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(authSession.session);
+    expect(response.headers['set-cookie'][0]).toContain('refreshToken=refresh-token-value');
+    expect(response.headers['set-cookie'][0]).toContain('HttpOnly');
+    expect(response.headers['set-cookie'][0]).toContain('SameSite=Strict');
+    expect(response.headers['set-cookie'][0]).toContain('Path=/api/v1/auth');
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it('requires a valid Origin before refreshing a cookie session', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/refresh').set('Cookie', 'refreshToken=old-token');
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('ORIGIN_NOT_ALLOWED');
+    expect(authService.refresh).not.toHaveBeenCalled();
+  });
+
+  it('rejects an Origin outside the configured allowlist', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/logout')
+      .set('Origin', 'https://attacker.example')
+      .set('Cookie', 'refreshToken=old-token');
+    expect(response.status).toBe(403);
+    expect(authService.logout).not.toHaveBeenCalled();
+  });
+
+  it('rotates a refresh cookie for an allowed origin', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/refresh')
+      .set('Origin', origin)
+      .set('Cookie', 'refreshToken=old-token');
+    expect(response.status).toBe(200);
+    expect(authService.refresh).toHaveBeenCalledWith(undefined, 'old-token');
+    expect(response.headers['set-cookie'][0]).toContain('refreshToken=refresh-token-value');
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('revokes the refresh family and clears the cookie on logout', async () => {
+    const { api, authService } = setup();
+    const response = await api.post('/api/v1/auth/logout')
+      .set('Origin', origin)
+      .set('Cookie', 'refreshToken=old-token');
+    expect(response.status).toBe(204);
+    expect(authService.logout).toHaveBeenCalledWith(undefined, 'old-token');
+    expect(response.headers['set-cookie'][0]).toContain('refreshToken=;');
+  });
+
+  it('does not enable credentialed CORS for ordinary API endpoints', async () => {
+    const { api } = setup();
+    const response = await api.get('/api/v1/health').set('Origin', origin);
+    expect(response.status).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe(origin);
+    expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+  });
+
+  it('rejects a disallowed Origin before a route can be processed', async () => {
+    const { api } = setup();
+    const response = await api.get('/api/v1/health').set('Origin', 'https://attacker.example');
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('ORIGIN_NOT_ALLOWED');
+  });
+
+  it('rate limits repeated sign-in attempts with 429', async () => {
+    const { api } = setup();
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expect((await api.post('/api/v1/auth/login').send({})).status).toBe(422);
+    }
+    const limited = await api.post('/api/v1/auth/login').send({});
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('rate limits repeated forgot-password requests with 429', async () => {
+    const { api } = setup();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await api.post('/api/v1/auth/forgot-password').send({})).status).toBe(422);
+    }
+    const limited = await api.post('/api/v1/auth/forgot-password').send({});
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('returns 401 for profile access without a bearer token', async () => {
+    const { api } = setup();
+    const response = await api.get('/api/v1/me');
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('loads a current, verified account from the database for profile access', async () => {
+    const { api, app } = setup();
+    const userId = '7ea820de-4ddd-4b9a-b276-9114b202ee01';
+    const row = {
+      id: userId,
+      full_name: 'Demo User',
+      email: 'demo@example.com',
+      role: 'manager',
+      cinema_id: '4a75c616-cc97-460a-a80d-cf503c4e629c',
+      email_verified_at: new Date(),
+      is_active: true,
+    };
+    const query = {
+      where: vi.fn().mockReturnThis(),
+      whereNotNull: vi.fn().mockReturnThis(),
+      first: vi.fn().mockResolvedValue(row),
+    };
+    app.locals.db = vi.fn().mockReturnValue(query);
+    const token = await issueAccessToken({ id: userId, role: 'admin' }, { secret: jwtSecret });
+    const response = await api.get('/api/v1/me').set('Authorization', `Bearer ${token}`);
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({
+      id: userId,
+      fullName: 'Demo User',
+      email: 'demo@example.com',
+      role: 'manager',
+      emailVerified: true,
+      cinemaId: row.cinema_id,
+      isActive: true,
+    });
+    expect(query.where).toHaveBeenCalledWith({ id: userId, is_active: true });
+  });
+});

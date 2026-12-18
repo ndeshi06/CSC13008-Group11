@@ -1,0 +1,284 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import bcrypt from 'bcrypt';
+import {
+  ACCESS_TOKEN_TTL_SECONDS,
+  createOpaqueToken,
+  hashOpaqueToken,
+  issueAccessToken,
+} from './security.js';
+
+export class AuthServiceError extends Error {
+  constructor(status, code, message, details) {
+    super(message);
+    this.name = 'AuthServiceError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+const userFields = [
+  'id', 'full_name', 'email', 'role', 'cinema_id', 'email_verified_at', 'is_active',
+];
+const dummyPasswordHash = await bcrypt.hash(randomBytes(32).toString('base64url'), 12);
+
+export function userDto(user) {
+  return {
+    id: user.id,
+    fullName: user.full_name,
+    email: user.email,
+    role: user.role,
+    emailVerified: Boolean(user.email_verified_at),
+    cinemaId: user.cinema_id ?? null,
+    isActive: user.is_active,
+  };
+}
+
+function requireDatabase(db) {
+  if (!db) throw new AuthServiceError(503, 'SERVICE_UNAVAILABLE', 'Account service is not configured.');
+  return db;
+}
+
+function actionExpiry(now, durationMs) {
+  return new Date(now + durationMs);
+}
+
+function assertDuration(name, milliseconds) {
+  if (!Number.isSafeInteger(milliseconds) || milliseconds < 1_000) {
+    throw new Error(`${name} must be an integer of at least 1000 milliseconds.`);
+  }
+}
+
+async function saveActionToken(trx, userId, purpose, now, durationMs) {
+  const token = createOpaqueToken();
+  await trx('auth_action_tokens').where({ user_id: userId, purpose }).delete();
+  await trx('auth_action_tokens').insert({
+    token_hash: hashOpaqueToken(token),
+    user_id: userId,
+    purpose,
+    created_at: new Date(now),
+    expires_at: actionExpiry(now, durationMs),
+  });
+  return token;
+}
+
+async function createSession(db, user, { now, refreshTtlMs, jwtSecret }) {
+  const refreshToken = createOpaqueToken();
+  const familyId = randomUUID();
+  const sessionId = randomUUID();
+  const expiresAt = new Date(now + refreshTtlMs);
+  const accessToken = await issueAccessToken(userDto(user), { secret: jwtSecret, now });
+  await db('refresh_sessions').insert({
+    id: sessionId,
+    family_id: familyId,
+    user_id: user.id,
+    token_hash: hashOpaqueToken(refreshToken),
+    created_at: new Date(now),
+    expires_at: expiresAt,
+  });
+  return {
+    session: { accessToken, expiresIn: ACCESS_TOKEN_TTL_SECONDS, user: userDto(user) },
+    refreshToken,
+    refreshExpiresAt: expiresAt,
+  };
+}
+
+export function createAuthService({
+  now = () => Date.now(),
+  passwordHasher = bcrypt,
+  jwtSecret = process.env.JWT_SECRET,
+  refreshTtlMs = Number(process.env.REFRESH_TOKEN_TTL_SECONDS ?? 2_592_000) * 1000,
+  verifyEmailTtlMs = Number(process.env.VERIFY_EMAIL_TOKEN_TTL_SECONDS ?? 3_600) * 1000,
+  resetPasswordTtlMs = Number(process.env.RESET_PASSWORD_TOKEN_TTL_SECONDS ?? 1_800) * 1000,
+} = {}) {
+  assertDuration('REFRESH_TOKEN_TTL_SECONDS', refreshTtlMs);
+  assertDuration('VERIFY_EMAIL_TOKEN_TTL_SECONDS', verifyEmailTtlMs);
+  assertDuration('RESET_PASSWORD_TOKEN_TTL_SECONDS', resetPasswordTtlMs);
+
+  return {
+    async register(db, input) {
+      requireDatabase(db);
+      const email = input.email.trim().toLowerCase();
+      const passwordBytes = Buffer.byteLength(input.password, 'utf8');
+      if (passwordBytes < 12 || passwordBytes > 72) {
+        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Password must contain 12–72 UTF-8 bytes.', [
+          { field: 'password', message: 'Password must contain 12–72 UTF-8 bytes.' },
+        ]);
+      }
+      const timestamp = now();
+      const passwordHash = await passwordHasher.hash(input.password, 12);
+      return db.transaction(async (trx) => {
+        const existing = await trx('users').where({ email }).first(userFields).forUpdate();
+        if (existing?.email_verified_at) return { action: null };
+        let user = existing;
+        if (!user) {
+          [user] = await trx('users').insert({
+            full_name: input.fullName.trim(),
+            email,
+            password_hash: passwordHash,
+            role: 'customer',
+            is_active: true,
+            created_at: new Date(timestamp),
+            updated_at: new Date(timestamp),
+          }).returning(userFields);
+        }
+        const token = await saveActionToken(trx, user.id, 'verify_email', timestamp, verifyEmailTtlMs);
+        return {
+          action: {
+            template: 'verify-email',
+            user: userDto(user),
+            token,
+            expiresAt: actionExpiry(timestamp, verifyEmailTtlMs),
+          },
+        };
+      });
+    },
+
+    async verifyEmail(db, token) {
+      requireDatabase(db);
+      const tokenHash = hashOpaqueToken(token);
+      const timestamp = new Date(now());
+      const result = await db.transaction(async (trx) => {
+        const action = await trx('auth_action_tokens').where({ token_hash: tokenHash, purpose: 'verify_email' })
+          .forUpdate().first();
+        if (!action || action.consumed_at || action.expires_at <= timestamp) return null;
+        await trx('auth_action_tokens').where({ token_hash: tokenHash }).update({ consumed_at: timestamp });
+        const [user] = await trx('users').where({ id: action.user_id }).update({
+          email_verified_at: timestamp,
+          updated_at: timestamp,
+        }, userFields);
+        return user ?? null;
+      });
+      if (!result) throw new AuthServiceError(401, 'INVALID_ACTION_TOKEN', 'Verification link is invalid or expired.');
+      return userDto(result);
+    },
+
+    async login(db, input) {
+      requireDatabase(db);
+      const email = input.email.trim().toLowerCase();
+      const user = await db('users').where({ email }).first([...userFields, 'password_hash']);
+      const passwordMatches = user
+        ? await passwordHasher.compare(input.password, user.password_hash)
+        : await passwordHasher.compare(input.password, dummyPasswordHash);
+      if (!user || !passwordMatches || !user.is_active) {
+        throw new AuthServiceError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+      }
+      if (!user.email_verified_at) {
+        throw new AuthServiceError(403, 'EMAIL_NOT_VERIFIED', 'Verify your email before signing in.');
+      }
+      const timestamp = now();
+      return db.transaction(async (trx) => createSession(trx, user, {
+        now: timestamp,
+        refreshTtlMs,
+        jwtSecret,
+      }));
+    },
+
+    async refresh(db, token) {
+      requireDatabase(db);
+      if (!token) throw new AuthServiceError(401, 'UNAUTHENTICATED', 'Refresh token is required.');
+      const timestamp = now();
+      const tokenHash = hashOpaqueToken(token);
+      const result = await db.transaction(async (trx) => {
+        const current = await trx('refresh_sessions').where({ token_hash: tokenHash }).forUpdate().first();
+        if (!current) return { error: true };
+        if (current.consumed_at || current.revoked_at || current.expires_at <= new Date(timestamp)) {
+          await trx('refresh_sessions').where({ family_id: current.family_id }).whereNull('revoked_at')
+            .update({ revoked_at: new Date(timestamp) });
+          return { error: true };
+        }
+        const user = await trx('users').where({ id: current.user_id, is_active: true })
+          .whereNotNull('email_verified_at').first(userFields);
+        if (!user) {
+          await trx('refresh_sessions').where({ family_id: current.family_id }).whereNull('revoked_at')
+            .update({ revoked_at: new Date(timestamp) });
+          return { error: true };
+        }
+        const nextToken = createOpaqueToken();
+        const nextId = randomUUID();
+        const expiresAt = new Date(timestamp + refreshTtlMs);
+        const accessToken = await issueAccessToken(userDto(user), { secret: jwtSecret, now: timestamp });
+        await trx('refresh_sessions').insert({
+          id: nextId,
+          family_id: current.family_id,
+          user_id: user.id,
+          token_hash: hashOpaqueToken(nextToken),
+          created_at: new Date(timestamp),
+          expires_at: expiresAt,
+        });
+        await trx('refresh_sessions').where({ id: current.id }).update({
+          consumed_at: new Date(timestamp),
+          replaced_by: nextId,
+        });
+        return {
+          session: { accessToken, expiresIn: ACCESS_TOKEN_TTL_SECONDS, user: userDto(user) },
+          refreshToken: nextToken,
+          refreshExpiresAt: expiresAt,
+        };
+      });
+      if (result.error) throw new AuthServiceError(401, 'UNAUTHENTICATED', 'Refresh token is invalid or expired.');
+      return result;
+    },
+
+    async logout(db, token) {
+      if (!db || !token) return;
+      const timestamp = new Date(now());
+      await db.transaction(async (trx) => {
+        const current = await trx('refresh_sessions').where({ token_hash: hashOpaqueToken(token) }).forUpdate().first();
+        if (current) {
+          await trx('refresh_sessions').where({ family_id: current.family_id }).whereNull('revoked_at')
+            .update({ revoked_at: timestamp });
+        }
+      });
+    },
+
+    async forgotPassword(db, email) {
+      requireDatabase(db);
+      const normalizedEmail = email.trim().toLowerCase();
+      const timestamp = now();
+      return db.transaction(async (trx) => {
+        const user = await trx('users').where({ email: normalizedEmail, is_active: true })
+          .whereNotNull('email_verified_at').first(userFields);
+        if (!user) return { action: null };
+        const token = await saveActionToken(trx, user.id, 'reset_password', timestamp, resetPasswordTtlMs);
+        return {
+          action: {
+            template: 'reset-password',
+            user: userDto(user),
+            token,
+            expiresAt: actionExpiry(timestamp, resetPasswordTtlMs),
+          },
+        };
+      });
+    },
+
+    async resetPassword(db, token, password) {
+      requireDatabase(db);
+      const passwordBytes = Buffer.byteLength(password, 'utf8');
+      if (passwordBytes < 12 || passwordBytes > 72) {
+        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Password must contain 12–72 UTF-8 bytes.', [
+          { field: 'password', message: 'Password must contain 12–72 UTF-8 bytes.' },
+        ]);
+      }
+      const timestamp = new Date(now());
+      const passwordHash = await passwordHasher.hash(password, 12);
+      const updated = await db.transaction(async (trx) => {
+        const action = await trx('auth_action_tokens').where({
+          token_hash: hashOpaqueToken(token),
+          purpose: 'reset_password',
+        }).forUpdate().first();
+        if (!action || action.consumed_at || action.expires_at <= timestamp) return false;
+        await trx('users').where({ id: action.user_id, is_active: true }).update({
+          password_hash: passwordHash,
+          updated_at: timestamp,
+        });
+        await trx('auth_action_tokens').where({ user_id: action.user_id, purpose: 'reset_password' })
+          .whereNull('consumed_at').update({ consumed_at: timestamp });
+        await trx('refresh_sessions').where({ user_id: action.user_id }).whereNull('revoked_at')
+          .update({ revoked_at: timestamp });
+        return true;
+      });
+      if (!updated) throw new AuthServiceError(401, 'INVALID_ACTION_TOKEN', 'Reset link is invalid or expired.');
+    },
+  };
+}
