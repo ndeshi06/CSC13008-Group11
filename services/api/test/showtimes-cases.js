@@ -12,6 +12,7 @@ const secondRoomId = id(22);
 const inactiveRoomId = id(23);
 const unpricedRoomId = id(24);
 const emptyRoomId = id(25);
+const tieRoomId = id(26);
 const minute = 60_000;
 
 async function seedShowtimes(db) {
@@ -33,6 +34,7 @@ async function seedShowtimes(db) {
     { id: inactiveRoomId, cinema_id: cinemaId, name: 'Closed', supported_formats: ['2D'], is_active: false },
     { id: unpricedRoomId, cinema_id: unpricedCinemaId, name: 'Unpriced', supported_formats: ['2D'] },
     { id: emptyRoomId, cinema_id: cinemaId, name: 'Empty', supported_formats: ['2D'] },
+    { id: tieRoomId, cinema_id: cinemaId, name: 'Screen C', supported_formats: ['2D'] },
   ]);
   await db('seats').insert([
     { room_id: roomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
@@ -41,6 +43,7 @@ async function seedShowtimes(db) {
     { room_id: secondRoomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
     { room_id: inactiveRoomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
     { room_id: unpricedRoomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
+    { room_id: tieRoomId, row_label: 'A', seat_number: 1, seat_type: 'standard' },
   ]);
   await db('pricing_rules').insert([
     [cinemaId, '2D', 'standard', 90_000, true],
@@ -65,23 +68,27 @@ async function seedShowtimes(db) {
     starts_at: new Date(midnight + offset), ends_at: new Date(midnight + offset + 90 * minute),
     ...overrides,
   });
-  const previous = showtime(101, -1);
+  const previous = showtime(101, -1, { ends_at: new Date(midnight) });
   const first = showtime(102, 0);
-  const tiedLow = showtime(103, 600 * minute);
-  const tiedHigh = showtime(104, 600 * minute, { movie_id: comingSoonId });
-  const upperMinute = showtime(105, 631 * minute - 1);
+  const tiedLow = showtime(103, 600 * minute, { ends_at: new Date(midnight + 631 * minute - 1) });
+  const tiedHigh = showtime(104, 600 * minute, { movie_id: comingSoonId, room_id: tieRoomId });
+  const upperMinute = showtime(105, 631 * minute - 1, { ends_at: new Date(midnight + 631 * minute) });
   const afterUpper = showtime(106, 631 * minute, { format: '3D' });
   const last = showtime(107, 1440 * minute - 1);
   const next = showtime(108, 1440 * minute, { movie_id: comingSoonId, room_id: secondRoomId, format: 'IMAX' });
   const eligible = [previous, first, tiedLow, tiedHigh, upperMinute, afterUpper, last, next];
 
   const excluded = [
-    ...['draft', 'started', 'completed', 'cancelled'].map((status, index) => showtime(201 + index, 0, { status })),
+    ...['draft', 'started', 'completed', 'cancelled'].map((status, index) => showtime(201 + index, 0, {
+      status,
+      ...(status === 'started' ? { room_id: secondRoomId } : {}),
+      ...(status === 'completed' ? { room_id: unpricedRoomId } : {}),
+    })),
     showtime(205, 0, { starts_at: db.raw("now() - interval '1 minute'"), ends_at: db.raw("now() + interval '1 hour'") }),
-    showtime(206, 0, { movie_id: endedId }),
+    showtime(206, 300 * minute, { movie_id: endedId }),
     showtime(207, 0, { room_id: inactiveRoomId }),
-    showtime(208, 0, { room_id: secondRoomId }),
-    showtime(209, 0, { room_id: unpricedRoomId }),
+    showtime(208, 300 * minute, { room_id: secondRoomId }),
+    showtime(209, 300 * minute, { room_id: unpricedRoomId }),
     showtime(210, 0, { room_id: emptyRoomId }),
   ];
   // Insert the tied rows in reverse ID order to exercise the tie-breaker.
@@ -112,10 +119,12 @@ export async function checkShowtimes(t, db, get, assertApiError) {
     const prices = { '2D': 85_000, '3D': 110_000, IMAX: 0 };
     assert.deepEqual(await list(), {
       data: eligible.map((row) => ({
-        id: row.id, movieId: row.movie_id, cinemaId: row === next ? secondCinemaId : cinemaId,
-        roomId: row.room_id, roomName: row === next ? 'Screen B' : 'Screen A',
+        id: row.id, movieId: row.movie_id,
+        cinemaId: row === next ? secondCinemaId : cinemaId,
+        roomId: row.room_id,
+        roomName: row === next ? 'Screen B' : row === tiedHigh ? 'Screen C' : 'Screen A',
         startsAt: row.starts_at.toISOString(), endsAt: row.ends_at.toISOString(),
-        format: row.format, status: 'on_sale', fromPrice: prices[row.format],
+        format: row.format, status: 'on_sale', fromPrice: row === tiedHigh ? 90_000 : prices[row.format],
       })),
       pagination: { page: 1, pageSize: 20, total: eligible.length },
     });
@@ -195,7 +204,7 @@ export async function checkShowtimes(t, db, get, assertApiError) {
 
   await t.test('limits the default page to 20 results and returns the remainder', async () => {
     const additional = Array.from({ length: 13 }, (_, index) => {
-      const offset = (index + 1) * minute;
+      const offset = (index + 1) * 91 * minute;
       return {
         ...next,
         id: id(301 + index),

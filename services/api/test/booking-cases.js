@@ -59,7 +59,7 @@ export async function checkBookings(t, db) {
     if (previous === undefined) delete process.env.GUEST_TOKEN_SECRET;
     else process.env.GUEST_TOKEN_SECRET = previous;
   });
-  t.beforeEach(() => db.raw('truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys'));
+  t.beforeEach(() => db.raw('truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys cascade'));
 
   await t.test('prices a multi-seat hold, records only hashes and replays the original response', async () => {
     const input = request(a2, a1);

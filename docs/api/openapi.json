@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cinema Ticket Booking — Frontend/Core API Contract",
-    "version": "0.1.0-draft",
-    "description": "Đề xuất phối hợp FE/BE, chưa phải backend đã triển khai. Base path /api/v1. Xem docs/service-contracts.md cho ownership, policy và S2S.",
+    "version": "0.2.0",
+    "description": "Core API triển khai cho demo. Base path /api/v1. Xem docs/service-contracts.md cho policy và service-to-service contracts.",
     "license": {
       "name": "Private educational project — all rights reserved",
       "identifier": "LicenseRef-Proprietary"
@@ -12,7 +12,7 @@
   "servers": [
     {
       "url": "http://localhost:3000/api/v1",
-      "description": "Local core API (dự kiến)"
+      "description": "Local core API"
     }
   ],
   "tags": [
@@ -46,7 +46,7 @@
     },
     {
       "name": "Management",
-      "description": "Đề xuất CRUD admin và vận hành manager, cần người phụ trách backend review."
+      "description": "CRUD admin và vận hành manager/staff; permission và cinema scope được kiểm tra ở server."
     }
   ],
   "paths": {
@@ -1472,7 +1472,7 @@
             }
           },
           "401": {
-            "description": "Header Authorization chưa được hỗ trợ.",
+        "description": "Header Authorization có token thiếu, hết hạn hoặc không hợp lệ.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1481,7 +1481,7 @@
                 "example": {
                   "error": {
                     "code": "UNAUTHENTICATED",
-                    "message": "Authentication is not supported yet."
+              "message": "A valid access token is required."
                   },
                   "requestId": "8b04a1bc-af8f-4f20-86c4-542c4f9100ff"
                 }
@@ -1633,10 +1633,13 @@
             }
           }
         },
-        "security": [
-          {}
-        ],
-        "description": "Khách vãng lai gọi không cần Authorization và nhận guestToken. Customer JWT chưa được hỗ trợ: request có header Authorization nhận 401. Tối đa 8 ghế, TTL 5 phút, không tự gia hạn. Giới hạn 10 request/phút/IP. Ghế đôi phải đủ pair, không để ghế lẻ. Quy tắc chi tiết xem docs/service-contracts.md.",
+    "security": [
+      {},
+      {
+        "bearerAuth": []
+      }
+    ],
+    "description": "Khách vãng lai gọi không cần Authorization và nhận guestToken. Customer đã đăng nhập gửi JWT hợp lệ; Core API gắn booking với user hiện tại từ database. Tối đa 8 ghế, TTL 5 phút, không tự gia hạn. Giới hạn 10 request/phút/IP. Ghế đôi phải đủ pair, không để ghế lẻ. Quy tắc chi tiết xem docs/service-contracts.md.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2149,7 +2152,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TicketList"
+                    "$ref": "#/components/schemas/TicketList"
                 }
               }
             }
@@ -2358,7 +2361,7 @@
             "lookupToken": []
           }
         ],
-        "description": "Đề xuất: trước giờ chiếu ít nhất 60 phút, chưa check-in; refund mô phỏng nếu đã thanh toán. Server trả canCancel và 409 CANCELLATION_NOT_ALLOWED. Policy cần nhóm xác nhận.",
+        "description": "Booking confirmed được hủy trước giờ chiếu ít nhất 60 phút và chưa check-in; refund chỉ mô phỏng. Hold chưa hết hạn có thể hủy ngay. Server trả canCancel và 409 CANCELLATION_NOT_ALLOWED.",
         "parameters": [
           {
             "name": "bookingId",
@@ -2380,6 +2383,30 @@
             "description": "Khóa duy nhất cho mỗi ý định ghi; replay cùng body trả cùng kết quả, body khác trả 409. Lưu tối thiểu 24 giờ."
           }
         ]
+      }
+    },
+    "/internal/v1/payments/webhook": {
+      "post": {
+        "operationId": "receivePaymentWebhook",
+        "tags": ["Payment"],
+        "summary": "Nhận callback đã ký từ Payment Service",
+        "description": "Core xác minh HMAC-SHA256 trên raw body và timestamp lệch tối đa 5 phút. Event trùng trả 204; event ID dùng với payload khác trả 409. Payment success chỉ xác nhận booking còn hạn và tạo một ticket cho mỗi ghế.",
+        "security": [{ "webhookSignature": [] }],
+        "parameters": [
+          { "name": "X-Event-Id", "in": "header", "required": true, "schema": { "type": "string", "maxLength": 200 } },
+          { "name": "X-Timestamp", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{10}$" }, "description": "Unix timestamp tính bằng giây." }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaymentWebhookEvent" } } }
+        },
+        "responses": {
+          "204": { "description": "Đã xử lý hoặc event đã được nhận trước đó." },
+          "400": { "$ref": "#/components/responses/ApiError" },
+          "401": { "$ref": "#/components/responses/ApiError" },
+          "409": { "$ref": "#/components/responses/ApiError" },
+          "500": { "$ref": "#/components/responses/ApiError" }
+        }
       }
     },
     "/staff/tickets/check-in": {
@@ -2482,7 +2509,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TicketList"
+                  "$ref": "#/components/schemas/AttendeeList"
                 }
               }
             }
@@ -2606,7 +2633,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "admin xem toàn hệ thống; manager bị giới hạn rạp server-side. from/to bắt buộc theo policy backend, tối đa 366 ngày; khoảng ngày inclusive Asia/Ho_Chi_Minh. Revenue chỉ confirmed, loại booking cancelled. Công thức occupancy cần nhóm xác nhận.",
+        "description": "admin xem toàn hệ thống; manager bị giới hạn rạp server-side. from/to bắt buộc, tối đa 366 ngày; khoảng ngày inclusive Asia/Ho_Chi_Minh. Revenue và vé chỉ tính booking confirmed. Occupancy = số ghế đã xác nhận / tổng ghế active của suất on_sale, started, completed trong kỳ.",
         "parameters": [
           {
             "name": "cinemaId",
@@ -5383,7 +5410,7 @@
           "Management"
         ],
         "summary": "Phân vai trò, phân rạp hoặc khóa tài khoản",
-        "description": "Chỉ admin. staff/manager bắt buộc cinemaId; customer/admin cinemaId=null. Không được tự khóa/hạ quyền admin cuối cùng; 409 LAST_ADMIN. Khóa/đổi quyền thu hồi refresh sessions. Request này là đề xuất cần review nhóm.",
+        "description": "Chỉ admin. staff/manager bắt buộc cinemaId; customer/admin cinemaId=null. Không được tự khóa/hạ quyền admin cuối cùng; 409 LAST_ADMIN. Khóa/đổi quyền thu hồi refresh sessions.",
         "security": [
           {
             "bearerAuth": []
@@ -6070,6 +6097,20 @@
           "currency"
         ]
       },
+      "PaymentWebhookEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "eventId": { "type": "string", "maxLength": 200 },
+          "paymentSessionId": { "type": "string", "format": "uuid" },
+          "bookingId": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["succeeded", "failed", "expired"] },
+          "amount": { "type": "integer", "minimum": 0 },
+          "currency": { "type": "string", "const": "VND" },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["eventId", "paymentSessionId", "bookingId", "status", "amount", "currency", "occurredAt"]
+      },
       "Ticket": {
         "type": "object",
         "additionalProperties": false,
@@ -6085,6 +6126,10 @@
           "seatId": {
             "type": "string",
             "format": "uuid"
+          },
+          "seat": {
+            "type": "string",
+            "description": "Mã ghế để hiển thị, ví dụ A1."
           },
           "qrPayload": {
             "type": "string",
@@ -6264,6 +6309,41 @@
         "required": [
           "data",
           "pagination"
+        ]
+      },
+      "AttendeeList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketAttendee"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ]
+      },
+      "TicketAttendee": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ticketId": { "type": "string", "format": "uuid" },
+          "bookingId": { "type": "string", "format": "uuid" },
+          "bookingCode": { "type": "string" },
+          "customerName": { "type": ["string", "null"] },
+          "customerEmail": { "type": ["string", "null"] },
+          "seat": { "type": "string" },
+          "checkedInAt": { "type": ["string", "null"], "format": "date-time" }
+        },
+        "required": [
+          "ticketId", "bookingId", "bookingCode", "customerName", "customerEmail", "seat", "checkedInAt"
         ]
       },
       "Genre": {
@@ -7070,6 +7150,12 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "refresh_token"
+      },
+      "webhookSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Signature",
+        "description": "HMAC-SHA256 hex của X-Timestamp + '.' + raw request body; kiểm tra cùng X-Event-Id."
       }
     },
     "responses": {

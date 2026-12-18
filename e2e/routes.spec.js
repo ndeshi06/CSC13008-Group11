@@ -18,6 +18,52 @@ const DEMO_POSTER_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="#183e39"/><text x="50%" y="50%" fill="#f8f9f5" font-size="36" text-anchor="middle" font-family="sans-serif">CINEMA</text></svg>',
   );
 
+async function mockApplicationApi(page) {
+  await page.route("**/api/v1/**", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    const routePath = new URL(page.url()).pathname;
+    const role = routePath.startsWith("/admin")
+      ? "admin"
+      : routePath.startsWith("/manager")
+        ? "manager"
+        : routePath.startsWith("/staff")
+          ? "staff"
+          : "customer";
+    const user = {
+      id: "5db5b71b-e7bd-4708-a970-000000000001",
+      fullName: "E2E Customer",
+      email: "e2e@example.test",
+      role,
+      cinemaId: role === "manager" || role === "staff"
+        ? "5db5b71b-e7bd-4708-a970-000000000002"
+        : null,
+      emailVerified: true,
+    };
+    let body = {
+      data: [],
+      pagination: {
+        page: Number(requestUrl.searchParams.get("page") ?? 1),
+        pageSize: Number(requestUrl.searchParams.get("pageSize") ?? 20),
+        total: 0,
+      },
+    };
+
+    if (requestUrl.pathname === "/api/v1/auth/refresh") {
+      body = { accessToken: "e2e-access-token", expiresIn: 900, user };
+    } else if (requestUrl.pathname === "/api/v1/me") {
+      body = user;
+    } else if (requestUrl.pathname === "/api/v1/reports/summary") {
+      body = { revenue: 0, ticketsSold: 0, occupancyRate: 0 };
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+}
+
 const MOCK_MOVIES = [
   {
     id: DEMO_MOVIE_ID,
@@ -199,6 +245,23 @@ const routes = [
   ),
 ];
 
+test.beforeEach(async ({ page }) => {
+  await mockApplicationApi(page);
+});
+
+function expectedRouteHeading(path, title) {
+  if (path === "/movies/:movieId") return MOCK_MOVIES[0].title;
+  if (path === "/auth/register") return "Tạo tài khoản";
+  if (path.startsWith("/booking/") &&
+      ["/combos", "/checkout", "/payment"].some((suffix) => path.endsWith(suffix))) {
+    return "Phiên giữ ghế không còn trong trình duyệt";
+  }
+  if (path.startsWith("/bookings/") && path.endsWith("/success")) {
+    return "Đặt vé đã xác nhận";
+  }
+  return title;
+}
+
 for (const [path, title] of routes) {
   test(`direct route and reload: ${path}`, async ({ page }) => {
     const errors = [];
@@ -209,8 +272,7 @@ for (const [path, title] of routes) {
     await mockMoviesApi(page);
     await mockSeatMapApi(page);
 
-    const expectedHeading =
-      path === "/movies/:movieId" ? MOCK_MOVIES[0].title : title;
+    const expectedHeading = expectedRouteHeading(path, title);
 
     await page.goto(
       path

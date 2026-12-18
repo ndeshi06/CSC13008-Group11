@@ -1,0 +1,77 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cinema Notification Service",
+    "version": "0.1.0",
+    "description": "Private service-to-service API. Nodemailer delivery is queued and retried; never called directly by a browser."
+    ,"license": { "name": "Private educational project — all rights reserved", "identifier": "LicenseRef-Proprietary" }
+  },
+  "servers": [{ "url": "http://localhost:3002", "description": "Local notification service" }],
+  "paths": {
+    "/health": {
+      "get": { "operationId": "notificationHealth", "summary": "Notification service health", "security": [], "responses": { "200": { "description": "Service is healthy." }, "400": { "$ref": "#/components/responses/ServiceError" } } }
+    },
+    "/internal/v1/notifications": {
+      "post": {
+        "operationId": "createNotification",
+        "summary": "Queue a deduplicated notification",
+        "security": [{ "coreApiKey": [], "coreServiceJwt": [] }],
+        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "Must match eventId." }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotificationRequest" } } } },
+        "responses": {
+          "202": { "description": "Notification queued or replayed.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotificationStatus" } } } },
+          "400": { "$ref": "#/components/responses/ServiceError" },
+          "401": { "$ref": "#/components/responses/ServiceError" },
+          "409": { "$ref": "#/components/responses/ServiceError" }
+        }
+      }
+    },
+    "/internal/v1/notifications/{id}": {
+      "get": {
+        "operationId": "getNotificationStatus",
+        "summary": "Read notification delivery status",
+        "security": [{ "coreApiKey": [], "coreServiceJwt": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/NotificationId" }],
+        "responses": {
+          "200": { "description": "Current delivery state.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotificationStatus" } } } },
+          "401": { "$ref": "#/components/responses/ServiceError" },
+          "404": { "$ref": "#/components/responses/ServiceError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "coreApiKey": { "type": "apiKey", "in": "header", "name": "X-API-Key" },
+      "coreServiceJwt": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "Ed25519 JWT; iss=core-api, aud=notification, scope=notifications:read/write, exp ≤60 seconds." }
+    },
+    "parameters": {
+      "NotificationId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+    },
+    "schemas": {
+      "NotificationRequest": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "eventId": { "type": "string", "format": "uuid" },
+          "template": { "type": "string", "enum": ["booking-confirmed", "verify-email", "reset-password"] },
+          "recipientEmail": { "type": "string", "format": "email", "maxLength": 254 },
+          "data": { "type": "object", "description": "Template-specific values; email HTML is rendered by the service." }
+        },
+        "required": ["eventId", "template", "recipientEmail", "data"]
+      },
+      "NotificationStatus": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["queued", "sent", "failed"] },
+          "sentAt": { "type": ["string", "null"], "format": "date-time" }
+        },
+        "required": ["id", "status"]
+      },
+      "ServiceError": { "type": "object", "properties": { "error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" } }, "required": ["code", "message"] }, "requestId": { "type": "string" } }, "required": ["error", "requestId"] }
+    },
+    "responses": {
+      "ServiceError": { "description": "Normalized service error.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ServiceError" } } } }
+    }
+  }
+}

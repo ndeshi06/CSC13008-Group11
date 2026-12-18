@@ -124,11 +124,18 @@ chúng. Chạy lại seed để bổ sung các bản ghi demo còn thiếu và d
 
 ### Chạy Core API bằng Docker Compose
 
-Để bật giữ ghế, chạy `openssl rand -hex 32` và đặt kết quả vào
-`GUEST_TOKEN_SECRET` trong file `.env` ở thư mục gốc. Nếu chạy Core API trực tiếp
-bằng `npm run dev:api`, đặt biến trong `services/api/.env`. Dùng cùng một giá trị
-ít nhất 32 byte qua các lần khởi động và giữa các instance để replay trả lại đúng
-token. Thiếu secret hợp lệ khiến POST giữ ghế trả `503 SERVICE_UNAVAILABLE`.
+Trước lần chạy demo đầu tiên, tạo secret riêng trong `.env`: `GUEST_TOKEN_SECRET`,
+`JWT_SECRET`, `TICKET_QR_SECRET`, `PAYMENT_WEBHOOK_SECRET`, hai API key service,
+và cặp khóa Ed25519 `CORE_SERVICE_PRIVATE_KEY`/`CORE_SERVICE_PUBLIC_KEY`. Dùng
+`openssl rand -hex 32` cho các giá trị random; giữ mỗi secret ổn định trong cùng
+môi trường. Đặt mật khẩu demo tối thiểu 12 byte cho admin, manager và staff để
+seed tài khoản đã xác minh email. Không commit `.env` hoặc khóa riêng.
+
+Tạo keypair service bằng `openssl genpkey -algorithm Ed25519 -out /tmp/cinema-core.key`
+và `openssl pkey -in /tmp/cinema-core.key -pubout -out /tmp/cinema-core.pub`.
+Chép private PEM vào `CORE_SERVICE_PRIVATE_KEY` ở Core API và public PEM vào
+`CORE_SERVICE_PUBLIC_KEY` ở Payment/Notification; trong `.env`, thay newline PEM
+bằng chuỗi `\n` literal. Dùng API key khác nhau cho Payment và Notification.
 
 Lệnh sau chạy database, migration, seed và Core API tại `127.0.0.1:3000` (đổi cổng
 bằng `CORE_API_PORT`). Dừng `npm run dev:api` trước để tránh trùng cổng.
@@ -136,6 +143,10 @@ bằng `CORE_API_PORT`). Dừng `npm run dev:api` trước để tránh trùng c
 ```bash
 docker compose up -d --build
 ```
+
+Compose khởi động PostgreSQL riêng cho Core, Payment và Notification, Mailpit,
+ba API và seed catalog/tài khoản demo. Mở `http://localhost:8025` để xem email
+xác thực, đặt lại mật khẩu và vé demo.
 
 ### Thử luồng giữ ghế
 
@@ -194,11 +205,11 @@ Playwright tự chạy Vite ở 5173, kiểm tra truy cập trực tiếp và t�
 - Vite, React 19, JavaScript ES modules, React Router 8 Data Router.
 - Tailwind CSS 4; Button theo mẫu shadcn/ui (Radix Slot/CVA), mã nguồn nằm trong repo.
 - Layout khách hàng và layout workspace cho admin, manager, staff.
-- Trang chủ, các trang tạm, trạng thái lỗi và 404; route module tải lazy.
-- Core API Express với endpoint health, cấu hình môi trường, ghi log và xử lý lỗi JSON.
-- Contract OpenAPI 3.1, phân tích yêu cầu và smoke test frontend trong CI.
-
-Các trang quản trị/tài khoản hiện là **preview công khai**, chưa có xác thực, API hoặc thao tác nghiệp vụ. Không dùng làm phân quyền production. Không có tính năng thanh toán/đặt vé thật ở milestone này.
+- SPA có đăng ký/xác minh email, đăng nhập, refresh, logout, quên/đặt lại mật khẩu, hồ sơ và lịch sử booking.
+- Admin quản lý rạp, phòng/ghế, phim/thể loại, giá, combo, suất chiếu và quyền user. Manager/staff chỉ đọc dữ liệu trong cụm rạp được gán; API kiểm tra scope ở server.
+- Luồng booking demo gồm giữ ghế, combo, thông tin liên hệ, payment service, webhook HMAC, vé QR, email Mailpit và check-in.
+- Core API, Payment Service và Notification Service đều có database, OpenAPI/service contract, health check và retry outbox.
+- [Báo cáo test bảo mật W4-03](docs/testing/w4-03-security-report.md) ghi rõ lệnh và test chưa chạy.
 
 ## Đường dẫn
 
@@ -208,11 +219,11 @@ Các trang quản trị/tài khoản hiện là **preview công khai**, chưa c�
 | Đặt vé | `/booking/:showtimeId/seats`, `/combos`, `/checkout`, `/payment` (cùng tiền tố `/booking/:showtimeId`) |
 | Kết quả | `/bookings/:bookingId/success` |
 | Tài khoản | `/auth/login`, `/auth/register`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password`, `/account/profile`, `/account/bookings` |
-| Admin | `/admin`, `/admin/cinemas`, `/admin/rooms`, `/admin/movies`, `/admin/showtimes`, `/admin/pricing`, `/admin/combos`, `/admin/bookings`, `/admin/users`, `/admin/reports` |
+| Admin | `/admin`, `/admin/cinemas`, `/admin/rooms`, `/admin/movies`, `/admin/genres`, `/admin/showtimes`, `/admin/pricing`, `/admin/combos`, `/admin/bookings`, `/admin/users`, `/admin/reports` |
 | Manager | `/manager`, `/manager/showtimes`, `/manager/bookings`, `/manager/reports` |
 | Staff | `/staff`, `/staff/showtimes/:showtimeId/attendees` |
 
-Ví dụ: http://127.0.0.1:5173/booking/demo-showtime/seats. ID demo chỉ phục vụ trang tạm; API contract yêu cầu UUID thật.
+Các suất chiếu demo có ID UUID cố định trong seed; chọn suất qua API/frontend rồi đi qua các bước booking.
 
 ## Cấu trúc
 
@@ -221,31 +232,30 @@ apps/web/src/
   app/             # route catalog và route objects
   components/ui/   # thành phần giao diện dùng chung
   layouts/         # layout khách hàng/workspace và error boundary
-  pages/           # home, placeholder, 404
+  pages/           # customer, auth, booking flow, workspace operations
   lib/             # tiện ích UI
 services/api/                       # Core API Express
 services/{payment,notification}/    # dịch vụ thanh toán và thông báo
 packages/shared/                    # schema/constants dùng chung về sau
-docs/api/openapi.json                # contract FE/core API dạng draft
+docs/api/openapi.json                # OpenAPI cho core API
 e2e/                                # kiểm tra route và responsive
 ```
 
-Khi nhận task tính năng: thay route tạm trong `apps/web/src/app/router.jsx` bằng module riêng, giữ layout và URL đã thống nhất. `handle` chứa title/description; `routes.js` là danh mục màn hình. Khi làm booking, dùng Context + useReducer cho lựa chọn trong luồng; server state dùng TanStack Query, bộ lọc nằm trên URL. Chưa thêm thư viện chưa dùng như form/query vào bundle của shell.
+Workspace mutations gửi JWT trong bộ nhớ; mọi quyền đều được xác minh lại ở Core API. Booking state không lưu access/guest token vào localStorage.
 
 ## API và phối hợp nhóm
 
 - [Phân tích yêu cầu và phạm vi task](docs/requirements-analysis.md)
-- [API/service contract, ví dụ, chính sách cần review](docs/service-contracts.md)
-- [OpenAPI 3.1](docs/api/openapi.json): import file vào Swagger Editor/Postman để đọc hoặc sinh client sau khi nhóm chốt.
+- [API/service contract và các policy đã chốt cho demo](docs/service-contracts.md)
+- [OpenAPI 3.1](docs/api/openapi.json): contract public Core API.
 - [Kiến trúc](docs/architecture.md) · [Git workflow](docs/workflow.md)
 
-Health là endpoint đầu tiên của Core API. Các endpoint nghiệp vụ trong OpenAPI
-đang ở dạng draft. `npm run contract:lint` kiểm tra đặc tả OpenAPI.
+`npm run contract:lint` kiểm tra đặc tả OpenAPI. W4-03 policies cho hủy vé,
+khoảng lịch chiếu và occupancy được ghi trong service contract.
 
 ## Triển khai SPA
 
 Build command từ root: `npm ci && npm run build`; output directory: `apps/web/dist`.
 Host phải rewrite URL không phải file tĩnh về `index.html` để deep link và refresh hoạt động.
 Vercel: chọn Root Directory `apps/web`; file `apps/web/vercel.json` đã có SPA rewrite.
-Docker Compose hiện cung cấp database cho Core API. Compose cho cả hệ thống,
-SSR share page và triển khai backend nằm ở các task sau.
+Docker Compose chạy toàn bộ ba Express services, ba PostgreSQL databases và Mailpit.

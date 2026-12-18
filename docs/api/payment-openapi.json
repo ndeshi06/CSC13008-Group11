@@ -1,0 +1,107 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cinema Payment Service",
+    "version": "0.1.0",
+    "description": "Private service-to-service API. Browser traffic must go through Core API."
+    ,"license": { "name": "Private educational project — all rights reserved", "identifier": "LicenseRef-Proprietary" }
+  },
+  "servers": [{ "url": "http://localhost:3001", "description": "Local payment service" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "paymentHealth",
+        "summary": "Payment service health",
+        "security": [],
+        "responses": { "200": { "description": "Service is healthy." }, "400": { "$ref": "#/components/responses/ServiceError" } }
+      }
+    },
+    "/internal/v1/payment-sessions": {
+      "post": {
+        "operationId": "createPaymentSessionInternal",
+        "summary": "Create an idempotent payment session",
+        "security": [{ "coreApiKey": [], "coreServiceJwt": [] }],
+        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreatePaymentSession" } } } },
+        "responses": {
+          "201": { "description": "Payment session created or replayed.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaymentSession" } } } },
+          "400": { "$ref": "#/components/responses/ServiceError" },
+          "401": { "$ref": "#/components/responses/ServiceError" },
+          "409": { "$ref": "#/components/responses/ServiceError" },
+          "422": { "$ref": "#/components/responses/ServiceError" }
+        }
+      }
+    },
+    "/internal/v1/payment-sessions/{paymentSessionId}": {
+      "get": {
+        "operationId": "getPaymentSessionInternal",
+        "summary": "Read payment session status",
+        "security": [{ "coreApiKey": [], "coreServiceJwt": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/PaymentSessionId" }],
+        "responses": {
+          "200": { "description": "Current payment state.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaymentSession" } } } },
+          "401": { "$ref": "#/components/responses/ServiceError" },
+          "404": { "$ref": "#/components/responses/ServiceError" }
+        }
+      }
+    },
+    "/internal/v1/payment-sessions/{paymentSessionId}/simulate": {
+      "post": {
+        "operationId": "simulatePaymentInternal",
+        "summary": "Simulate a payment result and queue its callback",
+        "security": [{ "coreApiKey": [], "coreServiceJwt": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/PaymentSessionId" },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SimulatePayment" } } } },
+        "responses": {
+          "200": { "description": "Payment outcome recorded; webhook delivery is retried durably.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaymentSession" } } } },
+          "400": { "$ref": "#/components/responses/ServiceError" },
+          "401": { "$ref": "#/components/responses/ServiceError" },
+          "404": { "$ref": "#/components/responses/ServiceError" },
+          "409": { "$ref": "#/components/responses/ServiceError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "coreApiKey": { "type": "apiKey", "in": "header", "name": "X-API-Key" },
+      "coreServiceJwt": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "Ed25519 JWT; iss=core-api, aud=payment, scope=payments:read/write, exp ≤60 seconds." }
+    },
+    "parameters": {
+      "PaymentSessionId": { "name": "paymentSessionId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+    },
+    "schemas": {
+      "CreatePaymentSession": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "bookingId": { "type": "string", "format": "uuid" },
+          "amount": { "type": "integer", "minimum": 0 },
+          "currency": { "type": "string", "const": "VND" },
+          "expiresAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["id", "bookingId", "amount", "currency", "expiresAt"]
+      },
+      "SimulatePayment": { "type": "object", "additionalProperties": false, "properties": { "outcome": { "type": "string", "enum": ["succeeded", "failed"] } }, "required": ["outcome"] },
+      "PaymentSession": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "bookingId": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["pending", "succeeded", "failed", "expired"] },
+          "amount": { "type": "integer", "minimum": 0 },
+          "currency": { "type": "string", "const": "VND" },
+          "expiresAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["id", "bookingId", "status", "amount", "currency", "expiresAt"]
+      },
+      "ServiceError": { "type": "object", "properties": { "error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" } }, "required": ["code", "message"] }, "requestId": { "type": "string" } }, "required": ["error", "requestId"] }
+    },
+    "responses": {
+      "ServiceError": { "description": "Normalized service error.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ServiceError" } } } }
+    }
+  }
+}

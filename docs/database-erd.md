@@ -1,6 +1,6 @@
 # Core API database — ERD
 
-PostgreSQL migrations implement the catalog and guest seat holds. The last section describes planned extensions. Each service owns its database. References to payment sessions and notification events are external identifiers exchanged over REST.
+Core migrations implement the catalog, holds, accounts, checkout, tickets and operational data. Payment and Notification own separate PostgreSQL databases; identifiers cross services only through REST contracts.
 
 ## Catalog implemented in issue #3
 
@@ -91,25 +91,67 @@ The service derives the token from the booking ID using HMAC-SHA256, encodes it 
 **Verification.** Run `npm run test:api` and [the PostgreSQL integration suite](../README.md#kiểm-thử-postgresql).
 The [booking cases](../services/api/test/booking-cases.js) use independent connections and observe lock waits with `pg_blocking_pids()`. The migration rollback drops all four booking tables and removes the two composite unique constraints from the catalog.
 
-## Planned accounts, checkout and reporting
+## Accounts implemented in W4-03
 
 ```mermaid
 erDiagram
-    CINEMAS o|--o{ USERS : scopes
-    USERS ||--o{ AUTH_SESSIONS : owns
-    USERS ||--o{ USER_ACTION_TOKENS : receives
-    USERS o|--o{ BOOKINGS : makes
+    CINEMAS o|--o{ USERS : assigns
+    USERS ||--o{ REFRESH_SESSIONS : owns
+    USERS ||--o{ AUTH_ACTION_TOKENS : receives
+    USERS o|--o{ BOOKINGS : places
     BOOKINGS ||--|{ BOOKING_SEATS : includes
-    BOOKINGS ||--o{ BOOKING_COMBOS : includes
-    COMBOS ||--o{ BOOKING_COMBOS : appears_as
-    BOOKING_SEATS ||--o| TICKETS : issues
-    BOOKINGS ||--o{ PAYMENT_EVENTS : receives
-    BOOKINGS ||--o{ NOTIFICATION_OUTBOX : queues
+    USERS {
+        uuid id PK
+        text email UK
+        text password_hash
+        text role
+        uuid cinema_id FK
+        timestamptz email_verified_at
+        boolean is_active
+    }
+    REFRESH_SESSIONS {
+        uuid id PK
+        uuid family_id
+        uuid user_id FK
+        bytea token_hash UK
+        timestamptz expires_at
+        timestamptz consumed_at
+        timestamptz revoked_at
+    }
+    AUTH_ACTION_TOKENS {
+        bytea token_hash PK
+        uuid user_id FK
+        text purpose
+        timestamptz expires_at
+        timestamptz consumed_at
+    }
 ```
 
-- **Accounts and access.** Assign staff and managers to a cinema. Scope their queries to that cinema through the owning room. Retain hashed credentials and tokens in the account model. A booking can have no user account and uses contact information plus a unique booking code for guest lookup.
-- **Payment confirmation.** Lock inventory in the same order as the hold transaction, then verify that the booking still owns every seat and its hold has not expired.
-- **Scheduling.** The showtime management ticket will add a PostgreSQL GiST exclusion constraint using `btree_gist`, room equality and overlap of the half-open range `tstzrange(starts_at, ends_at, '[)')`. Apply it to `on_sale`, `started` and `completed` showtimes to preserve historical room occupancy. Drafts can overlap until published and cancellations free the room. Use zero turnaround time in the initial rule, allowing back-to-back showtimes. Validate that the room supports the format when creating or updating the showtime.
-- **Pricing and snapshots.** Resolve seat prices from the active rule for their cinema, format and seat type. Copy each price into `booking_seats.unit_price` when the hold is created. At checkout, record `booking_combos.unit_price` and `quantity`, then persist `bookings.total_amount` and `currency` before starting payment. Payment confirmation uses that total. Later price edits leave the recorded amounts intact.
-- **Tickets and service events.** A confirmed seat can yield one ticket with a check-in timestamp and operator. Deduplicate verified payment events by external event ID and record notification jobs in a Core outbox. Add idempotency records for retried booking and check-in requests.
-- **Reporting.** Define revenue using confirmed payments and agreed cancellation/refund rules. Derive tickets sold and occupancy from confirmed seat allocations and showtime inventory by cinema, movie and time range.
+`users.role` is constrained to `customer`, `staff`, `manager` or `admin`. Staff/manager rows require a cinema assignment; customer/admin rows must have none. Password hashes use bcrypt. Access JWTs are not stored; refresh and single-use action tokens are stored as SHA-256 hashes. Reusing a consumed refresh token revokes all non-revoked rows in its family. The schema adds nullable `bookings.user_id` and contact fields so guest bookings remain valid.
+
+The sample environment uses a 30-day refresh lifetime, 60-minute email verification links and 30-minute password reset links. These durations are configurable; they are implementation defaults because the draft contract does not specify expiration periods.
+
+## Checkout, tickets and operations implemented in W4-03
+
+```mermaid
+erDiagram
+    BOOKINGS ||--o{ BOOKING_COMBOS : includes
+    COMBOS ||--o{ BOOKING_COMBOS : appears_as
+    BOOKINGS ||--o{ CORE_PAYMENT_SESSIONS : receives
+    CORE_PAYMENT_SESSIONS ||--o{ PAYMENT_WEBHOOK_EVENTS : deduplicates
+    BOOKING_SEATS ||--o| TICKETS : issues
+    BOOKINGS ||--o{ NOTIFICATION_OUTBOX : queues
+    BOOKINGS ||--o{ BOOKING_COMBOS : includes
+    COMBOS ||--o{ BOOKING_COMBOS : appears_as
+    BOOKINGS ||--o{ BOOKING_LOOKUP_TOKENS : authorizes_lookup
+    BOOKINGS ||--o{ BOOKING_CANCEL_IDEMPOTENCY : deduplicates_cancel
+```
+
+- `bookings` adds optional `user_id`, `customer_name`, `customer_email` and `customer_phone`; customer contact remains available for guest checkout.
+- `booking_combos` snapshots quantity and unit price at checkout. Booking total is recomputed by Core from seat snapshots and active combo prices.
+- `core_payment_sessions` belongs to a Core booking. `payment_webhook_events.event_id` is unique and stores a payload digest for replay detection. Payment Service has its own `payment_sessions`, idempotency keys and webhook outbox.
+- `tickets` has a unique `(booking_id, seat_id)` and a SHA-256 hash of its signed QR payload. Check-in timestamp/operator and `checkin_idempotency_keys` prevent ticket reuse and duplicate writes.
+- `notification_outbox` is committed with booking confirmation. Notification Service stores its own deduplicated queue and retries SMTP failures; its database never writes to Core.
+- `payment_creation_keys`, `booking_cancel_idempotency`, `booking_lookup_tokens` and `hold_idempotency_keys` store only SHA-256 token/key digests, with at least 24-hour idempotency retention and a 10-minute lookup-token expiry.
+- Showtime overlap is enforced by a PostgreSQL GiST exclusion constraint using `btree_gist`, room equality and half-open `tstzrange(starts_at, ends_at, '[)')` for `on_sale`, `started`, and `completed`. Drafts may overlap; back-to-back showtimes are allowed.
+- Reporting counts only confirmed bookings. Occupancy is confirmed seats divided by active physical seats across eligible showtimes in the inclusive local date range.

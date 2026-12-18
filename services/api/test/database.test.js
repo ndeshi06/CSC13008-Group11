@@ -87,7 +87,7 @@ async function checkBookingApi(t, db, databaseUrl) {
   const api = await startApi(t, databaseUrl, 'Asia/Ho_Chi_Minh', randomBytes(32).toString('hex'), jwtSecret, {
     PAYMENT_WEBHOOK_SECRET: paymentWebhookSecret, TICKET_QR_SECRET: ticketQrSecret,
   });
-  t.after(() => db.raw('truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys'));
+  t.after(() => db.raw('truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys cascade'));
   const showtimeId = '5db5b71b-e7bd-4708-a970-000000000020';
   const seatA1 = '5db5b71b-e7bd-4708-a970-000000000010';
   const seatA2 = '5db5b71b-e7bd-4708-a970-000000000011';

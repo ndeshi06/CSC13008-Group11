@@ -123,6 +123,17 @@ test("renders API seat statuses, toggles multiple & couple seats, blocks unavail
     });
   });
 
+  await page.route("**/api/v1/combos**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [],
+        pagination: { page: 1, pageSize: 50, total: 0 },
+      }),
+    }),
+  );
+
   await page.goto(`/booking/${SHOWTIME_ID}/seats`);
 
   await expect(
@@ -188,7 +199,7 @@ test("renders API seat statuses, toggles multiple & couple seats, blocks unavail
   // Chuyển sang bước 2 rồi quay lại bước 1 vẫn giữ được trạng thái activeHold trong bộ nhớ
   await page.getByRole("link", { name: /Tiếp tục chọn bắp nước/i }).click();
   await expect(page).toHaveURL(`/booking/${SHOWTIME_ID}/combos`);
-  await page.getByRole("link", { name: "1. Chọn ghế" }).click();
+  await page.getByRole("button", { name: "Quay lại ghế" }).click();
   await expect(page.getByText("CNM8A24B")).toBeVisible();
 });
 
