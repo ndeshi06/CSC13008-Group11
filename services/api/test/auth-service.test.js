@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AuthServiceError, createAuthService, userDto } from '../src/auth/auth-service.js';
+import { hashOpaqueToken, verifyAccessToken } from '../src/auth/security.js';
 
 const user = {
   id: '7ea820de-4ddd-4b9a-b276-9114b202ee01',
@@ -10,6 +11,79 @@ const user = {
   email_verified_at: new Date('2026-12-17T10:00:00Z'),
   is_active: true,
   password_hash: 'must-not-leak',
+};
+
+function memoryDatabase(seed = {}) {
+  const tables = Object.fromEntries(['users', 'auth_action_tokens', 'refresh_sessions'].map((table) => [
+    table, [...(seed[table] ?? [])],
+  ]));
+  const project = (row, fields) => {
+    if (!row || !fields) return row && { ...row };
+    const names = Array.isArray(fields) ? fields : [fields];
+    return Object.fromEntries(names.map((field) => [field, row[field]]));
+  };
+  const equal = (left, right) => Buffer.isBuffer(left) && Buffer.isBuffer(right) ? left.equals(right) : left === right;
+
+  function query(table) {
+    const filters = [];
+    const nullFilters = [];
+    let inserted = [];
+    let firstFields;
+    let wantsFirst = false;
+    const builder = {
+      where(condition) {
+        if (typeof condition === 'object') filters.push(condition);
+        return builder;
+      },
+      whereNull(column) { nullFilters.push([column, true]); return builder; },
+      whereNotNull(column) { nullFilters.push([column, false]); return builder; },
+      forUpdate() { return builder; },
+      matches(row) {
+        return filters.every((filter) => Object.entries(filter).every(([key, value]) => equal(row[key], value))) &&
+          nullFilters.every(([key, isNull]) => isNull ? row[key] == null : row[key] != null);
+      },
+      first(fields) {
+        firstFields = fields;
+        wantsFirst = true;
+        return builder;
+      },
+      insert(values) {
+        inserted = (Array.isArray(values) ? values : [values]).map((row) => ({ ...row }));
+        tables[table].push(...inserted);
+        return builder;
+      },
+      returning(fields) { return Promise.resolve(inserted.map((row) => project(row, fields))); },
+      update(values, fields) {
+        const changed = tables[table].filter((row) => builder.matches(row));
+        changed.forEach((row) => Object.assign(row, values));
+        return Promise.resolve(fields ? changed.map((row) => project(row, fields)) : changed.length);
+      },
+      delete() {
+        const removed = tables[table].filter((row) => builder.matches(row));
+        tables[table] = tables[table].filter((row) => !builder.matches(row));
+        return Promise.resolve(removed.length);
+      },
+      then(resolve, reject) {
+        const result = wantsFirst
+          ? project(tables[table].find((row) => builder.matches(row)), firstFields)
+          : inserted;
+        return Promise.resolve(result).then(resolve, reject);
+      },
+    };
+    return builder;
+  }
+
+  const db = (table) => query(table);
+  db.tables = tables;
+  db.transaction = (callback) => callback(db);
+  return db;
+}
+
+const fixedNow = Date.parse('2026-12-18T10:00:00Z');
+const jwtSecret = 'auth-service-test-signing-secret-at-least-32-bytes';
+const passwordHasher = {
+  hash: vi.fn(async (password) => `hash:${password}`),
+  compare: vi.fn(async (password, hash) => hash === `hash:${password}`),
 };
 
 describe('account service contract', () => {
@@ -56,5 +130,101 @@ describe('account service contract', () => {
     const auth = createAuthService();
     await expect(auth.login(undefined, { email: 'demo@example.com', password: 'a' }))
       .rejects.toBeInstanceOf(AuthServiceError);
+  });
+
+  it('registers a normalized customer and stores only a hashed verification token', async () => {
+    const db = memoryDatabase();
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret, verifyEmailTtlMs: 60_000 });
+
+    const result = await auth.register(db, {
+      fullName: '  Demo User  ', email: '  DEMO@Example.com ', password: 'a-long-password',
+    });
+
+    expect(result.action.template).toBe('verify-email');
+    expect(result.action.user.email).toBe('demo@example.com');
+    expect(db.tables.users[0]).toMatchObject({
+      full_name: 'Demo User', email: 'demo@example.com', password_hash: 'hash:a-long-password', role: 'customer',
+    });
+    expect(db.tables.auth_action_tokens[0].token_hash).toEqual(hashOpaqueToken(result.action.token));
+    expect(db.tables.auth_action_tokens[0].token_hash.toString()).not.toBe(result.action.token);
+    expect(result.action.expiresAt.getTime()).toBe(fixedNow + 60_000);
+  });
+
+  it('verifies an email action once and rejects an expired verification token', async () => {
+    const db = memoryDatabase();
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+    const { action } = await auth.register(db, {
+      fullName: 'Demo User', email: 'demo@example.com', password: 'a-long-password',
+    });
+
+    await expect(auth.verifyEmail(db, action.token)).resolves.toMatchObject({ emailVerified: true });
+    await expect(auth.verifyEmail(db, action.token)).rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+
+    db.tables.auth_action_tokens.push({
+      token_hash: hashOpaqueToken('expired-token'), user_id: db.tables.users[0].id,
+      purpose: 'verify_email', expires_at: new Date(fixedNow - 1), consumed_at: null,
+    });
+    await expect(auth.verifyEmail(db, 'expired-token')).rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+  });
+
+  it('rejects bad credentials and unverified accounts before creating a session', async () => {
+    const active = { ...user, password_hash: 'hash:correct-password' };
+    const db = memoryDatabase({ users: [active] });
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+
+    await expect(auth.login(db, { email: user.email, password: 'wrong-password' }))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+    await expect(auth.login(db, { email: 'missing@example.test', password: 'wrong-password' }))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+    db.tables.users[0].email_verified_at = null;
+    await expect(auth.login(db, { email: user.email, password: 'correct-password' }))
+      .rejects.toMatchObject({ status: 403, code: 'EMAIL_NOT_VERIFIED' });
+    expect(db.tables.refresh_sessions).toHaveLength(0);
+  });
+
+  it('creates a short-lived access token and rotates then revokes a reused refresh family', async () => {
+    const db = memoryDatabase({ users: [{ ...user, password_hash: 'hash:correct-password' }] });
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret, refreshTtlMs: 60_000 });
+    const login = await auth.login(db, { email: user.email, password: 'correct-password' });
+
+    expect(login.session.expiresIn).toBe(900);
+    await expect(verifyAccessToken(login.session.accessToken, { secret: jwtSecret, now: fixedNow }))
+      .resolves.toMatchObject({ sub: user.id, role: 'manager', exp: fixedNow / 1000 + 900 });
+    expect(db.tables.refresh_sessions[0].token_hash).toEqual(hashOpaqueToken(login.refreshToken));
+
+    const rotated = await auth.refresh(db, login.refreshToken);
+    expect(rotated.refreshToken).not.toBe(login.refreshToken);
+    expect(db.tables.refresh_sessions[0].consumed_at).toEqual(new Date(fixedNow));
+    expect(db.tables.refresh_sessions[1].family_id).toBe(db.tables.refresh_sessions[0].family_id);
+    expect(db.tables.refresh_sessions[1].token_hash).toEqual(hashOpaqueToken(rotated.refreshToken));
+
+    await expect(auth.refresh(db, login.refreshToken)).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(db.tables.refresh_sessions.every((session) => session.revoked_at instanceof Date)).toBe(true);
+  });
+
+  it('logs out a refresh family and resets password while revoking active sessions', async () => {
+    const db = memoryDatabase({ users: [{ ...user, password_hash: 'hash:correct-password' }] });
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+    const session = await auth.login(db, { email: user.email, password: 'correct-password' });
+    await auth.logout(db, session.refreshToken);
+    expect(db.tables.refresh_sessions[0].revoked_at).toEqual(new Date(fixedNow));
+
+    const reset = await auth.forgotPassword(db, ' DEMO@example.com ');
+    expect(reset.action.template).toBe('reset-password');
+    const secondSession = await auth.login(db, { email: user.email, password: 'correct-password' });
+    await auth.resetPassword(db, reset.action.token, 'another-long-password');
+    expect(db.tables.users[0].password_hash).toBe('hash:another-long-password');
+    expect(db.tables.refresh_sessions.every((entry) => entry.revoked_at instanceof Date)).toBe(true);
+    await expect(auth.resetPassword(db, reset.action.token, 'yet-another-password'))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+    await expect(auth.login(db, { email: user.email, password: 'correct-password' }))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+    expect(secondSession.refreshToken).not.toBe(session.refreshToken);
+  });
+
+  it('does not reveal unknown accounts in password recovery', async () => {
+    const db = memoryDatabase();
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+    await expect(auth.forgotPassword(db, 'nobody@example.test')).resolves.toEqual({ action: null });
   });
 });
