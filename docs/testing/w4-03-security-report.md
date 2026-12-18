@@ -12,11 +12,11 @@ Ngày chạy: 2026-12-19. Kết quả áp dụng cho thay đổi Auth/Operations
 | `npm run test:web` | Đạt, 25/25 tests trong 3 files |
 | `npm run test:api` | Đạt, 130/130 Vitest tests; statements 62.56%, branches 50.67%, functions 69.25%, lines 67.85% |
 | Node tests được gọi trong `npm run test:api` | Đạt, 6/6 tests (seat rules, health và payment expiry webhook schema) |
-| PostgreSQL integration (`database.test.js`) | Chưa chạy trên mã hiện tại: thiếu `TEST_DATABASE_URL`. Lần gần nhất 47/47 đạt ngày 2026-12-18 trên trạng thái trước thay đổi booking operations. |
+| PostgreSQL integration (`database.test.js`) | GitHub Actions trên commit `5a2b607`: 47/47 đạt. Local không chạy được vì thiếu `TEST_DATABASE_URL`. Test tranh chấp hết hạn được chỉnh để tránh phụ thuộc độ chính xác dưới mili giây. |
 | Playwright E2E (`npm run test:e2e`) | Đạt, 57/57 |
 | `docker compose config --quiet` | Đạt sau thay đổi lần này. |
 
-Coverage statements của `services/api` đạt 62.56%, vượt ngưỡng tối thiểu 60% trong hướng dẫn repository. Coverage được đo bởi Vitest; PostgreSQL integration chạy riêng. Lệnh `npm run test:db` đã được thử nhưng dừng trước khi chạy test vì môi trường không có `TEST_DATABASE_URL`; không có database production nào được truy cập.
+Coverage statements của `services/api` đạt 62.56%, vượt ngưỡng tối thiểu 60% trong hướng dẫn repository. Coverage được đo bởi Vitest; PostgreSQL integration chạy riêng. Local `npm run test:db` dừng trước khi chạy test do môi trường không có `TEST_DATABASE_URL`; CI chạy bộ test trên PostgreSQL test container, không truy cập production database.
 
 ## Ma trận bảo mật và quyền
 
@@ -37,7 +37,7 @@ Coverage statements của `services/api` đạt 62.56%, vượt ngưỡng tối 
 | Frontend identity/cache | `seat-booking.test.js`, `routes.spec.js` | Đổi user trong cùng tab xóa booking state và private query cache; query key tài khoản/workspace có user và cinema scope |
 | Thanh toán và combo frontend | `booking-seats.spec.js` | Combo được truy vấn theo cinema của suất; sau lỗi 503, retry giữ nguyên idempotency key |
 
-Các bài test API phía trên có cả test database mock và PostgreSQL integration. Phần concurrency, constraint, transaction, ownership guest/account và webhook từng được chạy trên PostgreSQL local schema tạm trong lượt 2026-12-18; phần thay đổi Auth/Operations ngày 2026-12-19 chưa có lượt PostgreSQL integration mới. Report không bao gồm kiểm thử tải hoặc đánh giá thủ công ngoài các hạng mục trên.
+Các bài test API phía trên có cả test database mock và PostgreSQL integration. CI trên commit `5a2b607` chạy 47 test PostgreSQL, bao gồm concurrency, constraint, transaction, ownership guest/account và webhook. Report không bao gồm kiểm thử tải hoặc đánh giá thủ công ngoài các hạng mục trên.
 
 ## Chạy lại database integration
 
