@@ -478,6 +478,54 @@ test("admin builds a room seat layout by row using labeled controls", async ({ p
   expect(savedLayout.seats[0]).toMatchObject({ row: "A", number: 1, type: "standard", pairId: null, isActive: true });
 });
 
+test("admin keeps disabled seats disabled when saving another row", async ({ page }) => {
+  const roomId = "5db5b71b-e7bd-4708-a970-000000000003";
+  const cinemaId = "5db5b71b-e7bd-4708-a970-000000000002";
+  let savedLayout;
+  await page.route("**/api/v1/admin/rooms**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/seats")) {
+      if (route.request().method() === "PUT") {
+        savedLayout = route.request().postDataJSON();
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ roomId, seats: savedLayout.seats }) });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ roomId, seats: [
+          { id: "5db5b71b-e7bd-4708-a970-000000000011", row: "A", number: 1, type: "standard", pairId: null, isActive: false },
+          { id: "5db5b71b-e7bd-4708-a970-000000000012", row: "A", number: 2, type: "standard", pairId: null, isActive: true },
+        ] }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [{ id: roomId, cinemaId, name: "Phòng 1", supportedFormats: ["2D"], isActive: true }],
+        pagination: { page: 1, pageSize: 20, total: 1 },
+      }),
+    });
+  });
+
+  await page.goto("/admin/rooms");
+  await page.getByRole("button", { name: "Sửa" }).click();
+  await page.getByText("Thay sơ đồ ghế", { exact: true }).click();
+  const activeControls = page.getByLabel("Ghế đang hoạt động");
+  await expect(activeControls).toHaveCount(2);
+  await expect(activeControls.nth(0)).not.toBeChecked();
+  await expect(activeControls.nth(1)).toBeChecked();
+  await page.getByRole("button", { name: "Thêm dãy ghế" }).click();
+  await page.getByLabel("Hàng dãy 3").fill("B");
+  await page.getByLabel("Số ghế đầu tiên dãy 3").fill("1");
+  await page.getByLabel("Số ghế dãy 3").fill("2");
+  await page.getByRole("button", { name: "Lưu sơ đồ ghế" }).click();
+
+  await expect.poll(() => savedLayout?.seats.length).toBe(4);
+  expect(savedLayout.seats.find((seat) => seat.row === "A" && seat.number === 1).isActive).toBe(false);
+  expect(savedLayout.seats.find((seat) => seat.row === "A" && seat.number === 2).isActive).toBe(true);
+  expect(savedLayout.seats.filter((seat) => seat.row === "B").every((seat) => seat.isActive)).toBe(true);
+});
+
 test("account booking history shows combos and cancels only eligible bookings", async ({ page }) => {
   const bookingId = "5db5b71b-e7bd-4708-a970-000000000101";
   let cancelled = false;
@@ -569,6 +617,67 @@ test("switches account identities in one tab without reusing the previous profil
   expect(requests.at(-1).email).toBe("second@example.test");
   expect(requests.every(({ token, email }) => token === `Bearer token-${email}`)).toBe(true);
   expect(documents).toBe(1);
+});
+
+test("delays login until the browser has applied an in-flight refresh cookie", async ({ page }) => {
+  let releaseRefresh;
+  let markRefreshStarted;
+  const refreshGate = new Promise((resolve) => { releaseRefresh = resolve; });
+  const refreshStarted = new Promise((resolve) => { markRefreshStarted = resolve; });
+  let loginStarted = false;
+  let cookieAtLogin;
+  await page.context().addCookies([{
+    name: "refreshToken",
+    value: "refresh-A",
+    domain: "127.0.0.1",
+    path: "/",
+    httpOnly: true,
+    sameSite: "Strict",
+  }]);
+  await page.route("**/api/v1/auth/refresh", async (route) => {
+    markRefreshStarted();
+    await refreshGate;
+    await route.fulfill({
+      status: 200,
+      headers: { "Set-Cookie": "refreshToken=refresh-A-rotated; Path=/; HttpOnly; SameSite=Strict" },
+      contentType: "application/json",
+      body: JSON.stringify({ accessToken: "token-refresh-A", user: { id: "user-A", role: "customer", email: "a@example.test" } }),
+    });
+  });
+  await page.route("**/api/v1/auth/login", async (route) => {
+    loginStarted = true;
+    cookieAtLogin = (await route.request().allHeaders()).cookie;
+    await route.fulfill({
+      status: 200,
+      headers: { "Set-Cookie": "refreshToken=refresh-B; Path=/; HttpOnly; SameSite=Strict" },
+      contentType: "application/json",
+      body: JSON.stringify({ accessToken: "token-B", user: { id: "user-B", role: "customer", email: "b@example.test" } }),
+    });
+  });
+  await page.route("**/api/v1/me", async (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ id: "user-B", role: "customer", email: "b@example.test", emailVerified: true }),
+  }));
+
+  await page.goto("/auth/login");
+  await refreshStarted;
+  await page.getByLabel("Email").fill("b@example.test");
+  await page.getByLabel("Mật khẩu").fill("password-b");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await page.waitForTimeout(50);
+  expect(loginStarted).toBe(false);
+
+  releaseRefresh();
+  await expect(page).toHaveURL(/\/account\/profile$/);
+  await expect.poll(() => loginStarted).toBe(true);
+  expect(cookieAtLogin).toContain("refreshToken=refresh-A-rotated");
+  await expect.poll(async () => (await page.context().cookies("http://127.0.0.1:5173"))
+    .find((cookie) => cookie.name === "refreshToken")).toMatchObject({
+    value: "refresh-B",
+    httpOnly: true,
+  });
+  expect(await page.evaluate(() => document.cookie)).not.toContain("refreshToken");
 });
 
 test("home navigation and unknown route", async ({ page }) => {

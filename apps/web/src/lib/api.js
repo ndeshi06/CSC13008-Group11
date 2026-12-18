@@ -7,6 +7,7 @@ export const API_BASE_URL = (
 let accessToken = null;
 let refreshInFlight = null;
 let authEpoch = 0;
+let authCookieQueue = Promise.resolve();
 const paymentIdempotencyMemory = new Map();
 
 function announceSession(session) {
@@ -27,6 +28,17 @@ function invalidateAuthRequests() {
   authEpoch += 1;
   refreshInFlight = null;
   return authEpoch;
+}
+
+function serializeAuthCookieMutation(operation) {
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request === "function") {
+    return locks.request("cinema-auth-cookie-mutation", operation);
+  }
+
+  const request = authCookieQueue.then(operation, operation);
+  authCookieQueue = request.then(() => undefined, () => undefined);
+  return request;
 }
 
 function sessionChangedError() {
@@ -185,11 +197,11 @@ export async function refreshAuthSession() {
   const requestEpoch = authEpoch;
   if (refreshInFlight?.epoch === requestEpoch) return refreshInFlight.promise;
 
-  const promise = apiRequest(
+  const promise = serializeAuthCookieMutation(() => apiRequest(
     "/auth/refresh",
     { method: "POST", credentials: true },
     false,
-  ).then((session) => {
+  )).then((session) => {
       if (requestEpoch !== authEpoch) throw sessionChangedError();
       setAccessToken(session.accessToken);
       announceSession(session);
@@ -211,7 +223,10 @@ export async function refreshAuthSession() {
 
 export async function login(credentials) {
   const requestEpoch = invalidateAuthRequests();
-  const session = await apiPost("/auth/login", { body: credentials, credentials: true });
+  const session = await serializeAuthCookieMutation(() => apiPost(
+    "/auth/login",
+    { body: credentials, credentials: true },
+  ));
   if (requestEpoch !== authEpoch) throw sessionChangedError();
   setAccessToken(session.accessToken);
   announceSession(session);
@@ -222,7 +237,7 @@ export async function logout() {
   invalidateAuthRequests();
   setAccessToken(null);
   announceSession(null);
-  await apiPost("/auth/logout", { credentials: true });
+  await serializeAuthCookieMutation(() => apiPost("/auth/logout", { credentials: true }));
 }
 
 function getSessionStorage() {

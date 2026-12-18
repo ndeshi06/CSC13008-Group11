@@ -161,10 +161,11 @@ function groupSeatSegments(seats) {
   const segments = [];
   for (const seat of [...seats].sort((a, b) => a.row.localeCompare(b.row) || a.number - b.number)) {
     const previous = segments.at(-1);
-    if (previous && previous.row === seat.row && previous.type === seat.type && previous.startSeat + previous.count === seat.number) {
+    if (previous && previous.row === seat.row && previous.type === seat.type
+      && previous.isActive === Boolean(seat.isActive) && previous.startSeat + previous.count === seat.number) {
       previous.count += 1;
     } else {
-      segments.push({ row: seat.row, startSeat: seat.number, count: 1, type: seat.type });
+      segments.push({ row: seat.row, startSeat: seat.number, count: 1, type: seat.type, isActive: Boolean(seat.isActive) });
     }
   }
   return segments;
@@ -195,7 +196,7 @@ function SeatLayoutEditor({ roomId, scope, endpoint, client }) {
             number: startSeat + offset,
             type: segment.type,
             pairId: segment.type === "couple" ? pairIds[Math.floor(offset / 2)] : null,
-            isActive: true,
+            isActive: segment.isActive ?? true,
           });
         }
       }
@@ -234,9 +235,12 @@ function SeatLayoutEditor({ roomId, scope, endpoint, client }) {
           <option value="standard">Thường</option><option value="vip">VIP</option><option value="couple">Đôi</option>
         </select>
       </label>
+      <label htmlFor={`seat-active-${roomId}-${index}`}>
+        <input id={`seat-active-${roomId}-${index}`} type="checkbox" checked={segment.isActive ?? true} onChange={(event) => setSegmentsDraft((current) => (current ?? segments).map((item, itemIndex) => itemIndex === index ? { ...item, isActive: event.target.checked } : item))} /> Ghế đang hoạt động
+      </label>
       <Button type="button" variant="outline" onClick={() => setSegmentsDraft((current) => (current ?? segments).filter((_, itemIndex) => itemIndex !== index))}>Xóa dãy</Button>
     </fieldset>)}
-    <Button type="button" variant="outline" onClick={() => setSegmentsDraft((current) => [...(current ?? segments), { row: "", startSeat: 1, count: 10, type: "standard" }])}>Thêm dãy ghế</Button>
+    <Button type="button" variant="outline" onClick={() => setSegmentsDraft((current) => [...(current ?? segments), { row: "", startSeat: 1, count: 10, type: "standard", isActive: true }])}>Thêm dãy ghế</Button>
     {error && <p role="alert" className="form-error">{error}</p>}
     <Button type="submit" disabled={save.isPending}>{save.isPending ? "Đang lưu…" : "Lưu sơ đồ ghế"}</Button>
   </form>;

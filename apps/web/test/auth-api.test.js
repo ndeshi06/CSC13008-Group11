@@ -121,6 +121,9 @@ test("a refresh started by account A cannot restore A after logout", async () =>
   const refreshStarted = deferred();
   const refreshResponse = deferred();
   const sessions = [];
+  let refreshCookie = "refresh-A";
+  let logoutCookie;
+  let logoutStarted = false;
   const browserEvents = new EventTarget();
   browserEvents.addEventListener("cinema:auth-session", (event) => sessions.push(event.detail));
   globalThis.window = browserEvents;
@@ -130,24 +133,37 @@ test("a refresh started by account A cannot restore A after logout", async () =>
   globalThis.fetch = async (url) => {
     if (url.endsWith("/auth/refresh")) {
       refreshStarted.resolve();
-      return refreshResponse.promise;
+      const response = await refreshResponse.promise;
+      refreshCookie = "refresh-A-rotated";
+      return response;
     }
-    if (url.endsWith("/auth/logout")) return new Response(null, { status: 204 });
+    if (url.endsWith("/auth/logout")) {
+      logoutStarted = true;
+      logoutCookie = refreshCookie;
+      refreshCookie = null;
+      return new Response(null, { status: 204 });
+    }
     protectedRequests += 1;
     return Response.json({ error: { code: "TOKEN_EXPIRED", message: "Expired" } }, { status: 401 });
   };
 
   const pendingRequest = apiGet("/me", { authenticated: true });
   await refreshStarted.promise;
-  await logout();
+  const pendingLogout = logout();
+  assert.equal(getAccessToken(), null);
+  await Promise.resolve();
+  assert.equal(logoutStarted, false);
   refreshResponse.resolve(Response.json({
     accessToken: "late-account-A-token",
     user: { id: "account-A", role: "customer" },
   }));
 
+  await pendingLogout;
   await assert.rejects(pendingRequest);
   assert.equal(protectedRequests, 1);
   assert.equal(getAccessToken(), null);
+  assert.equal(logoutCookie, "refresh-A-rotated");
+  assert.equal(refreshCookie, null);
   assert.deepEqual(sessions, [null]);
 });
 
@@ -155,6 +171,9 @@ test("a refresh started by account A cannot replace a later login as account B",
   const refreshStarted = deferred();
   const refreshResponse = deferred();
   const sessions = [];
+  let refreshCookie = "refresh-A";
+  let loginCookie;
+  let loginStarted = false;
   const browserEvents = new EventTarget();
   browserEvents.addEventListener("cinema:auth-session", (event) => sessions.push(event.detail));
   globalThis.window = browserEvents;
@@ -164,9 +183,14 @@ test("a refresh started by account A cannot replace a later login as account B",
   globalThis.fetch = async (url) => {
     if (url.endsWith("/auth/refresh")) {
       refreshStarted.resolve();
-      return refreshResponse.promise;
+      const response = await refreshResponse.promise;
+      refreshCookie = "refresh-A-rotated";
+      return response;
     }
     if (url.endsWith("/auth/login")) {
+      loginStarted = true;
+      loginCookie = refreshCookie;
+      refreshCookie = "refresh-B";
       return Response.json({ accessToken: "account-B-token", user: { id: "account-B", role: "customer" } });
     }
     protectedRequests += 1;
@@ -175,14 +199,19 @@ test("a refresh started by account A cannot replace a later login as account B",
 
   const pendingRequest = apiGet("/me", { authenticated: true });
   await refreshStarted.promise;
-  await login({ email: "b@example.com", password: "secret-password" });
+  const pendingLogin = login({ email: "b@example.com", password: "secret-password" });
+  await Promise.resolve();
+  assert.equal(loginStarted, false);
   refreshResponse.resolve(Response.json({
     accessToken: "late-account-A-token",
     user: { id: "account-A", role: "customer" },
   }));
 
+  await pendingLogin;
   await assert.rejects(pendingRequest);
   assert.equal(protectedRequests, 1);
+  assert.equal(loginCookie, "refresh-A-rotated");
+  assert.equal(refreshCookie, "refresh-B");
   assert.equal(getAccessToken(), "account-B-token");
   assert.deepEqual(sessions.map((session) => session?.user?.id), ["account-B"]);
 });
@@ -191,6 +220,7 @@ test("a superseded startup refresh cannot reject a later login session", async (
   const refreshStarted = deferred();
   const refreshResponse = deferred();
   const sessions = [];
+  let loginStarted = false;
   const browserEvents = new EventTarget();
   browserEvents.addEventListener("cinema:auth-session", (event) => sessions.push(event.detail));
   globalThis.window = browserEvents;
@@ -201,6 +231,7 @@ test("a superseded startup refresh cannot reject a later login session", async (
       return refreshResponse.promise;
     }
     if (url.endsWith("/auth/login")) {
+      loginStarted = true;
       return Response.json({ accessToken: "account-B-token", user: { id: "account-B", role: "customer" } });
     }
     throw new Error(`Unexpected request: ${url}`);
@@ -208,12 +239,15 @@ test("a superseded startup refresh cannot reject a later login session", async (
 
   const pendingStartupRefresh = refreshAuthSession();
   await refreshStarted.promise;
-  await login({ email: "b@example.com", password: "secret-password" });
+  const pendingLogin = login({ email: "b@example.com", password: "secret-password" });
+  await Promise.resolve();
+  assert.equal(loginStarted, false);
   refreshResponse.resolve(Response.json({
     accessToken: "late-account-A-token",
     user: { id: "account-A", role: "customer" },
   }));
 
+  await pendingLogin;
   await assert.rejects(pendingStartupRefresh, (error) => error.code === "AUTH_SESSION_CHANGED");
   assert.equal(getAccessToken(), "account-B-token");
   assert.deepEqual(sessions.map((session) => session?.user?.id), ["account-B"]);
@@ -223,6 +257,7 @@ test("a superseded startup refresh 5xx cannot clear a later login session", asyn
   const refreshStarted = deferred();
   const refreshResponse = deferred();
   const sessions = [];
+  let loginStarted = false;
   const browserEvents = new EventTarget();
   browserEvents.addEventListener("cinema:auth-session", (event) => sessions.push(event.detail));
   globalThis.window = browserEvents;
@@ -233,6 +268,7 @@ test("a superseded startup refresh 5xx cannot clear a later login session", asyn
       return refreshResponse.promise;
     }
     if (url.endsWith("/auth/login")) {
+      loginStarted = true;
       return Response.json({ accessToken: "account-B-token", user: { id: "account-B", role: "customer" } });
     }
     throw new Error(`Unexpected request: ${url}`);
@@ -240,9 +276,12 @@ test("a superseded startup refresh 5xx cannot clear a later login session", asyn
 
   const pendingStartupRefresh = refreshAuthSession();
   await refreshStarted.promise;
-  await login({ email: "b@example.com", password: "secret-password" });
+  const pendingLogin = login({ email: "b@example.com", password: "secret-password" });
+  await Promise.resolve();
+  assert.equal(loginStarted, false);
   refreshResponse.resolve(Response.json({ error: { code: "SERVICE_UNAVAILABLE", message: "Try later" } }, { status: 503 }));
 
+  await pendingLogin;
   await assert.rejects(pendingStartupRefresh, (error) => error.code === "AUTH_SESSION_CHANGED");
   assert.equal(getAccessToken(), "account-B-token");
   assert.deepEqual(sessions.map((session) => session?.user?.id), ["account-B"]);
