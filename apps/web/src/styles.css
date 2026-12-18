@@ -2524,3 +2524,356 @@ footer {
     width: 100%;
   }
 }
+
+/* Booking flow steps: context bar, status pills, combos, checkout, payment, result & lookup */
+.booking-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: #fcfdf9;
+  border: 1px solid #dde3d9;
+}
+
+.booking-context-info {
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.booking-context-movie {
+  font-size: 14px;
+  color: #183e39;
+}
+
+.booking-context-meta {
+  color: #55685d;
+}
+
+.booking-context-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #4f6358;
+}
+
+.booking-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.booking-status-pill.tone-info {
+  background: #e5eff4;
+  color: #1c4c6a;
+}
+
+.booking-status-pill.tone-warning {
+  background: #fdf2dc;
+  color: #7c4d0f;
+}
+
+.booking-status-pill.tone-success {
+  background: #dff0e6;
+  color: #164b39;
+}
+
+.booking-status-pill.tone-danger {
+  background: #fbe8e6;
+  color: #8f2a22;
+}
+
+.booking-status-pill.tone-muted {
+  background: #ecefe9;
+  color: #4f5f56;
+}
+
+.booking-flow-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.booking-card {
+  background: #fff;
+  border: 1px solid #dde3d9;
+  border-radius: 18px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.booking-card-header h2 {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+  color: #18302b;
+}
+
+.booking-card-header p {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #5d6e63;
+}
+
+.booking-inline-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.booking-summary-combos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.booking-summary-combos h3 {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: #183e39;
+}
+
+.muted-sm {
+  font-size: 12.5px;
+  color: #65756a;
+}
+
+.booking-combo-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.booking-combo-summary-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: #364b41;
+}
+
+.booking-section-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #4f6358;
+}
+
+.combo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.combo-card {
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #dde3d9;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.combo-card.is-selected {
+  border-color: #183e39;
+  box-shadow: 0 0 0 2px #183e391a;
+  background: #fbfdfa;
+}
+
+.combo-thumb {
+  width: 88px;
+  height: 88px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #eef2e8;
+}
+
+.combo-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.combo-img-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4b6d52;
+  background: #ecf0e6;
+}
+
+.combo-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.combo-body h2 {
+  font-size: 15.5px;
+  font-weight: 650;
+  color: #18302b;
+  line-height: 1.35;
+}
+
+.combo-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #5d6e63;
+}
+
+.combo-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.combo-price {
+  font-size: 15px;
+  font-weight: 700;
+  color: #183e39;
+}
+
+.combo-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid #cfd9d1;
+  background: #f8f9f5;
+}
+
+.combo-step-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #183e39;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.combo-step-btn:hover:not(:disabled) {
+  background: #e6efe9;
+}
+
+.combo-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.combo-step-btn:focus-visible {
+  outline: 2px solid #287467;
+  outline-offset: 2px;
+}
+
+.combo-qty-value {
+  min-width: 24px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.combo-card-skeleton {
+  min-height: 124px;
+}
+
+.combo-skeleton-thumb {
+  width: 88px;
+  height: 88px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, #ecefe8 25%, #f5f7f2 50%, #ecefe8 75%);
+  background-size: 200% 100%;
+  animation: cinema-shimmer 1.4s ease-in-out infinite;
+}
+
+.combo-skeleton-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.booking-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.inline-field-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+.field-hint {
+  font-size: 12px;
+  color: #627267;
+  line-height: 1.45;
+}
+
+.booking-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid #e7ece3;
+}
+
+@media (max-width: 767px) {
+  .combo-grid {
+    grid-template-columns: 1fr;
+  }
+  .booking-card {
+    padding: 18px;
+  }
+  .booking-form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .booking-form-actions > * {
+    width: 100%;
+  }
+}
