@@ -177,27 +177,39 @@ export function registerAuthRoutes(api, {
     const totalRow = await db('bookings').where({ user_id: req.user.id }).count({ total: '*' }).first();
     const rows = await db('bookings as b')
       .leftJoin('booking_seats as bs', 'bs.booking_id', 'b.id')
+      .leftJoin('tickets as t', 't.booking_id', 'b.id')
+      .join('showtimes as st', 'st.id', 'b.showtime_id')
       .where('b.user_id', req.user.id)
-      .groupBy('b.id')
+      .groupBy('b.id', 'st.starts_at')
       .orderBy('b.created_at', 'desc')
       .limit(pageSize)
       .offset((page - 1) * pageSize)
       .select(
         'b.id', 'b.booking_code', 'b.showtime_id', 'b.status', 'b.total_amount',
-        'b.currency', 'b.expires_at', 'b.created_at',
-        db.raw('coalesce(json_agg(bs.seat_id) filter (where bs.seat_id is not null), \'[]\') as seat_ids'),
+        'b.currency', 'b.expires_at', 'b.created_at', 'st.starts_at',
+        db.raw('coalesce(json_agg(distinct bs.seat_id) filter (where bs.seat_id is not null), \'[]\') as seat_ids'),
+        db.raw(`coalesce((
+          select json_agg(json_build_object(
+            'comboId', bc.combo_id, 'name', c.name, 'quantity', bc.quantity, 'unitPrice', bc.unit_price
+            ) order by c.name)
+          from booking_combos bc join combos c on c.id = bc.combo_id
+          where bc.booking_id = b.id
+        ), '[]'::json) as combos`),
+        db.raw('coalesce(bool_or(t.checked_in_at is not null), false) as has_checkin'),
       );
+    const now = new Date();
     const data = rows.map((row) => ({
       id: row.id,
       bookingCode: row.booking_code,
       showtimeId: row.showtime_id,
       status: row.status,
       seatIds: row.seat_ids,
-      combos: [],
+      combos: (row.combos ?? []).map((combo) => ({ ...combo, unitPrice: Number(combo.unitPrice) })),
       total: Number(row.total_amount),
       currency: row.currency,
       expiresAt: row.expires_at?.toISOString() ?? null,
-      canCancel: false,
+      canCancel: (['held', 'pending_payment'].includes(row.status) && row.expires_at > now) ||
+        (row.status === 'confirmed' && !row.has_checkin && row.starts_at > new Date(now.getTime() + 60 * 60_000)),
       createdAt: row.created_at.toISOString(),
     }));
     return res.json({

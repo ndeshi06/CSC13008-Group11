@@ -196,9 +196,22 @@ async function checkBookingApi(t, db, databaseUrl) {
   assert.equal(authenticatedHold.status, 201);
   const ownedBooking = (await authenticatedHold.json()).booking;
   assert.equal((await db('bookings').where({ id: ownedBooking.id }).first('user_id')).user_id, userId);
+  const historyCombo = await db('combos').where({ cinema_id: '5db5b71b-e7bd-4708-a970-000000000001' })
+    .first('id', 'name', 'price');
+  await db('booking_combos').insert({
+    booking_id: ownedBooking.id, combo_id: historyCombo.id, quantity: 2, unit_price: historyCombo.price,
+  });
+  const bookingTotal = Number(ownedBooking.total) + Number(historyCombo.price) * 2;
+  await db('bookings').where({ id: ownedBooking.id }).update({ total_amount: bookingTotal });
   const history = await api('/me/bookings', { headers: { Authorization: `Bearer ${userToken}` } });
   assert.equal(history.status, 200);
-  assert.deepEqual((await history.json()).data.map(({ id }) => id), [ownedBooking.id]);
+  const historyData = await history.json();
+  assert.deepEqual(historyData.data.map(({ id }) => id), [ownedBooking.id]);
+  assert.equal(historyData.data[0].total, bookingTotal);
+  assert.equal(historyData.data[0].canCancel, true);
+  assert.deepEqual(historyData.data[0].combos, [{
+    comboId: historyCombo.id, name: historyCombo.name, quantity: 2, unitPrice: Number(historyCombo.price),
+  }]);
   const otherHistory = await api('/me/bookings', { headers: { Authorization: `Bearer ${otherToken}` } });
   assert.equal(otherHistory.status, 200);
   assert.deepEqual((await otherHistory.json()).data, []);
@@ -206,12 +219,12 @@ async function checkBookingApi(t, db, databaseUrl) {
   const paymentSessionId = randomUUID();
   await db('bookings').where({ id: ownedBooking.id }).update({ status: 'pending_payment' });
   await db('core_payment_sessions').insert({
-    id: paymentSessionId, booking_id: ownedBooking.id, status: 'pending', amount: ownedBooking.total,
+    id: paymentSessionId, booking_id: ownedBooking.id, status: 'pending', amount: bookingTotal,
     currency: 'VND', expires_at: new Date(Date.now() + 240_000),
   });
   const event = {
     eventId: randomUUID(), paymentSessionId, bookingId: ownedBooking.id,
-    status: 'succeeded', amount: ownedBooking.total, currency: 'VND', occurredAt: new Date().toISOString(),
+    status: 'succeeded', amount: bookingTotal, currency: 'VND', occurredAt: new Date().toISOString(),
   };
   const rawBody = JSON.stringify(event);
   const timestamp = String(Math.floor(Date.now() / 1000));

@@ -291,6 +291,50 @@ for (const [path, title] of routes) {
   });
 }
 
+test("account booking history shows combos and cancels only eligible bookings", async ({ page }) => {
+  const bookingId = "5db5b71b-e7bd-4708-a970-000000000101";
+  let cancelled = false;
+  let historyRequests = 0;
+  const cancellationKeys = [];
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.route("**/api/v1/me/bookings*", async (route) => {
+    historyRequests += 1;
+    const booking = {
+      id: bookingId,
+      bookingCode: "CINEMA123",
+      showtimeId: DEMO_SHOWTIME_ID,
+      status: cancelled ? "cancelled" : "confirmed",
+      seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+      combos: [{ comboId: "5db5b71b-e7bd-4708-a970-000000000102", name: "Combo đôi", quantity: 2, unitPrice: 95000 }],
+      total: 270000,
+      currency: "VND",
+      expiresAt: null,
+      canCancel: !cancelled,
+      createdAt: "2026-12-18T10:00:00.000Z",
+    };
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [booking], pagination: { page: 1, pageSize: 10, total: 1 } }),
+    });
+  });
+  await page.route(`**/api/v1/bookings/${bookingId}/cancel`, async (route) => {
+    cancellationKeys.push(route.request().headers()["idempotency-key"]);
+    cancelled = true;
+    return route.fulfill({ status: 204, body: "" });
+  });
+
+  await page.goto("/account/bookings");
+  await expect(page.getByRole("heading", { level: 1, name: "Lịch sử đặt vé" })).toBeVisible();
+  await expect(page.getByText("Bắp nước: Combo đôi × 2")).toBeVisible();
+  await page.getByRole("button", { name: "Hủy booking" }).click();
+  await expect(page.getByText("Đã hủy")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hủy booking" })).toHaveCount(0);
+  expect(historyRequests).toBeGreaterThan(1);
+  expect(cancellationKeys).toHaveLength(1);
+  expect(cancellationKeys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
 test("home navigation and unknown route", async ({ page }) => {
   await mockMoviesApi(page);
   await page.goto("/");

@@ -5953,12 +5953,41 @@
           "quantity": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 10
+            "maximum": 20
           }
         },
         "required": [
           "comboId",
           "quantity"
+        ]
+      },
+      "BookingCombo": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "comboId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "unitPrice": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Giá từng combo tại thời điểm đặt, đơn vị VND."
+          }
+        },
+        "required": [
+          "comboId",
+          "name",
+          "quantity",
+          "unitPrice"
         ]
       },
       "Booking": {
@@ -5996,7 +6025,7 @@
           "combos": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ComboItem"
+              "$ref": "#/components/schemas/BookingCombo"
             }
           },
           "total": {

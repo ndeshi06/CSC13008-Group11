@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/ui/button";
-import { fetchMyBookings } from "../../lib/api";
+import { apiMutation, fetchMyBookings, generateIdempotencyKey } from "../../lib/api";
 
 const PAGE_SIZE = 10;
 const statusLabels = {
@@ -17,9 +17,16 @@ const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeSty
 
 export function Component() {
   const [page, setPage] = useState(1);
+  const client = useQueryClient();
   const bookings = useQuery({
     queryKey: ["account", "bookings", page],
     queryFn: ({ signal }) => fetchMyBookings({ page, pageSize: PAGE_SIZE, signal }),
+  });
+  const cancelBooking = useMutation({
+    mutationFn: (bookingId) => apiMutation(`/bookings/${bookingId}/cancel`, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["account", "bookings"] }),
   });
   if (bookings.isPending) return <section className="container" role="status">Đang tải lịch sử đặt vé…</section>;
   if (bookings.isError) return <section className="container form-alert" role="alert">Không tải được lịch sử đặt vé. Vui lòng thử lại.</section>;
@@ -49,11 +56,18 @@ export function Component() {
               </div>
               <p>{booking.seatIds.length ? `Ghế ${booking.seatIds.length} vị trí` : "Chưa có ghế"}</p>
               <p>{money.format(booking.total)} đ · {dateTime.format(new Date(booking.createdAt))}</p>
+              {booking.combos?.length > 0 && (
+                <p>Bắp nước: {booking.combos.map((combo) => `${combo.name} × ${combo.quantity}`).join(", ")}</p>
+              )}
               {booking.status === "confirmed" && <Link to={`/bookings/${booking.id}/success`}>Xem vé điện tử</Link>}
+              {booking.canCancel && <Button type="button" variant="outline" disabled={cancelBooking.isPending} onClick={() => {
+                if (window.confirm("Bạn có chắc muốn hủy booking này?")) cancelBooking.mutate(booking.id);
+              }}>{cancelBooking.isPending ? "Đang hủy…" : "Hủy booking"}</Button>}
             </article>
           ))}
         </div>
       )}
+      {cancelBooking.isError && <p className="form-alert" role="alert">Không thể hủy booking. Vui lòng tải lại và thử lại.</p>}
       {pages > 1 && (
         <nav className="pagination" aria-label="Phân trang lịch sử đặt vé">
           <Button variant="outline" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Trước</Button>

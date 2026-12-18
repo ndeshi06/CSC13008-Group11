@@ -192,4 +192,68 @@ describe('authentication HTTP routes', () => {
     });
     expect(query.where).toHaveBeenCalledWith({ id: userId, is_active: true });
   });
+
+  it('returns booking seats and combos and computes cancellation eligibility from current state', async () => {
+    const { api, app } = setup();
+    const userId = '7ea820de-4ddd-4b9a-b276-9114b202ee01';
+    const userQuery = {
+      where: vi.fn().mockReturnThis(),
+      whereNotNull: vi.fn().mockReturnThis(),
+      first: vi.fn().mockResolvedValue({ id: userId, is_active: true, email_verified_at: new Date() }),
+    };
+    const totalQuery = {
+      where: vi.fn().mockReturnThis(),
+      count: vi.fn().mockReturnThis(),
+      first: vi.fn().mockResolvedValue({ total: '4' }),
+    };
+    const rows = [
+      {
+        id: 'booking-confirmed', booking_code: 'CINEMA123', showtime_id: 'showtime-1', status: 'confirmed',
+        seat_ids: ['seat-1'], combos: [{ comboId: 'combo-1', name: 'Combo đôi', quantity: 2, unitPrice: '95000' }],
+        total_amount: '250000', currency: 'VND', expires_at: null, created_at: new Date(),
+        starts_at: new Date(Date.now() + 2 * 60 * 60_000), has_checkin: false,
+      },
+      {
+        id: 'booking-checked-in', booking_code: 'CINEMA124', showtime_id: 'showtime-2', status: 'confirmed',
+        seat_ids: ['seat-2'], combos: [], total_amount: '95000', currency: 'VND', expires_at: null,
+        created_at: new Date(), starts_at: new Date(Date.now() + 2 * 60 * 60_000), has_checkin: true,
+      },
+      {
+        id: 'booking-expired', booking_code: 'CINEMA125', showtime_id: 'showtime-3', status: 'held',
+        seat_ids: [], combos: [], total_amount: '0', currency: 'VND', expires_at: new Date(Date.now() - 1),
+        created_at: new Date(), starts_at: new Date(Date.now() + 2 * 60 * 60_000), has_checkin: false,
+      },
+      {
+        id: 'booking-soon', booking_code: 'CINEMA126', showtime_id: 'showtime-4', status: 'confirmed',
+        seat_ids: ['seat-4'], combos: [], total_amount: '95000', currency: 'VND', expires_at: null,
+        created_at: new Date(), starts_at: new Date(Date.now() + 30 * 60_000), has_checkin: false,
+      },
+    ];
+    const rowsQuery = {};
+    for (const method of ['leftJoin', 'join', 'where', 'groupBy', 'orderBy', 'limit', 'offset', 'select']) {
+      rowsQuery[method] = vi.fn(() => rowsQuery);
+    }
+    rowsQuery.then = (resolve, reject) => Promise.resolve(rows).then(resolve, reject);
+    const db = vi.fn((table) => ({
+      users: userQuery,
+      bookings: totalQuery,
+      'bookings as b': rowsQuery,
+    })[table]);
+    db.raw = vi.fn((sql) => sql);
+    app.locals.db = db;
+    const token = await issueAccessToken({ id: userId, role: 'customer' }, { secret: jwtSecret });
+
+    const response = await api.get('/api/v1/me/bookings?page=1&pageSize=4')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body.data[0]).toMatchObject({
+      id: 'booking-confirmed', seatIds: ['seat-1'],
+      combos: [{ comboId: 'combo-1', name: 'Combo đôi', quantity: 2, unitPrice: 95000 }],
+      total: 250000, canCancel: true,
+    });
+    expect(response.body.data.map(({ canCancel }) => canCancel)).toEqual([true, false, false, false]);
+    expect(response.body.pagination).toEqual({ page: 1, pageSize: 4, total: 4 });
+  });
 });
