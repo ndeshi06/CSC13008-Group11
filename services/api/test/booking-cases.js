@@ -221,8 +221,11 @@ export async function checkBookings(t, db) {
     const { result, other } = await compete(db, request(a1), request(a1), async (trx, bookingId) => {
       await trx('bookings').where({ id: bookingId }).update({
         created_at: trx.raw("statement_timestamp() - interval '5 minutes'"),
-        expires_at: trx.raw('statement_timestamp()'),
+        expires_at: trx.raw("statement_timestamp() + interval '50 milliseconds'"),
       });
+      // Keep the inventory lock past expiry so sub-millisecond timestamp
+      // rounding cannot decide whether the waiting request sees the old hold.
+      await delay(75);
     });
     assert.equal(other.status, 'fulfilled');
     assert.notEqual(result.booking.id, other.value.booking.id);
