@@ -4,6 +4,23 @@ export const API_BASE_URL = (
   import.meta.env?.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
 ).replace(/\/+$/, "");
 
+let accessToken = null;
+let refreshInFlight = null;
+
+function announceSession(session) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("cinema:auth-session", { detail: session }));
+  }
+}
+
+export function setAccessToken(token) {
+  accessToken = token || null;
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
 export class ApiError extends Error {
   constructor(
     message,
@@ -59,10 +76,15 @@ export function buildQueryString(params = {}) {
   return query ? `?${query}` : "";
 }
 
-async function apiRequest(path, { method = "GET", params, headers, body, signal } = {}) {
+async function apiRequest(
+  path,
+  { method = "GET", params, headers, body, signal, credentials, authenticated = false } = {},
+  canRefresh = true,
+) {
   const url = `${API_BASE_URL}${path}${buildQueryString(params)}`;
   const requestHeaders = {
     Accept: "application/json",
+    ...(authenticated && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...headers,
   };
   if (body !== undefined) {
@@ -76,6 +98,7 @@ async function apiRequest(path, { method = "GET", params, headers, body, signal 
       headers: requestHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
+      ...(credentials ? { credentials: "include" } : {}),
     });
   } catch (error) {
     if (error?.name === "AbortError") throw error;
@@ -101,6 +124,14 @@ async function apiRequest(path, { method = "GET", params, headers, body, signal 
   }
 
   if (!response.ok) {
+    if (response.status === 401 && authenticated && canRefresh) {
+      try {
+        await refreshAuthSession();
+        return apiRequest(path, { method, params, headers, body, signal, credentials, authenticated }, false);
+      } catch {
+        setAccessToken(null);
+      }
+    }
     const apiMessage =
       parsedBody?.error?.message ||
       (response.status === 404
@@ -126,12 +157,115 @@ async function apiRequest(path, { method = "GET", params, headers, body, signal 
   return parsedBody;
 }
 
-export function apiGet(path, { params, headers, signal } = {}) {
-  return apiRequest(path, { method: "GET", params, headers, signal });
+export async function refreshAuthSession() {
+  if (!refreshInFlight) {
+    refreshInFlight = apiRequest("/auth/refresh", {
+      method: "POST",
+      credentials: true,
+    }, false).then((session) => {
+      setAccessToken(session.accessToken);
+      announceSession(session);
+      return session;
+    }).finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
 }
 
-export function apiPost(path, { body, headers, signal } = {}) {
-  return apiRequest(path, { method: "POST", body, headers, signal });
+export async function login(credentials) {
+  const session = await apiPost("/auth/login", { body: credentials, credentials: true });
+  setAccessToken(session.accessToken);
+  announceSession(session);
+  return session;
+}
+
+export async function logout() {
+  try {
+    await apiPost("/auth/logout", { credentials: true });
+  } finally {
+    setAccessToken(null);
+    announceSession(null);
+  }
+}
+
+export function registerAccount(input) {
+  return apiPost("/auth/register", { body: input });
+}
+
+export function verifyEmail(token) {
+  return apiPost("/auth/verify-email", { body: { token } });
+}
+
+export function requestPasswordReset(email) {
+  return apiPost("/auth/forgot-password", { body: { email } });
+}
+
+export function resetPassword(token, password) {
+  return apiPost("/auth/reset-password", { body: { token, password } });
+}
+
+export function fetchMe(options = {}) {
+  return apiGet("/me", { authenticated: true, ...options });
+}
+
+export function updateMe(fullName) {
+  return apiRequest("/me", { method: "PATCH", body: { fullName }, authenticated: true });
+}
+
+export function fetchMyBookings({ page = 1, pageSize = 20, signal } = {}) {
+  return apiGet("/me/bookings", { params: { page, pageSize }, signal, authenticated: true });
+}
+
+export function apiGet(path, { params, headers, signal, credentials, authenticated } = {}) {
+  return apiRequest(path, { method: "GET", params, headers, signal, credentials, authenticated });
+}
+
+export function apiPost(path, { body, headers, signal, credentials, authenticated } = {}) {
+  return apiRequest(path, { method: "POST", body, headers, signal, credentials, authenticated });
+}
+
+export function apiMutation(path, { method = "POST", body, headers, signal } = {}) {
+  return apiRequest(path, { method, body, headers, signal, authenticated: true });
+}
+
+function bookingOptions(token) {
+  const access = getAccessToken();
+  return { authenticated: Boolean(access), headers: token && !access ? { Authorization: `Bearer ${token}` } : {} };
+}
+
+export function fetchCombos({ page = 1, pageSize = 50, signal } = {}) {
+  return apiGet("/combos", { params: { page, pageSize }, signal });
+}
+
+export function updateBooking(bookingId, body, token) {
+  return apiRequest(`/bookings/${encodeURIComponent(bookingId)}`, { method: "PATCH", body, ...bookingOptions(token) });
+}
+
+export function createBookingPayment(bookingId, token, idempotencyKey = generateIdempotencyKey()) {
+  return apiPost(`/bookings/${encodeURIComponent(bookingId)}/payment-sessions`, {
+    headers: { "Idempotency-Key": idempotencyKey, ...bookingOptions(token).headers }, authenticated: Boolean(getAccessToken()),
+  });
+}
+
+export function fetchBookingPayment(bookingId, paymentId, token, options = {}) {
+  return apiGet(`/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentId)}`, {
+    ...bookingOptions(token), signal: options.signal,
+  });
+}
+
+export function simulateBookingPayment(bookingId, paymentId, outcome, token, idempotencyKey = generateIdempotencyKey()) {
+  return apiPost(`/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentId)}/simulate`, {
+    body: { outcome }, headers: { "Idempotency-Key": idempotencyKey, ...bookingOptions(token).headers }, authenticated: Boolean(getAccessToken()),
+  });
+}
+
+export function fetchBooking(bookingId, token, options = {}) {
+  return apiGet(`/bookings/${encodeURIComponent(bookingId)}`, { ...bookingOptions(token), signal: options.signal });
+}
+
+export function fetchBookingTickets(bookingId, token, options = {}) {
+  return apiGet(`/bookings/${encodeURIComponent(bookingId)}/tickets`, { ...bookingOptions(token), signal: options.signal });
 }
 
 function shouldRetryHoldError(error) {
@@ -184,10 +318,9 @@ export async function createSeatHold(
   const key = idempotencyKey || generateIdempotencyKey();
   const maxRetries = options.maxRetries ?? 2;
   const baseDelayMs = options.retryDelayMs ?? 250;
-  const headers = {
-    "Idempotency-Key": key,
-    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-  };
+  if (accessToken) setAccessToken(accessToken);
+  const headers = { "Idempotency-Key": key };
+  const authenticated = Boolean(getAccessToken());
   const payload = { showtimeId, seatIds };
 
   let attempt = 0;
@@ -197,6 +330,7 @@ export async function createSeatHold(
         body: payload,
         headers,
         signal: options.signal,
+        authenticated,
       });
     } catch (error) {
       if (error?.name === "AbortError") throw error;

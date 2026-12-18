@@ -1,12 +1,14 @@
-import { Link, NavLink, Outlet, useRouteError } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation, useRouteError } from "react-router";
 import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { useAuth } from "../state/auth-context";
 const nav = [
   ["/movies", "Phim"],
   ["/showtimes", "Lịch chiếu"],
   ["/cinemas", "Rạp chiếu"],
   ["/booking-lookup", "Tra cứu vé"],
 ];
+const roleLabels = { admin: "Quản trị viên", manager: "Quản lý rạp", staff: "Nhân viên", customer: "Khách hàng" };
 function Brand() {
   return (
     <Link to="/" className="brand" aria-label="Cinema · Trang chủ">
@@ -33,11 +35,7 @@ export function PublicLayout() {
               </NavLink>
             ))}
           </nav>
-          <Button asChild variant="outline">
-            <Link to="/auth/login">
-              Đăng nhập <ArrowUpRight size={16} />
-            </Link>
-          </Button>
+          <AuthHeaderAction />
         </div>
       </header>
       <main id="main" tabIndex={-1}>
@@ -58,7 +56,49 @@ export function PublicLayout() {
     </>
   );
 }
+
+function AuthHeaderAction() {
+  const { user, status, signOut } = useAuth();
+  if (status === "checking") return <span className="workspace-label">Đang kiểm tra phiên…</span>;
+  if (!user) {
+    return (
+      <Button asChild variant="outline">
+        <Link to="/auth/login">
+          Đăng nhập <ArrowUpRight size={16} />
+        </Link>
+      </Button>
+    );
+  }
+  return (
+    <div className="account-actions">
+      <Link to="/account/profile" className="account-name">{user.fullName}</Link>
+      <Button variant="outline" onClick={() => signOut()}>Đăng xuất</Button>
+    </div>
+  );
+}
+
 export function WorkspaceLayout({ base, label, pages }) {
+  const { user, status, signOut } = useAuth();
+  const location = useLocation();
+  if (status === "checking") return <div className="container error-page" role="status">Đang kiểm tra quyền truy cập…</div>;
+  if (!user) {
+    return <Navigate to="/auth/login" replace state={{ from: location.pathname }} />;
+  }
+  const roleAllowed = base === "admin"
+    ? user.role === "admin"
+    : base === "manager"
+      ? ["admin", "manager"].includes(user.role)
+      : ["admin", "manager", "staff"].includes(user.role);
+  if (!roleAllowed) {
+    return (
+      <main className="container error-page">
+        <p className="eyebrow">CINEMA / {label.toUpperCase()}</p>
+        <h1>Bạn không có quyền truy cập</h1>
+        <p>Quyền truy cập được kiểm tra lại trên Core API cho mọi thao tác.</p>
+        <Button asChild variant="outline"><Link to="/">Về trang chủ</Link></Button>
+      </main>
+    );
+  }
   return (
     <>
       <a href="#main" className="skip-link">
@@ -87,10 +127,8 @@ export function WorkspaceLayout({ base, label, pages }) {
               </NavLink>
             ))}
           </nav>
-          <p className="aside-note">
-            Bản khung giao diện. Phân quyền sẽ được tích hợp cùng API; các trang
-            hiện dùng để xem trước bố cục.
-          </p>
+          <p className="aside-note">{user.fullName} · {roleLabels[user.role] ?? "Khách hàng"}</p>
+          <Button variant="outline" onClick={() => signOut()}>Đăng xuất</Button>
         </aside>
         <main id="main" tabIndex={-1}>
           <Outlet />
