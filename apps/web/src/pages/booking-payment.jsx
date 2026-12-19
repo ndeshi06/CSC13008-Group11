@@ -226,20 +226,27 @@ export function Component() {
   const bookingConfirmQuery = useQuery({
     queryKey: ["booking-confirm-status", booking?.id, paymentSession?.id],
     queryFn: async ({ signal }) => {
-      const latest = await fetchBooking(booking.id, {
-        accessToken: accessToken || undefined,
-        guestToken,
-        signal,
-      });
-      if (latest.status === "expired" && paymentSession?.status === "succeeded") {
-        setExpiredAfterSuccessSummary({
-          booking: latest,
-          paymentSession,
-          seatLabels: activeHold?.seatLabels ?? [],
-          showtimeMeta,
+      try {
+        const latest = await fetchBooking(booking.id, {
+          accessToken: accessToken || undefined,
+          guestToken,
+          signal,
         });
+        if (latest.status === "expired" && paymentSession?.status === "succeeded") {
+          setExpiredAfterSuccessSummary({
+            booking: latest,
+            paymentSession,
+            seatLabels: activeHold?.seatLabels ?? [],
+            showtimeMeta,
+          });
+        }
+        return latest;
+      } catch (err) {
+        if (isUnrecoverableBookingAccessError(err) && paymentSession?.id) {
+          setAccessLostSessionId(paymentSession.id);
+        }
+        throw err;
       }
-      return latest;
     },
     enabled: bookingConfirmPollEnabled,
     retry: (failureCount, err) =>
