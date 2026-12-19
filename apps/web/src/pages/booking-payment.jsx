@@ -502,7 +502,7 @@ export function Component() {
         showtimeId={normalizedShowtimeId || showtimeId}
         activeStep="payment"
         title="Thanh toán"
-        description="Bước 4 / 4 · Thanh toán qua cổng thử nghiệm (Sandbox); trạng thái xác nhận và vé điện tử được máy chủ xác thực trực tiếp."
+        description="Bước 4 / 4 · Thanh toán qua SePay Sandbox hoặc mô phỏng; trạng thái xác nhận và vé luôn lấy từ Core API."
         backTo={`/booking/${encodeURIComponent(normalizedShowtimeId || showtimeId)}/checkout`}
         backLabel="Quay lại thông tin đặt vé"
         booking={booking}
@@ -707,9 +707,9 @@ export function Component() {
                 <div className="payment-notice-box">
                   <CreditCard size={18} aria-hidden="true" />
                   <p>
-                    Hệ thống hiện sử dụng cổng thanh toán thử nghiệm (Sandbox) thay cho cổng ngân
-                    hàng thật nên không phát sinh trừ tiền. Đơn chỉ được tính là thành công sau khi
-                    máy chủ xác nhận trạng thái đặt vé <code>confirmed</code>.
+                    Hệ thống hỗ trợ SePay Sandbox và mô phỏng thanh toán.
+                    Giao dịch chỉ được tính là thành công khi Core API xác nhận
+                    trạng thái đặt vé <code>confirmed</code>.
                   </p>
                 </div>
 
@@ -794,50 +794,84 @@ export function Component() {
                 </dl>
 
                 {paymentSession.status === "pending" && (
-                  <div className="payment-sim-panel">
-                    <h3>Cổng thanh toán thử nghiệm (Sandbox)</h3>
-                    <p>
-                      Hệ thống chưa tích hợp cổng ngân hàng thật (không phát sinh trừ tiền). Hãy
-                      chọn kết quả giao dịch thử nghiệm bên dưới — máy chủ sẽ xử lý thanh toán qua
-                      webhook và chỉ hiển thị vé điện tử sau khi xác nhận thành công.
-                    </p>
-                    <div className="payment-sim-actions">
-                      <Button
-                        type="button"
-                        disabled={simulateMutation.isPending || countdown?.expired}
-                        onClick={() => simulateMutation.mutate("succeeded")}
-                      >
-                        {simulateMutation.isPending &&
-                        simulateMutation.variables === "succeeded" ? (
-                          <>
-                            <Loader2 size={16} className="seat-spin" aria-hidden="true" /> Đang gửi…
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 size={16} aria-hidden="true" /> Mô phỏng thanh toán thành
-                            công
-                          </>
-                        )}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={simulateMutation.isPending || countdown?.expired}
-                        onClick={() => simulateMutation.mutate("failed")}
-                      >
-                        {simulateMutation.isPending &&
-                        simulateMutation.variables === "failed" ? (
-                          <>
-                            <Loader2 size={16} className="seat-spin" aria-hidden="true" /> Đang gửi…
-                          </>
-                        ) : (
-                          <>
-                            <XCircle size={16} aria-hidden="true" /> Mô phỏng thanh toán thất bại
-                          </>
-                        )}
-                      </Button>
+                  <>
+                    {paymentSession.checkoutUrl &&
+                      paymentSession.checkoutFields &&
+                      Array.isArray(paymentSession.checkoutFields) && (
+                        <div className="payment-sim-panel">
+                          <h3>Thanh toán qua SePay Sandbox</h3>
+                          <p>
+                            Số tiền thanh toán được lấy từ Core API.
+                            Nhấn nút bên dưới để chuyển đến cổng thanh toán SePay Sandbox.
+                          </p>
+                          <form
+                            action={paymentSession.checkoutUrl}
+                            method="POST"
+                            className="payment-sim-actions"
+                          >
+                            {paymentSession.checkoutFields.map(({ name, value }) => (
+                              <input
+                                key={name}
+                                type="hidden"
+                                name={name}
+                                value={value}
+                              />
+                            ))}
+                            <Button type="submit" disabled={countdown?.expired}>
+                              <CreditCard size={16} aria-hidden="true" />
+                              Thanh toán qua SePay Sandbox
+                            </Button>
+                          </form>
+                        </div>
+                      )}
+
+                    <div className="payment-sim-panel">
+                      <h3>Mô phỏng kết quả thanh toán (Demo)</h3>
+                      <p>
+                        Chỉ sử dụng chức năng này để kiểm thử nội bộ.
+                        Kết quả mô phỏng được gửi đến Payment Service qua Core API.
+                      </p>
+                      <div className="payment-sim-actions">
+                        <Button
+                          type="button"
+                          disabled={simulateMutation.isPending || countdown?.expired}
+                          onClick={() => simulateMutation.mutate("succeeded")}
+                        >
+                          {simulateMutation.isPending &&
+                          simulateMutation.variables === "succeeded" ? (
+                            <>
+                              <Loader2 size={16} className="seat-spin" aria-hidden="true" />
+                              Đang gửi…
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 size={16} aria-hidden="true" />
+                              Mô phỏng thanh toán thành công
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={simulateMutation.isPending || countdown?.expired}
+                          onClick={() => simulateMutation.mutate("failed")}
+                        >
+                          {simulateMutation.isPending &&
+                          simulateMutation.variables === "failed" ? (
+                            <>
+                              <Loader2 size={16} className="seat-spin" aria-hidden="true" />
+                              Đang gửi…
+                            </>
+                          ) : (
+                            <>
+                              <XCircle size={16} aria-hidden="true" />
+                              Mô phỏng thanh toán thất bại
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  </>
                 )}
 
                 {paymentSession.status === "succeeded" &&

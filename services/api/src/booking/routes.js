@@ -77,7 +77,16 @@ async function bookingDto(db, booking) {
 }
 
 function dtoPayment(row) {
-  return { id: row.id, bookingId: row.booking_id, status: row.status, amount: Number(row.amount), currency: row.currency, expiresAt: row.expires_at.toISOString() };
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    status: row.status,
+    amount: Number(row.amount),
+    currency: row.currency,
+    expiresAt: row.expires_at.toISOString(),
+    checkoutUrl: row.checkout_url ?? null,
+    checkoutFields: row.checkout_fields ?? null,
+  };
 }
 
 function bodyDetails(error) {
@@ -170,13 +179,42 @@ export function registerBookingRoutes(api, {
       await trx('bookings').where({ id: current.id }).update({ status: 'pending_payment' });
       return { session, replay: false };
     });
-    await paymentCall({
-      path: '/internal/v1/payment-sessions', method: 'POST', idempotencyKey,
-      body: { id: prepared.session.id, bookingId: booking.id, amount: Number(prepared.session.amount), currency: 'VND', expiresAt: prepared.session.expires_at.toISOString() },
-      audience: 'payment', scope: 'payments:write', apiKey: process.env.PAYMENT_SERVICE_API_KEY,
+    const paymentResult = await paymentCall({
+      path: '/internal/v1/payment-sessions',
+      method: 'POST',
+      idempotencyKey,
+      body: {
+        id: prepared.session.id,
+        bookingId: booking.id,
+        amount: Number(prepared.session.amount),
+        currency: 'VND',
+        expiresAt: prepared.session.expires_at.toISOString(),
+      },
+      audience: 'payment',
+      scope: 'payments:write',
+      apiKey: process.env.PAYMENT_SERVICE_API_KEY,
       privateKey: process.env.CORE_SERVICE_PRIVATE_KEY,
     }, { paymentClient });
-    return res.status(prepared.replay ? 200 : 201).json(dtoPayment(prepared.session));
+
+    if (paymentResult) {
+      await db('core_payment_sessions')
+        .where({ id: prepared.session.id })
+        .update({
+          checkout_url: paymentResult.checkoutUrl ?? null,
+          checkout_fields: paymentResult.checkoutFields == null
+            ? null
+            : JSON.stringify(paymentResult.checkoutFields),
+          updated_at: new Date(),
+        });
+    }
+
+    const updatedSession = await db('core_payment_sessions')
+      .where({ id: prepared.session.id })
+      .first();
+
+    return res
+      .status(prepared.replay ? 200 : 201)
+      .json(dtoPayment(updatedSession));
   });
 
   router.get('/:bookingId/payment-sessions/:paymentSessionId', async (req, res) => {
