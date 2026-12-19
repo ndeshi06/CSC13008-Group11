@@ -10,7 +10,14 @@ const lazyPlaceholder = () => import("../pages/placeholder");
 const customerRouteModules = {
   movies: () => import("../pages/movies"),
   "movies/:movieId": () => import("../pages/movie-detail"),
+  showtimes: () => import("../pages/showtimes"),
   "booking/:showtimeId/seats": () => import("../pages/booking-seats"),
+  "booking/:showtimeId/combos": () => import("../pages/booking-combos"),
+  "booking/:showtimeId/checkout": () => import("../pages/booking-checkout"),
+  "booking/:showtimeId/payment": () => import("../pages/booking-payment"),
+  "bookings/:bookingId/success": () => import("../pages/booking-result"),
+  "booking-lookup": () => import("../pages/booking-lookup"),
+  "account/bookings": () => import("../pages/account-bookings"),
 };
 const pageRoutes = (pages, modules = {}) =>
   pages.map(({ path, ...page }) => ({

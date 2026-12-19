@@ -10,6 +10,8 @@ const DEMO_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000004";
 const SECOND_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000006";
 const ENDED_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000007";
 const DEMO_SHOWTIME_ID = "5db5b71b-e7bd-4708-a970-000000000020";
+const DEMO_CINEMA_ID = "5db5b71b-e7bd-4708-a970-000000000030";
+const DEMO_ROOM_ID = "5db5b71b-e7bd-4708-a970-000000000031";
 const DEMO_PAIR_ID = "5db5b71b-e7bd-4708-a970-000000000005";
 
 const DEMO_POSTER_SVG =
@@ -143,6 +145,7 @@ async function mockSeatMapApi(page) {
       contentType: "application/json",
       body: JSON.stringify({
         showtimeId,
+        cinemaId: DEMO_CINEMA_ID,
         version: 1,
         updatedAt: "2026-12-20T12:00:00Z",
         seats: [
@@ -188,6 +191,94 @@ async function mockSeatMapApi(page) {
   });
 }
 
+async function mockShowtimesAndAccountApis(page) {
+  await page.route("**/api/v1/auth/refresh", async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        accessToken: "e2e-route-access-token",
+        expiresIn: 900,
+        user: {
+          id: "5db5b71b-e7bd-4708-a970-000000000001",
+          fullName: "E2E Customer",
+          email: "e2e@example.test",
+          role: "customer",
+          emailVerified: true,
+          cinemaId: null,
+          isActive: true,
+        },
+      }),
+    });
+  });
+
+  await page.route("**/api/v1/cinemas**", async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            id: DEMO_CINEMA_ID,
+            name: "Cinema Quận 1",
+            address: "123 Lê Lợi, Quận 1",
+            city: "TP.HCM",
+          },
+        ],
+        pagination: { page: 1, pageSize: 100, total: 1 },
+      }),
+    });
+  });
+
+  await page.route("**/api/v1/showtimes**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/seats")) return route.fallback();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            id: DEMO_SHOWTIME_ID,
+            movieId: DEMO_MOVIE_ID,
+            cinemaId: DEMO_CINEMA_ID,
+            roomId: DEMO_ROOM_ID,
+            roomName: "Phòng 01",
+            startsAt: "2026-12-20T12:00:00Z",
+            endsAt: "2026-12-20T13:45:00Z",
+            format: "2D",
+            status: "on_sale",
+            fromPrice: 80000,
+          },
+        ],
+        pagination: { page: 1, pageSize: 20, total: 1 },
+      }),
+    });
+  });
+
+  await page.route("**/api/v1/combos**", async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [],
+        pagination: { page: 1, pageSize: 50, total: 0 },
+      }),
+    });
+  });
+
+  await page.route("**/api/v1/me/bookings**", async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [],
+        pagination: { page: 1, pageSize: 10, total: 0 },
+      }),
+    });
+  });
+}
+
 const routes = [
   ...customerPages.map((p) => ["/" + p.path, p.title]),
   ...[
@@ -207,6 +298,7 @@ for (const [path, title] of routes) {
       if (m.type() === "error") errors.push(m.text());
     });
     await mockMoviesApi(page);
+    await mockShowtimesAndAccountApis(page);
     await mockSeatMapApi(page);
 
     const expectedHeading =
@@ -252,6 +344,7 @@ test("movies list, search/filter URL persistence, detail and showtimes link", as
   page,
 }) => {
   await mockMoviesApi(page);
+  await mockShowtimesAndAccountApis(page);
   await page.goto("/movies");
 
   await expect(
@@ -297,6 +390,7 @@ test("showtimes deep link preserves movieId after reload", async ({
   page,
 }, testInfo) => {
   await mockMoviesApi(page);
+  await mockShowtimesAndAccountApis(page);
 
   const showtimesUrl = `/showtimes?movieId=${DEMO_MOVIE_ID}`;
 
@@ -403,6 +497,7 @@ test("movies empty, API error and 404 detail states", async ({ page }) => {
 for (const width of [360, 768, 1280]) {
   test(`layout and navigation at ${width}px`, async ({ page }) => {
     await mockMoviesApi(page);
+    await mockShowtimesAndAccountApis(page);
     await mockSeatMapApi(page);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");

@@ -7,6 +7,7 @@ import {
 
 export const BOOKING_ACTIONS = {
   SET_SHOWTIME: "booking/SET_SHOWTIME",
+  SET_SHOWTIME_META: "booking/SET_SHOWTIME_META",
   TOGGLE_SEAT: "booking/TOGGLE_SEAT",
   CLEAR_SELECTION: "booking/CLEAR_SELECTION",
   SYNC_SEAT_MAP: "booking/SYNC_SEAT_MAP",
@@ -16,11 +17,28 @@ export const BOOKING_ACTIONS = {
   EXPIRE_ACTIVE_HOLD: "booking/EXPIRE_ACTIVE_HOLD",
   RESET_HOLD_FOR_RESELECTION: "booking/RESET_HOLD_FOR_RESELECTION",
   DISMISS_NOTICE: "booking/DISMISS_NOTICE",
+  SET_COMBO_QUANTITY: "booking/SET_COMBO_QUANTITY",
+  CLEAR_COMBOS: "booking/CLEAR_COMBOS",
+  CACHE_COMBO_CATALOG: "booking/CACHE_COMBO_CATALOG",
+  SET_CONTACT_DRAFT: "booking/SET_CONTACT_DRAFT",
+  SYNC_BOOKING: "booking/SYNC_BOOKING",
+  SET_PAYMENT_SESSION: "booking/SET_PAYMENT_SESSION",
+  SET_LOOKUP_RESULT: "booking/SET_LOOKUP_RESULT",
+  UPDATE_LOOKUP_BOOKING: "booking/UPDATE_LOOKUP_BOOKING",
+  CLEAR_LOOKUP_RESULT: "booking/CLEAR_LOOKUP_RESULT",
+  RESET_SESSION: "booking/RESET_SESSION",
+};
+
+const EMPTY_CONTACT = {
+  fullName: "",
+  email: "",
+  phone: "",
 };
 
 export function createInitialBookingState(showtimeId = null) {
   return {
     showtimeId,
+    showtimeMeta: null,
     selectedSeatIds: [],
     selectionNotice: null,
     pendingIntent: null,
@@ -28,6 +46,40 @@ export function createInitialBookingState(showtimeId = null) {
     holdError: null,
     activeHold: null,
     holdExpiredNotice: false,
+    selectedCombos: {},
+    comboCatalog: {},
+    contactDraft: { ...EMPTY_CONTACT },
+    paymentSession: null,
+    // Lưu toàn bộ booking + guestToken/lookupToken trong bộ nhớ (React Context), tuyệt đối không đưa vào URL/storage.
+    bookingRecords: {},
+    lookupSession: null,
+  };
+}
+
+function upsertBookingRecord(records, booking, extra = {}) {
+  if (!booking?.id) return records;
+  const existing = records[booking.id] ?? {};
+  return {
+    ...records,
+    [booking.id]: {
+      ...existing,
+      ...extra,
+      booking,
+      guestToken:
+        extra.guestToken !== undefined ? extra.guestToken : (existing.guestToken ?? null),
+      lookupToken:
+        extra.lookupToken !== undefined ? extra.lookupToken : (existing.lookupToken ?? null),
+      seatLabels:
+        extra.seatLabels !== undefined ? extra.seatLabels : (existing.seatLabels ?? []),
+      showtimeMeta:
+        extra.showtimeMeta !== undefined
+          ? extra.showtimeMeta
+          : (existing.showtimeMeta ?? null),
+      paymentSession:
+        extra.paymentSession !== undefined
+          ? extra.paymentSession
+          : (existing.paymentSession ?? null),
+    },
   };
 }
 
@@ -39,12 +91,49 @@ export function bookingReducer(state, action) {
         return state;
       }
       const keepActiveHold =
-        state.activeHold?.booking?.showtimeId === nextShowtimeId
+        state.activeHold?.booking?.showtimeId?.toLowerCase() ===
+        nextShowtimeId?.toLowerCase()
           ? state.activeHold
+          : null;
+      const keepShowtimeMeta =
+        state.showtimeMeta?.id?.toLowerCase() === nextShowtimeId?.toLowerCase()
+          ? state.showtimeMeta
           : null;
       return {
         ...createInitialBookingState(nextShowtimeId),
+        showtimeMeta: keepShowtimeMeta,
         activeHold: keepActiveHold,
+        selectedCombos: keepActiveHold ? state.selectedCombos : {},
+        comboCatalog: state.comboCatalog,
+        contactDraft: state.contactDraft,
+        paymentSession: keepActiveHold ? state.paymentSession : null,
+        bookingRecords: state.bookingRecords,
+        lookupSession: state.lookupSession,
+      };
+    }
+
+    case BOOKING_ACTIONS.SET_SHOWTIME_META: {
+      if (!action.meta) return state;
+      const mergedMeta = {
+        ...(state.showtimeMeta ?? {}),
+        ...action.meta,
+      };
+      const nextActiveHold =
+        state.activeHold &&
+        state.activeHold.booking?.showtimeId?.toLowerCase() ===
+          (mergedMeta.id ?? state.showtimeId ?? "").toLowerCase()
+          ? {
+              ...state.activeHold,
+              showtimeMeta: {
+                ...(state.activeHold.showtimeMeta ?? {}),
+                ...mergedMeta,
+              },
+            }
+          : state.activeHold;
+      return {
+        ...state,
+        showtimeMeta: mergedMeta,
+        activeHold: nextActiveHold,
       };
     }
 
@@ -136,6 +225,13 @@ export function bookingReducer(state, action) {
     }
 
     case BOOKING_ACTIONS.HOLD_SUCCEEDED: {
+      const nextActiveHold = {
+        booking: action.booking,
+        // guestToken chỉ lưu trong bộ nhớ (Context state), tuyệt đối không lưu URL/localStorage.
+        guestToken: action.guestToken ?? null,
+        seatLabels: action.seatLabels ?? [],
+        showtimeMeta: action.showtimeMeta ?? state.showtimeMeta ?? null,
+      };
       return {
         ...state,
         isSubmittingHold: false,
@@ -144,12 +240,15 @@ export function bookingReducer(state, action) {
         holdExpiredNotice: false,
         pendingIntent: null,
         selectedSeatIds: [],
-        activeHold: {
-          booking: action.booking,
-          // guestToken chỉ lưu trong bộ nhớ (Context state), tuyệt đối không lưu URL/localStorage.
-          guestToken: action.guestToken ?? null,
-          seatLabels: action.seatLabels ?? [],
-        },
+        selectedCombos: {},
+        paymentSession: null,
+        activeHold: nextActiveHold,
+        bookingRecords: upsertBookingRecord(state.bookingRecords, action.booking, {
+          guestToken: nextActiveHold.guestToken,
+          seatLabels: nextActiveHold.seatLabels,
+          showtimeMeta: nextActiveHold.showtimeMeta,
+          paymentSession: null,
+        }),
       };
     }
 
@@ -184,11 +283,19 @@ export function bookingReducer(state, action) {
 
     case BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD: {
       if (!state.activeHold) return state;
+      const expiredBooking = state.activeHold.booking
+        ? { ...state.activeHold.booking, status: "expired", canCancel: false }
+        : null;
       return {
         ...state,
         activeHold: null,
         pendingIntent: null,
+        selectedCombos: {},
+        paymentSession: null,
         holdExpiredNotice: true,
+        bookingRecords: expiredBooking
+          ? upsertBookingRecord(state.bookingRecords, expiredBooking)
+          : state.bookingRecords,
       };
     }
 
@@ -200,6 +307,8 @@ export function bookingReducer(state, action) {
         holdError: null,
         holdExpiredNotice: false,
         selectionNotice: null,
+        selectedCombos: {},
+        paymentSession: null,
       };
     }
 
@@ -209,6 +318,153 @@ export function bookingReducer(state, action) {
         selectionNotice: null,
         holdExpiredNotice: false,
       };
+    }
+
+    case BOOKING_ACTIONS.SET_COMBO_QUANTITY: {
+      const { comboId, quantity, maxItems = 20, maxQuantity = 10 } = action;
+      if (!comboId) return state;
+      const clamped = Math.max(0, Math.min(maxQuantity, Number.parseInt(String(quantity), 10) || 0));
+      const nextCombos = { ...state.selectedCombos };
+      if (clamped === 0) {
+        delete nextCombos[comboId];
+      } else {
+        const isNewItem = !(comboId in nextCombos);
+        if (isNewItem && Object.keys(nextCombos).length >= maxItems) {
+          return state;
+        }
+        nextCombos[comboId] = clamped;
+      }
+      return {
+        ...state,
+        selectedCombos: nextCombos,
+      };
+    }
+
+    case BOOKING_ACTIONS.CLEAR_COMBOS: {
+      return {
+        ...state,
+        selectedCombos: {},
+      };
+    }
+
+    case BOOKING_ACTIONS.CACHE_COMBO_CATALOG: {
+      if (!Array.isArray(action.combos) || action.combos.length === 0) return state;
+      const nextCatalog = { ...state.comboCatalog };
+      let changed = false;
+      for (const combo of action.combos) {
+        if (!combo?.id) continue;
+        const prev = nextCatalog[combo.id];
+        if (!prev || prev.name !== combo.name || prev.price !== combo.price) {
+          nextCatalog[combo.id] = combo;
+          changed = true;
+        }
+      }
+      return changed ? { ...state, comboCatalog: nextCatalog } : state;
+    }
+
+    case BOOKING_ACTIONS.SET_CONTACT_DRAFT: {
+      return {
+        ...state,
+        contactDraft: {
+          ...state.contactDraft,
+          ...(action.contact ?? {}),
+        },
+      };
+    }
+
+    case BOOKING_ACTIONS.SYNC_BOOKING: {
+      const booking = action.booking;
+      if (!booking?.id) return state;
+
+      const isMatchingActiveHold = state.activeHold?.booking?.id === booking.id;
+      const nextActiveHold = isMatchingActiveHold
+        ? {
+            ...state.activeHold,
+            booking,
+          }
+        : state.activeHold;
+
+      const nextLookupSession =
+        state.lookupSession?.booking?.id === booking.id
+          ? {
+              ...state.lookupSession,
+              booking,
+            }
+          : state.lookupSession;
+
+      return {
+        ...state,
+        activeHold: nextActiveHold,
+        lookupSession: nextLookupSession,
+        bookingRecords: upsertBookingRecord(state.bookingRecords, booking, {
+          guestToken:
+            action.guestToken !== undefined
+              ? action.guestToken
+              : isMatchingActiveHold
+                ? state.activeHold.guestToken
+                : undefined,
+          lookupToken: action.lookupToken,
+        }),
+      };
+    }
+
+    case BOOKING_ACTIONS.SET_PAYMENT_SESSION: {
+      const session = action.session ?? null;
+      const bookingId = session?.bookingId ?? state.activeHold?.booking?.id;
+      const existingRecord = bookingId ? state.bookingRecords[bookingId] : null;
+      const nextRecords =
+        bookingId && existingRecord?.booking
+          ? upsertBookingRecord(state.bookingRecords, existingRecord.booking, {
+              paymentSession: session,
+            })
+          : state.bookingRecords;
+
+      return {
+        ...state,
+        paymentSession: session,
+        bookingRecords: nextRecords,
+      };
+    }
+
+    case BOOKING_ACTIONS.SET_LOOKUP_RESULT: {
+      if (!action.booking?.id) return state;
+      const lookupSession = {
+        booking: action.booking,
+        maskedEmail: action.maskedEmail ?? "",
+        // lookupToken chỉ lưu trong bộ nhớ, không lưu vào URL hoặc storage.
+        lookupToken: action.lookupToken ?? null,
+      };
+      return {
+        ...state,
+        lookupSession,
+        bookingRecords: upsertBookingRecord(state.bookingRecords, action.booking, {
+          lookupToken: lookupSession.lookupToken,
+        }),
+      };
+    }
+
+    case BOOKING_ACTIONS.UPDATE_LOOKUP_BOOKING: {
+      if (!action.booking?.id) return state;
+      const nextLookup =
+        state.lookupSession?.booking?.id === action.booking.id
+          ? { ...state.lookupSession, booking: action.booking }
+          : state.lookupSession;
+      return {
+        ...state,
+        lookupSession: nextLookup,
+        bookingRecords: upsertBookingRecord(state.bookingRecords, action.booking),
+      };
+    }
+
+    case BOOKING_ACTIONS.CLEAR_LOOKUP_RESULT: {
+      return {
+        ...state,
+        lookupSession: null,
+      };
+    }
+
+    case BOOKING_ACTIONS.RESET_SESSION: {
+      return createInitialBookingState(state.showtimeId);
     }
 
     default:

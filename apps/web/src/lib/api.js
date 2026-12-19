@@ -4,6 +4,51 @@ export const API_BASE_URL = (
   import.meta.env?.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
 ).replace(/\/+$/, "");
 
+let inMemoryAccessToken = null;
+let refreshInFlight = null;
+let authEpoch = 0;
+let authCookieQueue = Promise.resolve();
+
+function announceSession(session) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("cinema:auth-session", { detail: session }));
+  }
+}
+
+export function setAccessToken(token) {
+  inMemoryAccessToken = token || null;
+}
+
+export function getAccessToken() {
+  return inMemoryAccessToken;
+}
+
+function invalidateAuthRequests() {
+  authEpoch += 1;
+  refreshInFlight = null;
+  return authEpoch;
+}
+
+function serializeAuthCookieMutation(operation) {
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request === "function") {
+    return locks.request("cinema-auth-cookie-mutation", operation);
+  }
+  const request = authCookieQueue.then(operation, operation);
+  authCookieQueue = request.then(
+    () => undefined,
+    () => undefined,
+  );
+  return request;
+}
+
+function sessionChangedError() {
+  return new ApiError("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", {
+    status: 401,
+    code: "AUTH_SESSION_CHANGED",
+  });
+}
+
 export class ApiError extends Error {
   constructor(
     message,
@@ -43,8 +88,8 @@ export function generateIdempotencyKey() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export function buildBookingAuthHeaders({ accessToken, guestToken } = {}) {
-  const token = accessToken || guestToken;
+export function buildBookingAuthHeaders({ accessToken, guestToken, lookupToken } = {}) {
+  const token = accessToken || guestToken || lookupToken;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -59,12 +104,30 @@ export function buildQueryString(params = {}) {
   return query ? `?${query}` : "";
 }
 
-async function apiRequest(path, { method = "GET", params, headers, body, signal } = {}) {
+async function apiRequest(
+  path,
+  {
+    method = "GET",
+    params,
+    headers,
+    body,
+    signal,
+    credentials,
+    authenticated = false,
+    accessTokenOverride,
+  } = {},
+  canRefresh = true,
+) {
+  const requestAuthEpoch = authEpoch;
+  const resolvedAccessToken = accessTokenOverride ?? inMemoryAccessToken;
   const url = `${API_BASE_URL}${path}${buildQueryString(params)}`;
   const requestHeaders = {
     Accept: "application/json",
     ...headers,
   };
+  if (authenticated && resolvedAccessToken && !requestHeaders.Authorization) {
+    requestHeaders.Authorization = `Bearer ${resolvedAccessToken}`;
+  }
   if (body !== undefined) {
     requestHeaders["Content-Type"] = "application/json";
   }
@@ -76,6 +139,7 @@ async function apiRequest(path, { method = "GET", params, headers, body, signal 
       headers: requestHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
+      ...(credentials ? { credentials: "include" } : {}),
     });
   } catch (error) {
     if (error?.name === "AbortError") throw error;
@@ -101,6 +165,38 @@ async function apiRequest(path, { method = "GET", params, headers, body, signal 
   }
 
   if (!response.ok) {
+    // Single-flight refresh & replay đúng 1 lần sau 401 cho phiên customer đã xác thực; không tạo vòng lặp retry.
+    if (
+      response.status === 401 &&
+      authenticated &&
+      canRefresh &&
+      requestAuthEpoch === authEpoch
+    ) {
+      try {
+        const refreshed = await refreshAuthSession();
+        if (requestAuthEpoch !== authEpoch) throw sessionChangedError();
+        const replayHeaders = { ...headers };
+        delete replayHeaders.Authorization;
+        return apiRequest(
+          path,
+          {
+            method,
+            params,
+            headers: replayHeaders,
+            body,
+            signal,
+            credentials,
+            authenticated: true,
+            accessTokenOverride: refreshed.accessToken,
+          },
+          false,
+        );
+      } catch (refreshError) {
+        if (requestAuthEpoch !== authEpoch) throw sessionChangedError();
+        if (refreshError?.status !== 401) throw refreshError;
+      }
+    }
+
     const apiMessage =
       parsedBody?.error?.message ||
       (response.status === 404
@@ -126,15 +222,100 @@ async function apiRequest(path, { method = "GET", params, headers, body, signal 
   return parsedBody;
 }
 
-export function apiGet(path, { params, headers, signal } = {}) {
-  return apiRequest(path, { method: "GET", params, headers, signal });
+export async function refreshAuthSession() {
+  const requestEpoch = authEpoch;
+  if (refreshInFlight?.epoch === requestEpoch) return refreshInFlight.promise;
+
+  const promise = serializeAuthCookieMutation(() =>
+    apiRequest("/auth/refresh", { method: "POST", credentials: true }, false),
+  )
+    .then((session) => {
+      if (requestEpoch !== authEpoch) throw sessionChangedError();
+      setAccessToken(session.accessToken);
+      announceSession(session);
+      return session;
+    })
+    .catch((error) => {
+      if (requestEpoch !== authEpoch) throw sessionChangedError();
+      if (error?.status === 401) {
+        invalidateAuthRequests();
+        setAccessToken(null);
+        announceSession(null);
+      }
+      throw error;
+    })
+    .finally(() => {
+      if (refreshInFlight?.promise === promise) refreshInFlight = null;
+    });
+
+  refreshInFlight = { epoch: requestEpoch, promise };
+  return promise;
 }
 
-export function apiPost(path, { body, headers, signal } = {}) {
-  return apiRequest(path, { method: "POST", body, headers, signal });
+export async function login(credentials) {
+  const requestEpoch = invalidateAuthRequests();
+  const session = await serializeAuthCookieMutation(() =>
+    apiPost("/auth/login", { body: credentials, credentials: true }),
+  );
+  if (requestEpoch !== authEpoch) throw sessionChangedError();
+  setAccessToken(session.accessToken);
+  announceSession(session);
+  return session;
 }
 
-function shouldRetryHoldError(error) {
+export async function logout() {
+  invalidateAuthRequests();
+  setAccessToken(null);
+  announceSession(null);
+  await serializeAuthCookieMutation(() =>
+    apiPost("/auth/logout", { credentials: true }),
+  );
+}
+
+export function apiGet(
+  path,
+  { params, headers, signal, authenticated = false, accessTokenOverride } = {},
+) {
+  return apiRequest(path, {
+    method: "GET",
+    params,
+    headers,
+    signal,
+    authenticated,
+    accessTokenOverride,
+  });
+}
+
+export function apiPost(
+  path,
+  { body, headers, signal, credentials, authenticated = false, accessTokenOverride } = {},
+) {
+  return apiRequest(path, {
+    method: "POST",
+    body,
+    headers,
+    signal,
+    credentials,
+    authenticated,
+    accessTokenOverride,
+  });
+}
+
+export function apiPatch(
+  path,
+  { body, headers, signal, authenticated = false, accessTokenOverride } = {},
+) {
+  return apiRequest(path, {
+    method: "PATCH",
+    body,
+    headers,
+    signal,
+    authenticated,
+    accessTokenOverride,
+  });
+}
+
+function shouldRetryIdempotentPost(error) {
   const status = error?.status ?? 0;
   return status === 0 || status === 500 || status === 503;
 }
@@ -158,11 +339,67 @@ function waitWithSignal(delayMs, signal) {
   });
 }
 
+async function postWithIdempotencyRetry(
+  path,
+  {
+    body,
+    headers,
+    idempotencyKey,
+    signal,
+    authenticated = false,
+    accessTokenOverride,
+    maxRetries = 2,
+    retryDelayMs = 250,
+  } = {},
+) {
+  const key = idempotencyKey || generateIdempotencyKey();
+  const mergedHeaders = {
+    ...headers,
+    "Idempotency-Key": key,
+  };
+
+  let attempt = 0;
+  while (true) {
+    try {
+      return await apiPost(path, {
+        body,
+        headers: mergedHeaders,
+        signal,
+        authenticated,
+        accessTokenOverride,
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+      if (attempt >= maxRetries || !shouldRetryIdempotentPost(error)) {
+        throw error;
+      }
+      const backoffMs = retryDelayMs * 2 ** attempt;
+      attempt += 1;
+      await waitWithSignal(backoffMs, signal);
+    }
+  }
+}
+
 export function fetchMovies({ q, status, sort, page, pageSize } = {}, options = {}) {
   return apiGet("/movies", {
     params: { q, status, sort, page, pageSize },
     signal: options.signal,
   });
+}
+
+export async function fetchAllMovies(options = {}) {
+  const pageSize = 100;
+  const firstPage = await fetchMovies({ page: 1, pageSize, sort: "title" }, options);
+  const movies = [...(firstPage?.data ?? [])];
+  const total = firstPage?.pagination?.total ?? movies.length;
+  const totalPages = Math.min(10, Math.ceil(total / pageSize));
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await fetchMovies({ page, pageSize, sort: "title" }, options);
+    movies.push(...(nextPage?.data ?? []));
+  }
+
+  return movies;
 }
 
 export function fetchMovie(movieId, options = {}) {
@@ -171,41 +408,197 @@ export function fetchMovie(movieId, options = {}) {
   });
 }
 
+export function fetchShowtimes(
+  { movieId, cinemaId, date, format, timeFrom, timeTo, page, pageSize } = {},
+  options = {},
+) {
+  return apiGet("/showtimes", {
+    params: { movieId, cinemaId, date, format, timeFrom, timeTo, page, pageSize },
+    signal: options.signal,
+  });
+}
+
+export function fetchCinemas({ page, pageSize, city } = {}, options = {}) {
+  return apiGet("/cinemas", {
+    params: { page, pageSize, city },
+    signal: options.signal,
+  });
+}
+
+export async function fetchAllCinemas(options = {}) {
+  const pageSize = 100;
+  const firstPage = await fetchCinemas({ page: 1, pageSize }, options);
+  const cinemas = [...(firstPage?.data ?? [])];
+  const total = firstPage?.pagination?.total ?? cinemas.length;
+  const totalPages = Math.min(10, Math.ceil(total / pageSize));
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const nextPage = await fetchCinemas({ page, pageSize }, options);
+    cinemas.push(...(nextPage?.data ?? []));
+  }
+
+  return cinemas;
+}
+
 export function fetchSeatMap(showtimeId, options = {}) {
   return apiGet(`/showtimes/${encodeURIComponent(showtimeId)}/seats`, {
     signal: options.signal,
   });
 }
 
-export async function createSeatHold(
+export function fetchCombos({ cinemaId, page, pageSize } = {}, options = {}) {
+  return apiGet("/combos", {
+    params: { cinemaId, page, pageSize },
+    signal: options.signal,
+  });
+}
+
+function resolveBookingAuthOptions({ accessToken, guestToken, lookupToken } = {}) {
+  const resolvedAccessToken = accessToken ?? inMemoryAccessToken;
+  if (resolvedAccessToken) {
+    return {
+      headers: {},
+      authenticated: true,
+      accessTokenOverride: resolvedAccessToken,
+    };
+  }
+  return {
+    headers: buildBookingAuthHeaders({ guestToken, lookupToken }),
+    authenticated: false,
+    accessTokenOverride: undefined,
+  };
+}
+
+export function createSeatHold(
   { showtimeId, seatIds, idempotencyKey, accessToken },
   options = {},
 ) {
-  const key = idempotencyKey || generateIdempotencyKey();
-  const maxRetries = options.maxRetries ?? 2;
-  const baseDelayMs = options.retryDelayMs ?? 250;
-  const headers = {
-    "Idempotency-Key": key,
-    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-  };
-  const payload = { showtimeId, seatIds };
+  const resolvedAccessToken = accessToken ?? inMemoryAccessToken;
+  return postWithIdempotencyRetry("/bookings/holds", {
+    body: { showtimeId, seatIds },
+    headers: {},
+    authenticated: Boolean(resolvedAccessToken),
+    accessTokenOverride: resolvedAccessToken || undefined,
+    idempotencyKey,
+    signal: options.signal,
+    maxRetries: options.maxRetries ?? 2,
+    retryDelayMs: options.retryDelayMs ?? 250,
+  });
+}
 
-  let attempt = 0;
-  while (true) {
-    try {
-      return await apiPost("/bookings/holds", {
-        body: payload,
-        headers,
-        signal: options.signal,
-      });
-    } catch (error) {
-      if (error?.name === "AbortError") throw error;
-      if (attempt >= maxRetries || !shouldRetryHoldError(error)) {
-        throw error;
-      }
-      const backoffMs = baseDelayMs * 2 ** attempt;
-      attempt += 1;
-      await waitWithSignal(backoffMs, options.signal);
-    }
-  }
+export function fetchBooking(bookingId, { accessToken, guestToken, lookupToken, signal } = {}) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken });
+  return apiGet(`/bookings/${encodeURIComponent(bookingId)}`, {
+    ...auth,
+    signal,
+  });
+}
+
+export function updateBooking(
+  bookingId,
+  { combos, contact },
+  { accessToken, guestToken, signal } = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
+  return apiPatch(`/bookings/${encodeURIComponent(bookingId)}`, {
+    body: { combos, contact },
+    ...auth,
+    signal,
+  });
+}
+
+export function createPaymentSession(
+  bookingId,
+  { idempotencyKey, accessToken, guestToken } = {},
+  options = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
+  return postWithIdempotencyRetry(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions`,
+    {
+      ...auth,
+      idempotencyKey,
+      signal: options.signal,
+      maxRetries: options.maxRetries ?? 2,
+      retryDelayMs: options.retryDelayMs ?? 250,
+    },
+  );
+}
+
+export function fetchPaymentSession(
+  bookingId,
+  paymentSessionId,
+  { accessToken, guestToken, signal } = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
+  return apiGet(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}`,
+    {
+      ...auth,
+      signal,
+    },
+  );
+}
+
+export function simulatePayment(
+  bookingId,
+  paymentSessionId,
+  { outcome, idempotencyKey, accessToken, guestToken } = {},
+  options = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
+  return postWithIdempotencyRetry(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/simulate`,
+    {
+      body: { outcome },
+      ...auth,
+      idempotencyKey,
+      signal: options.signal,
+      maxRetries: options.maxRetries ?? 2,
+      retryDelayMs: options.retryDelayMs ?? 250,
+    },
+  );
+}
+
+export function fetchBookingTickets(
+  bookingId,
+  { page, pageSize, accessToken, guestToken, lookupToken, signal } = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken });
+  return apiGet(`/bookings/${encodeURIComponent(bookingId)}/tickets`, {
+    params: { page, pageSize },
+    ...auth,
+    signal,
+  });
+}
+
+export function lookupBooking({ bookingCode, email }, options = {}) {
+  return apiPost("/bookings/lookup", {
+    body: { bookingCode, email },
+    signal: options.signal,
+  });
+}
+
+export function cancelBooking(
+  bookingId,
+  { idempotencyKey, accessToken, guestToken, lookupToken } = {},
+  options = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken });
+  return postWithIdempotencyRetry(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+    ...auth,
+    idempotencyKey,
+    signal: options.signal,
+    maxRetries: options.maxRetries ?? 2,
+    retryDelayMs: options.retryDelayMs ?? 250,
+  });
+}
+
+export function fetchMyBookings({ page, pageSize, accessToken } = {}, options = {}) {
+  return apiGet("/me/bookings", {
+    params: { page, pageSize },
+    authenticated: true,
+    accessTokenOverride: accessToken ?? inMemoryAccessToken ?? undefined,
+    signal: options.signal,
+  });
 }

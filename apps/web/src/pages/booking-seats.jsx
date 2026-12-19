@@ -37,6 +37,7 @@ import {
   shouldAcceptIncomingSeatMap,
 } from "../lib/seat-booking";
 import { isUuid } from "../lib/validation";
+import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 const BOOKING_STEPS = [
@@ -98,6 +99,7 @@ export function Component() {
   const { showtimeId = "" } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const { accessToken, user } = useAuth();
   const { state, dispatch } = useBooking();
   const isDocumentVisible = useDocumentVisibility();
 
@@ -129,7 +131,16 @@ export function Component() {
       type: BOOKING_ACTIONS.SET_SHOWTIME,
       showtimeId: normalizedShowtimeId,
     });
-  }, [dispatch, normalizedShowtimeId, validShowtimeId]);
+    if (location.state?.showtimeMeta) {
+      dispatch({
+        type: BOOKING_ACTIONS.SET_SHOWTIME_META,
+        meta: {
+          ...location.state.showtimeMeta,
+          id: normalizedShowtimeId,
+        },
+      });
+    }
+  }, [dispatch, location.state?.showtimeMeta, normalizedShowtimeId, validShowtimeId]);
 
   const activeHoldForShowtime =
     state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
@@ -209,11 +220,20 @@ export function Component() {
   // Đối chiếu ghế đang chọn với dữ liệu mới từ polling: giữ nguyên lựa chọn còn trống, chỉ loại bỏ ghế vừa mất.
   useEffect(() => {
     if (!seatMap?.seats || state.isSubmittingHold) return;
+    if (seatMap.cinemaId) {
+      dispatch({
+        type: BOOKING_ACTIONS.SET_SHOWTIME_META,
+        meta: {
+          id: normalizedShowtimeId,
+          cinemaId: seatMap.cinemaId,
+        },
+      });
+    }
     dispatch({
       type: BOOKING_ACTIONS.SYNC_SEAT_MAP,
       seats: seatMap.seats,
     });
-  }, [dispatch, seatMap, state.isSubmittingHold]);
+  }, [dispatch, normalizedShowtimeId, seatMap, state.isSubmittingHold]);
 
   // Đồng hồ đếm ngược thời gian giữ ghế và thời gian chờ rate-limit (429).
   const hasHoldExpiry = Boolean(activeHoldForShowtime?.booking?.expiresAt);
@@ -326,6 +346,7 @@ export function Component() {
           showtimeId: normalizedShowtimeId,
           seatIds: seatIdsToHold,
           idempotencyKey,
+          accessToken: accessToken || undefined,
         },
         { signal: controller.signal },
       );
@@ -730,11 +751,18 @@ export function Component() {
                 )}
               </dl>
 
-              {activeHoldForShowtime.guestToken && (
+              {user ? (
                 <p className="seat-security-note">
                   <ShieldCheck size={15} aria-hidden="true" />
-                  Phiên khách (guest token) đã được lưu trong bộ nhớ cho các bước kế tiếp.
+                  Đang đặt vé với tài khoản <strong>{user.fullName}</strong>; đơn sẽ được lưu vào Lịch sử đặt vé.
                 </p>
+              ) : (
+                activeHoldForShowtime.guestToken && (
+                  <p className="seat-security-note">
+                    <ShieldCheck size={15} aria-hidden="true" />
+                    Phiên khách (guest token) đã được lưu trong bộ nhớ cho các bước kế tiếp.
+                  </p>
+                )
               )}
 
               <div className="seat-summary-actions">
