@@ -59,26 +59,55 @@ export function Component() {
   const lookupToken =
     storedRecord?.lookupToken ?? matchingLookup?.lookupToken ?? null;
   const fromAccount = Boolean(location.state?.fromAccount);
+  const fromLookup = Boolean(location.state?.fromLookup);
+
+  // Chọn đúng một cơ chế xác thực theo nguồn truy cập/booking đang xem; không gửi lẫn hoặc tự fallback sang token khác.
+  const authMode = fromAccount
+    ? "account"
+    : fromLookup || Boolean(lookupToken)
+      ? "lookup"
+      : guestToken && !accessToken
+        ? "guest"
+        : accessToken
+          ? "account"
+          : null;
+
+  const authRequestOptions =
+    authMode === "account"
+      ? { authMode: "account", accessToken: accessToken || undefined }
+      : authMode === "lookup"
+        ? { authMode: "lookup", lookupToken }
+        : authMode === "guest"
+          ? { authMode: "guest", guestToken }
+          : {};
 
   const isCheckingAuth =
-    !guestToken && !lookupToken && authStatus === "checking";
+    authMode !== "lookup" &&
+    authMode !== "guest" &&
+    !guestToken &&
+    !lookupToken &&
+    authStatus === "checking";
   const canFetchWithCredentials = Boolean(
-    accessToken || guestToken || lookupToken || fromAccount,
+    authMode === "account"
+      ? accessToken || fromAccount
+      : authMode === "lookup"
+        ? lookupToken
+        : authMode === "guest"
+          ? guestToken
+          : false,
   );
 
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState(null);
   const cancelKeyRef = useRef(null);
 
-  const bookingQueryKey = ["booking-result", normalizedBookingId];
+  const bookingQueryKey = ["booking-result", normalizedBookingId, authMode ?? "none"];
 
   const bookingQuery = useQuery({
     queryKey: bookingQueryKey,
     queryFn: ({ signal }) =>
       fetchBooking(normalizedBookingId, {
-        accessToken: accessToken || undefined,
-        guestToken,
-        lookupToken,
+        ...authRequestOptions,
         signal,
       }),
     enabled: validBookingId && canFetchWithCredentials,
@@ -89,14 +118,12 @@ export function Component() {
   const isConfirmed = booking?.status === "confirmed";
 
   const ticketsQuery = useQuery({
-    queryKey: ["booking-tickets", normalizedBookingId],
+    queryKey: ["booking-tickets", normalizedBookingId, authMode ?? "none"],
     queryFn: ({ signal }) =>
       fetchBookingTickets(normalizedBookingId, {
         page: 1,
         pageSize: 50,
-        accessToken: accessToken || undefined,
-        guestToken,
-        lookupToken,
+        ...authRequestOptions,
         signal,
       }),
     enabled: Boolean(validBookingId && canFetchWithCredentials && isConfirmed),
@@ -110,9 +137,7 @@ export function Component() {
       }
       return cancelBooking(normalizedBookingId, {
         idempotencyKey: cancelKeyRef.current,
-        accessToken: accessToken || undefined,
-        guestToken,
-        lookupToken,
+        ...authRequestOptions,
       });
     },
     onSuccess: (updatedBooking) => {
@@ -121,6 +146,7 @@ export function Component() {
       setCancelError(null);
       queryClient.setQueryData(bookingQueryKey, updatedBooking);
       queryClient.removeQueries({ queryKey: ["booking-tickets", normalizedBookingId] });
+      queryClient.invalidateQueries({ queryKey: ["seat-map"] });
       dispatch({
         type: BOOKING_ACTIONS.SYNC_BOOKING,
         booking: updatedBooking,
@@ -149,9 +175,16 @@ export function Component() {
 
   return (
     <div className="container seat-booking-page">
-      <Link className="back-link" to={fromAccount ? "/account/bookings" : "/showtimes"}>
+      <Link
+        className="back-link"
+        to={fromAccount ? "/account/bookings" : fromLookup ? "/booking-lookup" : "/showtimes"}
+      >
         <ArrowLeft size={16} aria-hidden="true" />{" "}
-        {fromAccount ? "Quay lại lịch sử đặt vé" : "Quay lại lịch chiếu"}
+        {fromAccount
+          ? "Quay lại lịch sử đặt vé"
+          : fromLookup
+            ? "Quay lại tra cứu vé"
+            : "Quay lại lịch chiếu"}
       </Link>
 
       <div className="page-heading seat-page-heading">

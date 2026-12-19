@@ -72,6 +72,7 @@ export function Component() {
         page: 1,
         pageSize: 50,
         lookupToken,
+        authMode: "lookup",
         signal,
       }),
     enabled: Boolean(booking?.id && lookupToken && isConfirmed),
@@ -121,7 +122,7 @@ export function Component() {
       if (!booking?.id || !lookupToken) {
         throw new Error("Thiếu phiên tra cứu.");
       }
-      return fetchBooking(booking.id, { lookupToken });
+      return fetchBooking(booking.id, { lookupToken, authMode: "lookup" });
     },
     onSuccess: (latest) => {
       dispatch({
@@ -142,6 +143,7 @@ export function Component() {
       return cancelBooking(booking.id, {
         idempotencyKey: cancelKeyRef.current,
         lookupToken,
+        authMode: "lookup",
       });
     },
     onSuccess: (cancelledBooking) => {
@@ -150,6 +152,7 @@ export function Component() {
       setCancelError(null);
       setCancelSuccess(true);
       queryClient.removeQueries({ queryKey: ["lookup-tickets", cancelledBooking.id] });
+      queryClient.invalidateQueries({ queryKey: ["seat-map"] });
       dispatch({
         type: BOOKING_ACTIONS.UPDATE_LOOKUP_BOOKING,
         booking: cancelledBooking,
@@ -450,7 +453,10 @@ export function Component() {
 
               {booking.status === "confirmed" && (
                 <Button asChild variant="outline">
-                  <Link to={`/bookings/${encodeURIComponent(booking.id)}/success`}>
+                  <Link
+                    to={`/bookings/${encodeURIComponent(booking.id)}/success`}
+                    state={{ fromLookup: true }}
+                  >
                     Mở trang vé đầy đủ
                   </Link>
                 </Button>
