@@ -19,13 +19,30 @@ export function AuthProvider({ children }) {
     const identity = (value) => value?.user
       ? `${value.user.id}:${value.user.role}:${value.user.cinemaId ?? "all"}`
       : null;
-    const changedPrincipal = identity(sessionRef.current) !== identity(nextSession);
+    const previousIdentity = identity(sessionRef.current);
+    const nextIdentity = identity(nextSession);
+    const switchingAuthenticatedPrincipal =
+      previousIdentity !== null && previousIdentity !== nextIdentity;
     sessionRef.current = nextSession;
-    if (changedPrincipal) {
-      // Stop requests using the previous identity before installing a new token.
+
+    if (switchingAuthenticatedPrincipal) {
       setAccessToken(null);
       const transition = queryClient.cancelQueries().then(() => {
-        queryClient.clear();
+        queryClient.removeQueries({
+          predicate: (query) => {
+            const key = String(query.queryKey?.[0] ?? "");
+            return [
+              "account",
+              "my-bookings",
+              "account-booking-tickets",
+              "booking-result",
+              "booking-tickets",
+              "lookup-tickets",
+              "payment-session",
+              "booking-confirm-status",
+            ].includes(key);
+          },
+        });
         if (sessionRef.current !== nextSession) return;
         setAccessToken(nextSession?.accessToken ?? null);
         setSession(nextSession);
@@ -34,6 +51,7 @@ export function AuthProvider({ children }) {
       transitionRef.current = transition;
       return transition;
     }
+
     const transition = transitionRef.current.then(() => {
       if (sessionRef.current !== nextSession) return;
       setAccessToken(nextSession?.accessToken ?? null);

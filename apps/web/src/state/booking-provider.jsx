@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef } from "react";
-import { useAuth } from "./auth-context";
+import { useAuth } from "./auth-context.js";
 import {
+  BOOKING_ACTIONS,
   BookingContext,
   bookingReducer,
   createInitialBookingState,
@@ -20,9 +21,11 @@ export function BookingProvider({ children }) {
 
   useEffect(() => {
     if (identity === null) return;
-    if (identityRef.current !== identity) dispatch({ type: "booking/RESET" });
+    if (identityRef.current !== identity) {
+      dispatch({ type: BOOKING_ACTIONS.RESET_SESSION });
+    }
     identityRef.current = identity;
-  }, [identity]);
+  }, [dispatch, identity]);
 
   const value = useMemo(() => ({ state, dispatch }), [state]);
 

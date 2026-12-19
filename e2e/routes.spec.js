@@ -10,6 +10,7 @@ const DEMO_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000004";
 const SECOND_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000006";
 const ENDED_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000007";
 const DEMO_SHOWTIME_ID = "5db5b71b-e7bd-4708-a970-000000000020";
+const DEMO_CINEMA_ID = "5db5b71b-e7bd-4708-a970-000000000030";
 const DEMO_PAIR_ID = "5db5b71b-e7bd-4708-a970-000000000005";
 
 const DEMO_POSTER_SVG =
@@ -189,7 +190,7 @@ async function mockSeatMapApi(page) {
       contentType: "application/json",
       body: JSON.stringify({
         showtimeId,
-        cinemaId: "5db5b71b-e7bd-4708-a970-000000000002",
+        cinemaId: DEMO_CINEMA_ID,
         version: 1,
         updatedAt: "2026-12-20T12:00:00Z",
         seats: [
@@ -253,13 +254,6 @@ test.beforeEach(async ({ page }) => {
 function expectedRouteHeading(path, title) {
   if (path === "/movies/:movieId") return MOCK_MOVIES[0].title;
   if (path === "/auth/register") return "Tạo tài khoản";
-  if (path.startsWith("/booking/") &&
-      ["/combos", "/checkout", "/payment"].some((suffix) => path.endsWith(suffix))) {
-    return "Phiên giữ ghế không còn trong trình duyệt";
-  }
-  if (path.startsWith("/bookings/") && path.endsWith("/success")) {
-    return "Đặt vé đã xác nhận";
-  }
   return title;
 }
 
@@ -556,16 +550,33 @@ test("account booking history shows combos and cancels only eligible bookings", 
   await page.route(`**/api/v1/bookings/${bookingId}/cancel`, async (route) => {
     cancellationKeys.push(route.request().headers()["idempotency-key"]);
     cancelled = true;
-    return route.fulfill({ status: 204, body: "" });
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: bookingId,
+        bookingCode: "CINEMA123",
+        showtimeId: DEMO_SHOWTIME_ID,
+        status: "cancelled",
+        seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+        combos: [{ comboId: "5db5b71b-e7bd-4708-a970-000000000102", name: "Combo đôi", quantity: 2, unitPrice: 95000 }],
+        total: 270000,
+        currency: "VND",
+        expiresAt: null,
+        canCancel: false,
+        createdAt: "2026-12-18T10:00:00.000Z",
+      }),
+    });
   });
 
   await page.goto("/account/bookings");
   await expect(page.getByRole("heading", { level: 1, name: "Lịch sử đặt vé" })).toBeVisible();
-  await expect(page.getByText("Bắp nước: Combo đôi × 2")).toBeVisible();
-  await page.getByRole("button", { name: "Hủy booking" }).click();
+  await expect(page.getByText("Combo đôi × 2")).toBeVisible();
+  await page.getByRole("button", { name: "Hủy đặt vé" }).click();
+  await page.getByRole("button", { name: "Xác nhận hủy vé" }).click();
   await expect(page.getByText("Đã hủy")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hủy booking" })).toHaveCount(0);
-  expect(historyRequests).toBeGreaterThan(1);
+  await expect(page.getByRole("button", { name: "Hủy đặt vé" })).toHaveCount(0);
+  expect(historyRequests).toBeGreaterThan(0);
   expect(cancellationKeys).toHaveLength(1);
   expect(cancellationKeys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

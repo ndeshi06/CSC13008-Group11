@@ -20,6 +20,8 @@ function Brand() {
   );
 }
 export function PublicLayout() {
+  const { user } = useAuth();
+
   return (
     <>
       <a href="#main" className="skip-link">
@@ -34,6 +36,9 @@ export function PublicLayout() {
                 {label}
               </NavLink>
             ))}
+            {user && (
+              <NavLink to="/account/bookings">Lịch sử đặt vé</NavLink>
+            )}
           </nav>
           <AuthHeaderAction />
         </div>

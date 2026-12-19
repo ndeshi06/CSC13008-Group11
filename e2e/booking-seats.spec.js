@@ -124,6 +124,11 @@ test("scopes combos to the screening cinema and reuses the payment idempotency k
   });
   await page.route(`**/api/v1/bookings/${bookingId}/payment-sessions/*`, (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/simulate")) {
+      paymentStatus = "failed";
+      const id = path.split("/").at(-2);
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id, status: "failed", amount: 80_000, currency: "VND" }) });
+    }
     const id = path.split("/").at(-1);
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id, status: paymentStatus, amount: 80_000, currency: "VND" }) });
   });
@@ -135,15 +140,15 @@ test("scopes combos to the screening cinema and reuses the payment idempotency k
   await expect(page.getByRole("heading", { name: "Combo rạp Một" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Combo rạp Hai" })).toHaveCount(0);
   expect(comboRequests).toEqual([cinemaId]);
-  await page.getByRole("button", { name: "Tiếp tục nhập thông tin" }).click();
+  await page.getByRole("button", { name: /Bỏ qua & nhập thông tin/i }).click();
   await page.getByLabel("Họ và tên").fill("Test Customer");
   await page.getByLabel("Email nhận vé").fill("customer@example.test");
   await page.getByLabel("Số điện thoại").fill("0900000000");
-  await page.getByRole("button", { name: "Tiếp tục thanh toán" }).click();
+  await page.getByRole("button", { name: "Xác nhận thông tin & sang thanh toán" }).click();
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
-  await expect(page.getByRole("alert").first()).toContainText("Try again");
+  await expect(page.getByRole("alert").first()).toContainText("Hệ thống đang tạm gián đoạn");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Thanh toán mô phỏng" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Thanh toán", exact: true })).toBeVisible();
   const storedPaymentAttempt = await page.evaluate(() => {
     const key = Array.from({ length: window.sessionStorage.length }, (_, index) => window.sessionStorage.key(index))
       .find((item) => item?.startsWith("cinema:payment-idempotency:"));
@@ -152,15 +157,15 @@ test("scopes combos to the screening cinema and reuses the payment idempotency k
   expect(storedPaymentAttempt).toContain(paymentKeys[0]);
   expect(storedPaymentAttempt).not.toContain("e2e-guest-token");
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
-  await expect(page.getByText("Trạng thái thanh toán:")).toBeVisible();
-  await expect(page.getByText("pending", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Theo dõi & xác nhận thanh toán" })).toBeVisible();
+  await expect(page.getByText("Đang chờ thanh toán", { exact: true }).first()).toBeVisible();
   expect(paymentKeys).toHaveLength(2);
   expect(paymentKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);
   expect(paymentKeys[1]).toBe(paymentKeys[0]);
-  await page.getByRole("button", { name: "Mô phỏng thất bại" }).click();
-  await expect(page.getByText("failed", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Thử thanh toán lại" }).click();
-  await expect(page.getByText("pending", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Mô phỏng thanh toán thất bại" }).click();
+  await expect(page.getByRole("heading", { name: "Thanh toán không thành công" })).toBeVisible();
+  await page.getByRole("button", { name: "Tạo phiên thanh toán mới" }).click();
+  await expect(page.getByText("Đang chờ thanh toán", { exact: true }).first()).toBeVisible();
   expect(paymentKeys).toHaveLength(3);
   expect(paymentKeys[2]).not.toBe(paymentKeys[1]);
 });
@@ -290,7 +295,7 @@ test("renders API seat statuses, toggles multiple & couple seats, blocks unavail
   // Chuyển sang bước 2 rồi quay lại bước 1 vẫn giữ được trạng thái activeHold trong bộ nhớ
   await page.getByRole("link", { name: /Tiếp tục chọn bắp nước/i }).click();
   await expect(page).toHaveURL(`/booking/${SHOWTIME_ID}/combos`);
-  await page.getByRole("button", { name: "Quay lại ghế" }).click();
+  await page.getByRole("link", { name: "Quay lại chọn ghế" }).first().click();
   await expect(page.getByText("CNM8A24B")).toBeVisible();
 });
 

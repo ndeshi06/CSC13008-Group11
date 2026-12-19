@@ -37,7 +37,7 @@ export async function lockInventory(trx, showtimeId) {
     .orderBy('seat_id').forUpdate().select('seat_id');
 
   // now() would use the transaction start, before any wait for another hold.
-  const { rows: [{ at }] } = await trx.raw("select date_trunc('milliseconds', clock_timestamp()) as at");
+  const { rows: [{ at }] } = await trx.raw("select clock_timestamp() as at");
   if (showtime.starts_at <= at) throw new BookingError('NOT_FOUND', 'Showtime has started.');
   return at;
 }
