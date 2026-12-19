@@ -26,6 +26,7 @@ export const BOOKING_ACTIONS = {
   SET_LOOKUP_RESULT: "booking/SET_LOOKUP_RESULT",
   UPDATE_LOOKUP_BOOKING: "booking/UPDATE_LOOKUP_BOOKING",
   CLEAR_LOOKUP_RESULT: "booking/CLEAR_LOOKUP_RESULT",
+  RESET: "booking/RESET",
   RESET_SESSION: "booking/RESET_SESSION",
 };
 
@@ -85,6 +86,9 @@ function upsertBookingRecord(records, booking, extra = {}) {
 
 export function bookingReducer(state, action) {
   switch (action.type) {
+    case BOOKING_ACTIONS.RESET:
+      return createInitialBookingState();
+
     case BOOKING_ACTIONS.SET_SHOWTIME: {
       const nextShowtimeId = action.showtimeId ?? null;
       if (state.showtimeId === nextShowtimeId) {

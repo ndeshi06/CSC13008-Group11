@@ -20,10 +20,10 @@
     "lint": "npm run lint --workspaces --if-present",
     "test:web": "npm run test --workspace @cinema/web",
     "test:e2e": "playwright test",
-    "test:e2e:integration": "playwright test --config=playwright.integration.config.js",
-    "contract:lint": "redocly lint docs/api/openapi.json",
-    "test:api": "npm run test:api --workspace @cinema/api && node --test services/api/test/seat-rules.test.js services/payment/test/health.test.js services/notification/test/health.test.js",
-    "test:db": "node --test services/api/test/database.test.js"
+    "contract:lint": "redocly lint docs/api/openapi.json docs/api/payment-openapi.json docs/api/notification-openapi.json",
+    "test:api": "npm run test:api --workspace @cinema/api && node --test services/api/test/seat-rules.test.js services/payment/test/health.test.js services/payment/test/payment-service.test.js services/notification/test/health.test.js",
+    "test:db": "node --test services/api/test/database.test.js",
+    "test:e2e:integration": "playwright test --config=playwright.integration.config.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

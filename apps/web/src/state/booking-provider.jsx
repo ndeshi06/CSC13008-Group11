@@ -8,22 +8,24 @@ import {
 } from "./booking-store.js";
 
 export function BookingProvider({ children }) {
-  const { user } = useAuth();
   const [state, dispatch] = useReducer(
     bookingReducer,
     undefined,
     createInitialBookingState,
   );
-  const previousUserIdRef = useRef(user?.id ?? null);
+  const { user, status } = useAuth();
+  const identityRef = useRef(null);
+  const identity = status === "authenticated" && user
+    ? `${user.id}:${user.role}:${user.cinemaId ?? "all"}`
+    : status === "anonymous" ? "anonymous" : null;
 
-  // Cô lập hoàn toàn phiên đặt vé khi đổi tài khoản hoặc đăng xuất để không lẫn guest/customer state.
   useEffect(() => {
-    const currentUserId = user?.id ?? null;
-    if (previousUserIdRef.current !== currentUserId) {
-      previousUserIdRef.current = currentUserId;
+    if (identity === null) return;
+    if (identityRef.current !== identity) {
       dispatch({ type: BOOKING_ACTIONS.RESET_SESSION });
     }
-  }, [user?.id]);
+    identityRef.current = identity;
+  }, [dispatch, identity]);
 
   const value = useMemo(() => ({ state, dispatch }), [state]);
 

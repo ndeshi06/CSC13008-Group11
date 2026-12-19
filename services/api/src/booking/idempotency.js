@@ -5,9 +5,9 @@ function digest(value) {
   return createHash('sha256').update(value).digest();
 }
 
-export async function claimHoldKey(trx, idempotencyKey, showtimeId, seatIds) {
+export async function claimHoldKey(trx, idempotencyKey, showtimeId, seatIds, userId = null) {
   const keyHash = digest(idempotencyKey.toLowerCase());
-  const requestHash = digest(JSON.stringify({ showtimeId, seatIds: seatIds.toSorted() }));
+  const requestHash = digest(JSON.stringify({ showtimeId, seatIds: seatIds.toSorted(), userId }));
   const bookingId = randomUUID();
   const records = () => trx('hold_idempotency_keys').where({ key_hash: keyHash });
 

@@ -125,6 +125,8 @@ jobs:
     env:
       COMPOSE_PROJECT_NAME: core-db-ci
       CORE_DB_PASSWORD: ci_test_only
+      PAYMENT_DB_PASSWORD: ci_test_only
+      NOTIFICATION_DB_PASSWORD: ci_test_only
       CORE_DB_PORT: "55432"
 
     steps:

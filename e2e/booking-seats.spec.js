@@ -68,11 +68,107 @@ function buildDemoSeats() {
 function buildSeatMapPayload(seats = buildDemoSeats(), version = 1) {
   return {
     showtimeId: SHOWTIME_ID,
+    cinemaId: "5db5b71b-e7bd-4708-a970-000000000002",
     version,
     updatedAt: "2026-12-20T12:00:00Z",
     seats,
   };
 }
+
+test("scopes combos to the screening cinema and reuses the payment idempotency key after a 503", async ({ page }) => {
+  const bookingId = "8b04a1bc-af8f-4f20-86c4-542c4f910004";
+  const sessionId = "8b04a1bc-af8f-4f20-86c4-542c4f910005";
+  const retrySessionId = "8b04a1bc-af8f-4f20-86c4-542c4f910006";
+  const cinemaId = "5db5b71b-e7bd-4708-a970-000000000002";
+  const comboRequests = [];
+  const paymentKeys = [];
+  let createAttempts = 0;
+  let paymentStatus = "pending";
+
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify(buildSeatMapPayload()),
+  }));
+  await page.route("**/api/v1/bookings/holds", (route) => route.fulfill({
+    status: 201, contentType: "application/json", body: JSON.stringify({
+      booking: { id: bookingId, bookingCode: "CINEMA8A24", showtimeId: SHOWTIME_ID, status: "held", seatIds: [SEAT_A1], combos: [], total: 80_000, currency: "VND", expiresAt: new Date(Date.now() + 300_000).toISOString(), canCancel: true, createdAt: new Date().toISOString() },
+      guestToken: "e2e-guest-token",
+    }),
+  }));
+  await page.route("**/api/v1/combos**", (route) => {
+    const url = new URL(route.request().url());
+    comboRequests.push(url.searchParams.get("cinemaId"));
+    const data = url.searchParams.get("cinemaId") === cinemaId
+      ? [{ id: "combo-cinema-one", name: "Combo rạp Một", description: "Dành cho rạp Một", price: 50_000 }]
+      : [{ id: "combo-cinema-two", name: "Combo rạp Hai", description: "Dành cho rạp Hai", price: 60_000 }];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data, pagination: { page: 1, pageSize: 50, total: 1 } }) });
+  });
+  await page.route(`**/api/v1/bookings/${bookingId}`, (route) => {
+    if (route.request().method() === "PATCH") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: bookingId, bookingCode: "CINEMA8A24", showtimeId: SHOWTIME_ID, status: "pending_payment", seatIds: [SEAT_A1], total: 80_000, currency: "VND", expiresAt: new Date(Date.now() + 300_000).toISOString() }) });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: bookingId, status: "pending_payment" }) });
+  });
+  await page.route(`**/api/v1/bookings/${bookingId}/payment-sessions`, (route) => {
+    paymentKeys.push(route.request().headers()["idempotency-key"]);
+    createAttempts += 1;
+    if (createAttempts === 1) {
+      // Core committed this pending session before its downstream call timed out.
+      paymentStatus = "pending";
+      return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE", message: "Try again" } }) });
+    }
+    const currentSessionId = createAttempts === 3 ? retrySessionId : sessionId;
+    paymentStatus = "pending";
+    return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: currentSessionId, status: "pending", amount: 80_000, currency: "VND" }) });
+  });
+  await page.route(`**/api/v1/bookings/${bookingId}/payment-sessions/${sessionId}/simulate`, (route) => {
+    paymentStatus = "failed";
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: sessionId, status: "failed", amount: 80_000, currency: "VND" }) });
+  });
+  await page.route(`**/api/v1/bookings/${bookingId}/payment-sessions/*`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/simulate")) {
+      paymentStatus = "failed";
+      const id = path.split("/").at(-2);
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id, status: "failed", amount: 80_000, currency: "VND" }) });
+    }
+    const id = path.split("/").at(-1);
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id, status: paymentStatus, amount: 80_000, currency: "VND" }) });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+  await page.getByRole("button", { name: /^Ghế A1,/ }).click();
+  await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
+  await page.getByRole("link", { name: /Tiếp tục chọn bắp nước/i }).click();
+  await expect(page.getByRole("heading", { name: "Combo rạp Một" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Combo rạp Hai" })).toHaveCount(0);
+  expect(comboRequests).toEqual([cinemaId]);
+  await page.getByRole("button", { name: /Bỏ qua & nhập thông tin/i }).click();
+  await page.getByLabel("Họ và tên").fill("Test Customer");
+  await page.getByLabel("Email nhận vé").fill("customer@example.test");
+  await page.getByLabel("Số điện thoại").fill("0900000000");
+  await page.getByRole("button", { name: "Xác nhận thông tin & sang thanh toán" }).click();
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
+  await expect(page.getByRole("alert").first()).toContainText("Hệ thống đang tạm gián đoạn");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Thanh toán", exact: true })).toBeVisible();
+  const storedPaymentAttempt = await page.evaluate(() => {
+    const key = Array.from({ length: window.sessionStorage.length }, (_, index) => window.sessionStorage.key(index))
+      .find((item) => item?.startsWith("cinema:payment-idempotency:"));
+    return key ? window.sessionStorage.getItem(key) : null;
+  });
+  expect(storedPaymentAttempt).toContain(paymentKeys[0]);
+  expect(storedPaymentAttempt).not.toContain("e2e-guest-token");
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
+  await expect(page.getByRole("heading", { name: "Theo dõi & xác nhận thanh toán" })).toBeVisible();
+  await expect(page.getByText("Đang chờ thanh toán", { exact: true }).first()).toBeVisible();
+  expect(paymentKeys).toHaveLength(2);
+  expect(paymentKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(paymentKeys[1]).toBe(paymentKeys[0]);
+  await page.getByRole("button", { name: "Mô phỏng thanh toán thất bại" }).click();
+  await expect(page.getByRole("heading", { name: "Thanh toán không thành công" })).toBeVisible();
+  await page.getByRole("button", { name: "Tạo phiên thanh toán mới" }).click();
+  await expect(page.getByText("Đang chờ thanh toán", { exact: true }).first()).toBeVisible();
+  expect(paymentKeys).toHaveLength(3);
+  expect(paymentKeys[2]).not.toBe(paymentKeys[1]);
+});
 
 test("renders API seat statuses, toggles multiple & couple seats, blocks unavailable seats and holds with Idempotency-Key", async ({
   page,
@@ -122,6 +218,17 @@ test("renders API seat statuses, toggles multiple & couple seats, blocks unavail
       }),
     });
   });
+
+  await page.route("**/api/v1/combos**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [],
+        pagination: { page: 1, pageSize: 50, total: 0 },
+      }),
+    }),
+  );
 
   await page.goto(`/booking/${SHOWTIME_ID}/seats`);
 
@@ -188,7 +295,7 @@ test("renders API seat statuses, toggles multiple & couple seats, blocks unavail
   // Chuyển sang bước 2 rồi quay lại bước 1 vẫn giữ được trạng thái activeHold trong bộ nhớ
   await page.getByRole("link", { name: /Tiếp tục chọn bắp nước/i }).click();
   await expect(page).toHaveURL(`/booking/${SHOWTIME_ID}/combos`);
-  await page.getByRole("link", { name: "1. Chọn ghế" }).click();
+  await page.getByRole("link", { name: "Quay lại chọn ghế" }).first().click();
   await expect(page.getByText("CNM8A24B")).toBeVisible();
 });
 

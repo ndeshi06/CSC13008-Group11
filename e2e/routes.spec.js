@@ -11,7 +11,6 @@ const SECOND_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000006";
 const ENDED_MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000007";
 const DEMO_SHOWTIME_ID = "5db5b71b-e7bd-4708-a970-000000000020";
 const DEMO_CINEMA_ID = "5db5b71b-e7bd-4708-a970-000000000030";
-const DEMO_ROOM_ID = "5db5b71b-e7bd-4708-a970-000000000031";
 const DEMO_PAIR_ID = "5db5b71b-e7bd-4708-a970-000000000005";
 
 const DEMO_POSTER_SVG =
@@ -19,6 +18,52 @@ const DEMO_POSTER_SVG =
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="100%" height="100%" fill="#183e39"/><text x="50%" y="50%" fill="#f8f9f5" font-size="36" text-anchor="middle" font-family="sans-serif">CINEMA</text></svg>',
   );
+
+async function mockApplicationApi(page) {
+  await page.route("**/api/v1/**", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    const routePath = new URL(page.url()).pathname;
+    const role = routePath.startsWith("/admin")
+      ? "admin"
+      : routePath.startsWith("/manager")
+        ? "manager"
+        : routePath.startsWith("/staff")
+          ? "staff"
+          : "customer";
+    const user = {
+      id: "5db5b71b-e7bd-4708-a970-000000000001",
+      fullName: "E2E Customer",
+      email: "e2e@example.test",
+      role,
+      cinemaId: role === "manager" || role === "staff"
+        ? "5db5b71b-e7bd-4708-a970-000000000002"
+        : null,
+      emailVerified: true,
+    };
+    let body = {
+      data: [],
+      pagination: {
+        page: Number(requestUrl.searchParams.get("page") ?? 1),
+        pageSize: Number(requestUrl.searchParams.get("pageSize") ?? 20),
+        total: 0,
+      },
+    };
+
+    if (requestUrl.pathname === "/api/v1/auth/refresh") {
+      body = { accessToken: "e2e-access-token", expiresIn: 900, user };
+    } else if (requestUrl.pathname === "/api/v1/me") {
+      body = user;
+    } else if (requestUrl.pathname === "/api/v1/reports/summary") {
+      body = { revenue: 0, ticketsSold: 0, occupancyRate: 0 };
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+}
 
 const MOCK_MOVIES = [
   {
@@ -191,94 +236,6 @@ async function mockSeatMapApi(page) {
   });
 }
 
-async function mockShowtimesAndAccountApis(page) {
-  await page.route("**/api/v1/auth/refresh", async (route) => {
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        accessToken: "e2e-route-access-token",
-        expiresIn: 900,
-        user: {
-          id: "5db5b71b-e7bd-4708-a970-000000000001",
-          fullName: "E2E Customer",
-          email: "e2e@example.test",
-          role: "customer",
-          emailVerified: true,
-          cinemaId: null,
-          isActive: true,
-        },
-      }),
-    });
-  });
-
-  await page.route("**/api/v1/cinemas**", async (route) => {
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        data: [
-          {
-            id: DEMO_CINEMA_ID,
-            name: "Cinema Quận 1",
-            address: "123 Lê Lợi, Quận 1",
-            city: "TP.HCM",
-          },
-        ],
-        pagination: { page: 1, pageSize: 100, total: 1 },
-      }),
-    });
-  });
-
-  await page.route("**/api/v1/showtimes**", async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (pathname.endsWith("/seats")) return route.fallback();
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        data: [
-          {
-            id: DEMO_SHOWTIME_ID,
-            movieId: DEMO_MOVIE_ID,
-            cinemaId: DEMO_CINEMA_ID,
-            roomId: DEMO_ROOM_ID,
-            roomName: "Phòng 01",
-            startsAt: "2026-12-20T12:00:00Z",
-            endsAt: "2026-12-20T13:45:00Z",
-            format: "2D",
-            status: "on_sale",
-            fromPrice: 80000,
-          },
-        ],
-        pagination: { page: 1, pageSize: 20, total: 1 },
-      }),
-    });
-  });
-
-  await page.route("**/api/v1/combos**", async (route) => {
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        data: [],
-        pagination: { page: 1, pageSize: 50, total: 0 },
-      }),
-    });
-  });
-
-  await page.route("**/api/v1/me/bookings**", async (route) => {
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        data: [],
-        pagination: { page: 1, pageSize: 10, total: 0 },
-      }),
-    });
-  });
-}
-
 const routes = [
   ...customerPages.map((p) => ["/" + p.path, p.title]),
   ...[
@@ -290,6 +247,16 @@ const routes = [
   ),
 ];
 
+test.beforeEach(async ({ page }) => {
+  await mockApplicationApi(page);
+});
+
+function expectedRouteHeading(path, title) {
+  if (path === "/movies/:movieId") return MOCK_MOVIES[0].title;
+  if (path === "/auth/register") return "Tạo tài khoản";
+  return title;
+}
+
 for (const [path, title] of routes) {
   test(`direct route and reload: ${path}`, async ({ page }) => {
     const errors = [];
@@ -298,11 +265,9 @@ for (const [path, title] of routes) {
       if (m.type() === "error") errors.push(m.text());
     });
     await mockMoviesApi(page);
-    await mockShowtimesAndAccountApis(page);
     await mockSeatMapApi(page);
 
-    const expectedHeading =
-      path === "/movies/:movieId" ? MOCK_MOVIES[0].title : title;
+    const expectedHeading = expectedRouteHeading(path, title);
 
     await page.goto(
       path
@@ -320,6 +285,411 @@ for (const [path, title] of routes) {
     expect(errors).toEqual([]);
   });
 }
+
+test("admin can open a scoped booking detail from the operations list", async ({ page }) => {
+  const bookingId = "5db5b71b-e7bd-4708-a970-000000000099";
+  let cancelled = false;
+  let cancellationKey = "";
+  await page.route("**/api/v1/management/bookings**", async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === "POST") {
+      cancelled = true;
+      cancellationKey = route.request().headers()["idempotency-key"];
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ id: bookingId, bookingCode: "CNM12345", status: "cancelled" }),
+      });
+    }
+    const bookingStatus = cancelled ? "cancelled" : "confirmed";
+    const body = url.pathname.endsWith(`/${bookingId}`)
+      ? {
+        booking: {
+          id: bookingId,
+          bookingCode: "CNM12345",
+          showtimeId: DEMO_SHOWTIME_ID,
+          status: bookingStatus,
+          seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+          combos: [{ comboId: "5db5b71b-e7bd-4708-a970-000000000011", name: "Combo đôi", quantity: 1, unitPrice: 120000 }],
+          total: 215000,
+          currency: "VND",
+          expiresAt: null,
+          canCancel: !cancelled,
+          createdAt: "2026-12-20T12:00:00Z",
+        },
+        showtime: {
+          movieTitle: "Chuyến tàu đêm",
+          cinemaId: "5db5b71b-e7bd-4708-a970-000000000002",
+          roomId: "5db5b71b-e7bd-4708-a970-000000000003",
+          roomName: "Phòng 1",
+          startsAt: "2026-12-22T12:00:00Z",
+          endsAt: "2026-12-22T14:00:00Z",
+          format: "2D",
+          status: "on_sale",
+        },
+        seats: [{
+          id: "5db5b71b-e7bd-4708-a970-000000000010",
+          label: "A1",
+          type: "standard",
+          ticketId: "5db5b71b-e7bd-4708-a970-000000000012",
+          checkedInAt: null,
+        }],
+      }
+      : {
+        data: [{
+          id: bookingId,
+          bookingCode: "CNM12345",
+          showtimeId: DEMO_SHOWTIME_ID,
+          status: bookingStatus,
+          seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+          combos: [],
+          total: 215000,
+          currency: "VND",
+          expiresAt: null,
+          canCancel: !cancelled,
+          createdAt: "2026-12-20T12:00:00Z",
+        }],
+        pagination: { page: 1, pageSize: 20, total: 1 },
+      };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+
+  await page.goto("/admin/bookings");
+  await expect(page.getByRole("heading", { level: 1, name: "Quản lý đặt chỗ" })).toBeVisible();
+  await page.getByRole("button", { name: "Xem chi tiết" }).click();
+  await expect(page.getByRole("heading", { level: 3, name: "Chuyến tàu đêm" })).toBeVisible();
+  await expect(page.getByText("A1 · standard · chưa check-in")).toBeVisible();
+  await expect(page.getByText("Combo đôi × 1 · 120.000 đ")).toBeVisible();
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Hủy booking" }).click();
+  await expect.poll(() => cancelled).toBe(true);
+  await expect.poll(() => cancellationKey).toMatch(/^[0-9a-f-]{36}$/i);
+  await expect(page.getByRole("button", { name: "Hủy booking" })).toHaveCount(0);
+});
+
+test("admin can create a movie genre with the structured workspace form", async ({ page }) => {
+  const created = [];
+  await page.route("**/api/v1/admin/genres**", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      created.push(body);
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "genre-1", ...body }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], pagination: { page: 1, pageSize: 20, total: 0 } }),
+    });
+  });
+
+  await page.goto("/admin/genres");
+  await page.getByText("Thêm thể loại", { exact: true }).click();
+  await page.getByLabel("Tên thể loại").fill("Khoa học viễn tưởng");
+  await page.getByRole("button", { name: "Tạo mới" }).click();
+  await expect.poll(() => created).toEqual([{ name: "Khoa học viễn tưởng" }]);
+  await expect(page.getByRole("status").filter({ hasText: "Đã lưu thay đổi." })).toBeVisible();
+});
+
+test("manager creates a showtime from scoped cinema and room choices", async ({ page }) => {
+  const cinemaId = "5db5b71b-e7bd-4708-a970-000000000002";
+  const movieId = "5db5b71b-e7bd-4708-a970-000000000004";
+  const roomId = "5db5b71b-e7bd-4708-a970-000000000003";
+  let createdPayload;
+  await page.route("**/api/v1/movies**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ data: [{ id: movieId, title: "Chuyến tàu đêm", status: "now_showing" }], pagination: { page: 1, pageSize: 100, total: 1 } }),
+  }));
+  await page.route("**/api/v1/cinemas**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ data: [{ id: cinemaId, name: "Rạp Quận 1" }], pagination: { page: 1, pageSize: 100, total: 1 } }),
+  }));
+  await page.route("**/api/v1/management/rooms**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ data: [{ id: roomId, cinemaId, name: "Phòng 1", supportedFormats: ["2D"], isActive: true }], pagination: { page: 1, pageSize: 100, total: 1 } }),
+  }));
+  await page.route("**/api/v1/management/showtimes**", async (route) => {
+    if (route.request().method() === "POST") {
+      createdPayload = route.request().postDataJSON();
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "showtime-1" }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], pagination: { page: 1, pageSize: 20, total: 0 } }),
+    });
+  });
+
+  await page.goto("/manager/showtimes");
+  await page.getByText("Lập suất chiếu nháp", { exact: true }).click();
+  await page.getByLabel("Phim").selectOption(movieId);
+  await expect(page.getByLabel("Cụm rạp")).toHaveValue(cinemaId);
+  await page.getByLabel("Phòng chiếu").selectOption(roomId);
+  await page.getByLabel("Giờ bắt đầu").fill("2026-12-23T20:00");
+  await page.getByLabel("Định dạng").selectOption("2D");
+  await page.getByRole("button", { name: "Tạo suất chiếu" }).click();
+  await expect.poll(() => createdPayload?.roomId).toBe(roomId);
+  await expect.poll(() => createdPayload?.cinemaId).toBe(cinemaId);
+  expect(Number.isNaN(Date.parse(createdPayload.startsAt))).toBe(false);
+  await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật suất chiếu." })).toBeVisible();
+});
+
+test("admin builds a room seat layout by row using labeled controls", async ({ page }) => {
+  const roomId = "5db5b71b-e7bd-4708-a970-000000000003";
+  const cinemaId = "5db5b71b-e7bd-4708-a970-000000000002";
+  let savedLayout;
+  await page.route("**/api/v1/admin/rooms**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/seats")) {
+      if (route.request().method() === "PUT") {
+        savedLayout = route.request().postDataJSON();
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ roomId, seats: savedLayout.seats }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ roomId, seats: [] }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [{ id: roomId, cinemaId, name: "Phòng 1", supportedFormats: ["2D"], isActive: true }],
+        pagination: { page: 1, pageSize: 20, total: 1 },
+      }),
+    });
+  });
+
+  await page.goto("/admin/rooms");
+  await page.getByRole("button", { name: "Sửa" }).click();
+  await page.getByText("Thay sơ đồ ghế", { exact: true }).click();
+  await page.getByRole("button", { name: "Thêm dãy ghế" }).click();
+  await page.getByLabel("Hàng dãy 1").fill("A");
+  await page.getByLabel("Số ghế đầu tiên dãy 1").fill("1");
+  await page.getByLabel("Số ghế dãy 1").fill("10");
+  await page.getByLabel("Loại ghế dãy 1").selectOption("standard");
+  await page.getByRole("button", { name: "Lưu sơ đồ ghế" }).click();
+  await expect.poll(() => savedLayout?.seats.length).toBe(10);
+  expect(savedLayout.roomId).toBe(roomId);
+  expect(savedLayout.seats[0]).toMatchObject({ row: "A", number: 1, type: "standard", pairId: null, isActive: true });
+});
+
+test("admin keeps disabled seats disabled when saving another row", async ({ page }) => {
+  const roomId = "5db5b71b-e7bd-4708-a970-000000000003";
+  const cinemaId = "5db5b71b-e7bd-4708-a970-000000000002";
+  let savedLayout;
+  await page.route("**/api/v1/admin/rooms**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/seats")) {
+      if (route.request().method() === "PUT") {
+        savedLayout = route.request().postDataJSON();
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ roomId, seats: savedLayout.seats }) });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ roomId, seats: [
+          { id: "5db5b71b-e7bd-4708-a970-000000000011", row: "A", number: 1, type: "standard", pairId: null, isActive: false },
+          { id: "5db5b71b-e7bd-4708-a970-000000000012", row: "A", number: 2, type: "standard", pairId: null, isActive: true },
+        ] }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [{ id: roomId, cinemaId, name: "Phòng 1", supportedFormats: ["2D"], isActive: true }],
+        pagination: { page: 1, pageSize: 20, total: 1 },
+      }),
+    });
+  });
+
+  await page.goto("/admin/rooms");
+  await page.getByRole("button", { name: "Sửa" }).click();
+  await page.getByText("Thay sơ đồ ghế", { exact: true }).click();
+  const activeControls = page.getByLabel("Ghế đang hoạt động");
+  await expect(activeControls).toHaveCount(2);
+  await expect(activeControls.nth(0)).not.toBeChecked();
+  await expect(activeControls.nth(1)).toBeChecked();
+  await page.getByRole("button", { name: "Thêm dãy ghế" }).click();
+  await page.getByLabel("Hàng dãy 3").fill("B");
+  await page.getByLabel("Số ghế đầu tiên dãy 3").fill("1");
+  await page.getByLabel("Số ghế dãy 3").fill("2");
+  await page.getByRole("button", { name: "Lưu sơ đồ ghế" }).click();
+
+  await expect.poll(() => savedLayout?.seats.length).toBe(4);
+  expect(savedLayout.seats.find((seat) => seat.row === "A" && seat.number === 1).isActive).toBe(false);
+  expect(savedLayout.seats.find((seat) => seat.row === "A" && seat.number === 2).isActive).toBe(true);
+  expect(savedLayout.seats.filter((seat) => seat.row === "B").every((seat) => seat.isActive)).toBe(true);
+});
+
+test("account booking history shows combos and cancels only eligible bookings", async ({ page }) => {
+  const bookingId = "5db5b71b-e7bd-4708-a970-000000000101";
+  let cancelled = false;
+  let historyRequests = 0;
+  const cancellationKeys = [];
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.route("**/api/v1/me/bookings*", async (route) => {
+    historyRequests += 1;
+    const booking = {
+      id: bookingId,
+      bookingCode: "CINEMA123",
+      showtimeId: DEMO_SHOWTIME_ID,
+      status: cancelled ? "cancelled" : "confirmed",
+      seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+      combos: [{ comboId: "5db5b71b-e7bd-4708-a970-000000000102", name: "Combo đôi", quantity: 2, unitPrice: 95000 }],
+      total: 270000,
+      currency: "VND",
+      expiresAt: null,
+      canCancel: !cancelled,
+      createdAt: "2026-12-18T10:00:00.000Z",
+    };
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [booking], pagination: { page: 1, pageSize: 10, total: 1 } }),
+    });
+  });
+  await page.route(`**/api/v1/bookings/${bookingId}/cancel`, async (route) => {
+    cancellationKeys.push(route.request().headers()["idempotency-key"]);
+    cancelled = true;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: bookingId,
+        bookingCode: "CINEMA123",
+        showtimeId: DEMO_SHOWTIME_ID,
+        status: "cancelled",
+        seatIds: ["5db5b71b-e7bd-4708-a970-000000000010"],
+        combos: [{ comboId: "5db5b71b-e7bd-4708-a970-000000000102", name: "Combo đôi", quantity: 2, unitPrice: 95000 }],
+        total: 270000,
+        currency: "VND",
+        expiresAt: null,
+        canCancel: false,
+        createdAt: "2026-12-18T10:00:00.000Z",
+      }),
+    });
+  });
+
+  await page.goto("/account/bookings");
+  await expect(page.getByRole("heading", { level: 1, name: "Lịch sử đặt vé" })).toBeVisible();
+  await expect(page.getByText("Combo đôi × 2")).toBeVisible();
+  await page.getByRole("button", { name: "Hủy đặt vé" }).click();
+  await page.getByRole("button", { name: "Xác nhận hủy vé" }).click();
+  await expect(page.getByText("Đã hủy")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hủy đặt vé" })).toHaveCount(0);
+  expect(historyRequests).toBeGreaterThan(0);
+  expect(cancellationKeys).toHaveLength(1);
+  expect(cancellationKeys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("switches account identities in one tab without reusing the previous profile cache", async ({ page }) => {
+  await page.unroute("**/api/v1/**");
+  const users = {
+    "first@example.test": { id: "user-first", fullName: "First User", email: "first@example.test", role: "customer", emailVerified: true },
+    "second@example.test": { id: "user-second", fullName: "Second User", email: "second@example.test", role: "customer", emailVerified: true },
+  };
+  const requests = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const body = request.postDataJSON?.() ?? {};
+    let status = 200;
+    let payload = {};
+    if (url.pathname === "/api/v1/auth/refresh") {
+      status = 401;
+      payload = { error: { code: "UNAUTHENTICATED", message: "No session" } };
+    } else if (url.pathname === "/api/v1/auth/login") {
+      const user = users[body.email];
+      payload = { accessToken: `token-${body.email}`, expiresIn: 900, user };
+    } else if (url.pathname === "/api/v1/auth/logout") {
+      status = 204;
+    } else if (url.pathname === "/api/v1/me") {
+      const token = request.headers().authorization;
+      const user = Object.values(users).find((item) => token === `Bearer token-${item.email}`);
+      requests.push({ token, email: user?.email });
+      payload = user;
+    }
+    await route.fulfill({ status, contentType: "application/json", body: status === 204 ? "" : JSON.stringify(payload) });
+  });
+
+  let documents = 0;
+  page.on("request", (request) => { if (request.resourceType() === "document") documents += 1; });
+  await page.goto("/auth/login");
+  await page.getByLabel("Email").fill("first@example.test");
+  await page.getByLabel("Mật khẩu").fill("password-one");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page.getByText("first@example.test")).toBeVisible();
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Đăng nhập" })).toBeVisible();
+  await page.getByLabel("Email").fill("second@example.test");
+  await page.getByLabel("Mật khẩu").fill("password-two");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page.getByText("second@example.test")).toBeVisible();
+  expect(requests[0].email).toBe("first@example.test");
+  expect(requests.at(-1).email).toBe("second@example.test");
+  expect(requests.every(({ token, email }) => token === `Bearer token-${email}`)).toBe(true);
+  expect(documents).toBe(1);
+});
+
+test("delays login until the browser has applied an in-flight refresh cookie", async ({ page }) => {
+  let releaseRefresh;
+  let markRefreshStarted;
+  const refreshGate = new Promise((resolve) => { releaseRefresh = resolve; });
+  const refreshStarted = new Promise((resolve) => { markRefreshStarted = resolve; });
+  let loginStarted = false;
+  let cookieAtLogin;
+  await page.context().addCookies([{
+    name: "refreshToken",
+    value: "refresh-A",
+    domain: "127.0.0.1",
+    path: "/",
+    httpOnly: true,
+    sameSite: "Strict",
+  }]);
+  await page.route("**/api/v1/auth/refresh", async (route) => {
+    markRefreshStarted();
+    await refreshGate;
+    await route.fulfill({
+      status: 200,
+      headers: { "Set-Cookie": "refreshToken=refresh-A-rotated; Path=/; HttpOnly; SameSite=Strict" },
+      contentType: "application/json",
+      body: JSON.stringify({ accessToken: "token-refresh-A", user: { id: "user-A", role: "customer", email: "a@example.test" } }),
+    });
+  });
+  await page.route("**/api/v1/auth/login", async (route) => {
+    loginStarted = true;
+    cookieAtLogin = (await route.request().allHeaders()).cookie;
+    await route.fulfill({
+      status: 200,
+      headers: { "Set-Cookie": "refreshToken=refresh-B; Path=/; HttpOnly; SameSite=Strict" },
+      contentType: "application/json",
+      body: JSON.stringify({ accessToken: "token-B", user: { id: "user-B", role: "customer", email: "b@example.test" } }),
+    });
+  });
+  await page.route("**/api/v1/me", async (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ id: "user-B", role: "customer", email: "b@example.test", emailVerified: true }),
+  }));
+
+  await page.goto("/auth/login");
+  await refreshStarted;
+  await page.getByLabel("Email").fill("b@example.test");
+  await page.getByLabel("Mật khẩu").fill("password-b");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await page.waitForTimeout(50);
+  expect(loginStarted).toBe(false);
+
+  releaseRefresh();
+  await expect(page).toHaveURL(/\/account\/profile$/);
+  await expect.poll(() => loginStarted).toBe(true);
+  expect(cookieAtLogin).toContain("refreshToken=refresh-A-rotated");
+  await expect.poll(async () => (await page.context().cookies("http://127.0.0.1:5173"))
+    .find((cookie) => cookie.name === "refreshToken")).toMatchObject({
+    value: "refresh-B",
+    httpOnly: true,
+  });
+  expect(await page.evaluate(() => document.cookie)).not.toContain("refreshToken");
+});
 
 test("home navigation and unknown route", async ({ page }) => {
   await mockMoviesApi(page);
@@ -344,7 +714,6 @@ test("movies list, search/filter URL persistence, detail and showtimes link", as
   page,
 }) => {
   await mockMoviesApi(page);
-  await mockShowtimesAndAccountApis(page);
   await page.goto("/movies");
 
   await expect(
@@ -390,7 +759,6 @@ test("showtimes deep link preserves movieId after reload", async ({
   page,
 }, testInfo) => {
   await mockMoviesApi(page);
-  await mockShowtimesAndAccountApis(page);
 
   const showtimesUrl = `/showtimes?movieId=${DEMO_MOVIE_ID}`;
 
@@ -497,7 +865,6 @@ test("movies empty, API error and 404 detail states", async ({ page }) => {
 for (const width of [360, 768, 1280]) {
   test(`layout and navigation at ${width}px`, async ({ page }) => {
     await mockMoviesApi(page);
-    await mockShowtimesAndAccountApis(page);
     await mockSeatMapApi(page);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");

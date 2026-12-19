@@ -12,9 +12,9 @@ function sellableShowtime(db, showtimeId) {
 export async function getSeatMapTime(db, showtimeId) {
   const showtime = await sellableShowtime(db, showtimeId)
     .where('st.starts_at', '>', db.raw('statement_timestamp()'))
-    .first(db.raw('statement_timestamp() as at'));
+    .first('r.cinema_id', db.raw('statement_timestamp() as at'));
   if (!showtime) throw new BookingError('NOT_FOUND', 'Showtime not found.');
-  return showtime.at;
+  return { at: showtime.at, cinemaId: showtime.cinema_id };
 }
 
 export async function lockInventory(trx, showtimeId) {
@@ -37,7 +37,7 @@ export async function lockInventory(trx, showtimeId) {
     .orderBy('seat_id').forUpdate().select('seat_id');
 
   // now() would use the transaction start, before any wait for another hold.
-  const { rows: [{ at }] } = await trx.raw("select date_trunc('milliseconds', clock_timestamp()) as at");
+  const { rows: [{ at }] } = await trx.raw("select clock_timestamp() as at");
   if (showtime.starts_at <= at) throw new BookingError('NOT_FOUND', 'Showtime has started.');
   return at;
 }
@@ -90,13 +90,13 @@ export async function saveHold(trx, booking, seats) {
   })));
 }
 
-export async function readHold(trx, bookingId, tokenHash) {
+export async function readHold(trx, bookingId, guestTokenHash = null) {
   const booking = await trx('bookings').where({ id: bookingId })
     .first('*', trx.raw('expires_at <= clock_timestamp() as expired'));
   if (booking.expired || booking.status === 'expired') {
     throw new BookingError('HOLD_EXPIRED', 'Hold has expired.');
   }
-  if (!booking.guest_token_hash.equals(tokenHash)) {
+  if (!booking.user_id && (!guestTokenHash || !booking.guest_token_hash?.equals(guestTokenHash))) {
     throw new BookingError('SERVICE_UNAVAILABLE', 'Guest token cannot be recovered.');
   }
   const seatIds = await trx('booking_seats').where({ booking_id: bookingId })

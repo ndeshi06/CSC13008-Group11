@@ -103,13 +103,12 @@ export function Component() {
   }, [dispatch, normalizedShowtimeId, seatMapQuery.data?.cinemaId, showtimeMeta?.cinemaId]);
 
   const readyToLoadCombos =
-    Boolean(activeHold) &&
-    (Boolean(resolvedCinemaId) || !seatMapQuery.isPending);
+    Boolean(activeHold && resolvedCinemaId);
 
   const combosQuery = useQuery({
-    queryKey: ["combos", resolvedCinemaId ?? "all"],
-    queryFn: ({ signal }) =>
-      fetchCombos({ cinemaId: resolvedCinemaId, page: 1, pageSize: 50 }, { signal }),
+    queryKey: ["combos", resolvedCinemaId],
+    // Keep the public cinema catalog request shared through React StrictMode's development remount.
+    queryFn: () => fetchCombos({ cinemaId: resolvedCinemaId, page: 1, pageSize: 50 }),
     enabled: readyToLoadCombos,
     staleTime: 2 * 60_000,
   });
@@ -178,7 +177,22 @@ export function Component() {
 
           <div className="seat-booking-layout">
             <section className="booking-flow-main" aria-label="Danh sách combo bắp nước">
-              {combosQuery.isPending ? (
+              {!resolvedCinemaId && seatMapQuery.isPending ? (
+                <div className="combo-grid" role="status" aria-label="Đang xác định cụm rạp">
+                  <p className="sr-only">Đang xác định cụm rạp…</p>
+                </div>
+              ) : !resolvedCinemaId ? (
+                <section className="state-panel" role="alert">
+                  <span className="empty-icon">
+                    <AlertCircle size={28} aria-hidden="true" />
+                  </span>
+                  <h2>Không xác định được cụm rạp</h2>
+                  <p>Không tải combo cho đến khi Core API xác định được cụm rạp của suất chiếu.</p>
+                  <Button type="button" onClick={() => seatMapQuery.refetch()}>
+                    <RotateCcw size={16} aria-hidden="true" /> Thử lại
+                  </Button>
+                </section>
+              ) : combosQuery.isPending ? (
                 <div
                   className="combo-grid"
                   role="status"

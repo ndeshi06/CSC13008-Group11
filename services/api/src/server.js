@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { loadApiEnv } from './config.js';
 import { createDatabase } from './db.js';
+import { createNotificationOutboxWorker } from './internal/notification-outbox.js';
 
 loadApiEnv();
 
@@ -29,6 +30,10 @@ if (db) {
   }
 }
 
+const processNotification = createNotificationOutboxWorker({ db, ticketQrSecret: process.env.TICKET_QR_SECRET });
+const notificationRetryTimer = db ? setInterval(() => { void processNotification().catch(() => {}); }, 1_000) : null;
+notificationRetryTimer?.unref();
+
 const server = app.listen(port, host);
 
 server.once('listening', () => {
@@ -41,7 +46,10 @@ server.once('error', async (error) => {
   await db?.destroy();
 });
 
-server.once('close', () => db?.destroy());
+server.once('close', async () => {
+  if (notificationRetryTimer) clearInterval(notificationRetryTimer);
+  await db?.destroy();
+});
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => server.close());

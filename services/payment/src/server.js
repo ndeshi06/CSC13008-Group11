@@ -1,30 +1,28 @@
-import app from "./app.js";
-import { config } from "./config.js";
+import app from './app.js';
+import { config } from './config.js';
+import { createDatabase } from './db.js';
+import { createWebhookWorker, expirePaymentSessions } from './payment-service.js';
+
+const db = createDatabase();
+await db.raw('select 1');
+await db.migrate.latest();
+app.locals.db = db;
+const deliverWebhook = createWebhookWorker({ db });
+const retryTimer = setInterval(() => { void deliverWebhook().catch(() => {}); }, 1_000);
+const expiryTimer = setInterval(() => { void expirePaymentSessions(db).catch(() => {}); }, 10_000);
+retryTimer.unref();
+expiryTimer.unref();
 
 const server = app.listen(config.port, config.host, () => {
-  console.log(
-    `${config.serviceName} running at http://${config.host}:${config.port}`
-  );
+  console.log(`${config.serviceName} running at http://${config.host}:${config.port}`);
 });
-
-server.on("error", (error) => {
-  console.error("Payment Service startup error:", error);
+server.once('error', (error) => {
+  console.error('Payment Service startup error:', error.code ?? error.name);
   process.exit(1);
 });
-
-function shutdown(signal) {
-  console.log(`${signal} received. Shutting down Payment Service...`);
-
-  server.close((error) => {
-    if (error) {
-      console.error("Shutdown error:", error);
-      process.exitCode = 1;
-      return;
-    }
-
-    console.log("Payment Service stopped.");
-  });
-}
-
-process.once("SIGINT", () => shutdown("SIGINT"));
-process.once("SIGTERM", () => shutdown("SIGTERM"));
+server.once('close', async () => {
+  clearInterval(retryTimer);
+  clearInterval(expiryTimer);
+  await db.destroy();
+});
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());

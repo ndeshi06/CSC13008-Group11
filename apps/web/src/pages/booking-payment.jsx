@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -25,6 +25,7 @@ import {
   fetchBooking,
   fetchPaymentSession,
   generateIdempotencyKey,
+  getPaymentIdempotencyKey,
   simulatePayment,
 } from "../lib/api";
 import {
@@ -43,26 +44,60 @@ import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 export function Component() {
   const { showtimeId = "" } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const { state, dispatch } = useBooking();
   const isDocumentVisible = useDocumentVisibility();
 
   const validShowtimeId = isUuid(showtimeId);
   const normalizedShowtimeId = validShowtimeId ? showtimeId.toLowerCase() : "";
 
-  const activeHold =
+  const contextHold =
     validShowtimeId &&
     state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
       ? state.activeHold
       : null;
 
+  const routeBooking =
+    validShowtimeId &&
+    location.state?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
+      ? location.state.booking
+      : null;
+  const activeHold = contextHold ?? (routeBooking
+    ? {
+        booking: routeBooking,
+        guestToken: location.state?.guestToken ?? null,
+        showtimeMeta: location.state?.showtimeMeta ?? null,
+      }
+    : null);
+
   const booking = activeHold?.booking ?? null;
+  const bookingId = booking?.id;
   const guestToken = activeHold?.guestToken ?? null;
   const showtimeMeta = activeHold?.showtimeMeta ?? state.showtimeMeta ?? null;
 
-  const paymentSession =
-    state.paymentSession?.bookingId === booking?.id ? state.paymentSession : null;
+  const paymentSession = useMemo(() => {
+    if (
+      state.paymentSession?.id &&
+      (state.paymentSession.bookingId === bookingId ||
+        (contextHold?.booking?.id === bookingId && !state.paymentSession.bookingId))
+    ) {
+      return { ...state.paymentSession, bookingId };
+    }
+    if (
+      bookingId &&
+      location.state?.paymentSession?.bookingId === bookingId
+    ) {
+      return location.state.paymentSession;
+    }
+    return null;
+  }, [
+    bookingId,
+    contextHold?.booking?.id,
+    location.state?.paymentSession,
+    state.paymentSession,
+  ]);
 
   const [actionError, setActionError] = useState(null);
   const [timedOutSessionId, setTimedOutSessionId] = useState(null);
@@ -70,6 +105,7 @@ export function Component() {
 
   // Giữ Idempotency-Key ổn định giữa các lần retry mạng/5xx cho từng hành động cụ thể.
   const createSessionKeyRef = useRef(null);
+  const rotateCreateSessionKeyRef = useRef(false);
   const simulateKeyRef = useRef({ signature: null, key: null });
   const cancelKeyRef = useRef(null);
   const errorAlertRef = useRef(null);
@@ -123,9 +159,12 @@ export function Component() {
     if (!incoming || !paymentSession || incoming.id !== paymentSession.id) return;
     // Chỉ cập nhật từ polling khi phiên hiện tại vẫn đang pending để không bị snapshot cũ ghi đè trạng thái cuối.
     if (paymentSession.status === "pending" && incoming.status !== "pending") {
-      dispatch({ type: BOOKING_ACTIONS.SET_PAYMENT_SESSION, session: incoming });
+      dispatch({
+        type: BOOKING_ACTIONS.SET_PAYMENT_SESSION,
+        session: { ...incoming, bookingId: incoming.bookingId ?? booking.id },
+      });
     }
-  }, [dispatch, paymentPollQuery.data, paymentSession]);
+  }, [booking?.id, dispatch, paymentPollQuery.data, paymentSession]);
 
   const isAwaitingServerConfirm = Boolean(
     booking?.id &&
@@ -207,31 +246,54 @@ export function Component() {
     mutationFn: async () => {
       if (!booking?.id) throw new Error("Thiếu thông tin booking.");
       if (!createSessionKeyRef.current) {
-        createSessionKeyRef.current = generateIdempotencyKey();
+        createSessionKeyRef.current = getPaymentIdempotencyKey(
+          booking.id,
+          user?.id ?? "guest",
+          booking.expiresAt,
+          {
+            rotate: rotateCreateSessionKeyRef.current,
+            fingerprint: `${booking.total ?? ""}:${booking.currency ?? "VND"}`,
+          },
+        );
+        rotateCreateSessionKeyRef.current = false;
       }
       return createPaymentSession(booking.id, {
         idempotencyKey: createSessionKeyRef.current,
         accessToken: accessToken || undefined,
         guestToken,
-      });
+      }, { maxRetries: 0 });
     },
     onSuccess: (session) => {
+      const stableSession = { ...session, bookingId: session.bookingId ?? booking.id };
+      const nextBooking = booking.status === "held"
+        ? { ...booking, status: "pending_payment" }
+        : booking;
       createSessionKeyRef.current = null;
       simulateKeyRef.current = { signature: null, key: null };
       setActionError(null);
       setTimedOutSessionId(null);
-      dispatch({ type: BOOKING_ACTIONS.SET_PAYMENT_SESSION, session });
+      dispatch({ type: BOOKING_ACTIONS.SET_PAYMENT_SESSION, session: stableSession });
       if (booking && booking.status === "held") {
         dispatch({
           type: BOOKING_ACTIONS.SYNC_BOOKING,
-          booking: { ...booking, status: "pending_payment" },
+          booking: nextBooking,
           guestToken,
         });
       }
+      navigate(location.pathname, {
+        replace: true,
+        state: {
+          ...location.state,
+          booking: nextBooking,
+          guestToken,
+          paymentSession: stableSession,
+        },
+      });
     },
     onError: (err) => {
       if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
         createSessionKeyRef.current = null;
+        rotateCreateSessionKeyRef.current = true;
       }
       if (err?.status === 409 && err?.code === "HOLD_EXPIRED") {
         dispatch({ type: BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD });
@@ -263,13 +325,17 @@ export function Component() {
     onSuccess: (updatedSession) => {
       simulateKeyRef.current = { signature: null, key: null };
       setActionError(null);
-      if (booking?.id && updatedSession?.id) {
-        const pollKey = ["payment-session", booking.id, updatedSession.id];
+      const stableSession = {
+        ...updatedSession,
+        bookingId: updatedSession.bookingId ?? booking?.id,
+      };
+      if (booking?.id && stableSession?.id) {
+        const pollKey = ["payment-session", booking.id, stableSession.id];
         queryClient.cancelQueries({ queryKey: pollKey });
-        queryClient.setQueryData(pollKey, updatedSession);
+        queryClient.setQueryData(pollKey, stableSession);
       }
-      dispatch({ type: BOOKING_ACTIONS.SET_PAYMENT_SESSION, session: updatedSession });
-      if (updatedSession.status === "succeeded") {
+      dispatch({ type: BOOKING_ACTIONS.SET_PAYMENT_SESSION, session: stableSession });
+      if (stableSession.status === "succeeded") {
         setTimedOutSessionId(null);
       }
     },
@@ -361,7 +427,7 @@ export function Component() {
         showtimeMeta={showtimeMeta}
       />
 
-      {!validShowtimeId || !activeHold || !booking ? (
+      {!validShowtimeId || !booking ? (
         <MissingHoldPanel
           showtimeId={normalizedShowtimeId || showtimeId}
           validShowtimeId={validShowtimeId}
@@ -665,7 +731,15 @@ export function Component() {
                             type="button"
                             disabled={createSessionMutation.isPending}
                             onClick={() => {
-                              createSessionKeyRef.current = generateIdempotencyKey();
+                              createSessionKeyRef.current = getPaymentIdempotencyKey(
+                                booking.id,
+                                user?.id ?? "guest",
+                                booking.expiresAt,
+                                {
+                                  rotate: true,
+                                  fingerprint: `${booking.total ?? ""}:${booking.currency ?? "VND"}`,
+                                },
+                              );
                               createSessionMutation.mutate();
                             }}
                           >

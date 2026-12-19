@@ -446,14 +446,16 @@ export function fetchSeatMap(showtimeId, options = {}) {
   });
 }
 
-export function fetchCombos({ cinemaId, page, pageSize } = {}, options = {}) {
+export function fetchCombos({ cinemaId, page, pageSize, signal } = {}, options = {}) {
   return apiGet("/combos", {
     params: { cinemaId, page, pageSize },
-    signal: options.signal,
+    signal: options.signal ?? signal,
   });
 }
 
-function resolveBookingAuthOptions({ accessToken, guestToken, lookupToken } = {}) {
+function resolveBookingAuthOptions(options = {}) {
+  if (typeof options === "string") options = { guestToken: options };
+  const { accessToken, guestToken, lookupToken } = options;
   const resolvedAccessToken = accessToken ?? inMemoryAccessToken;
   if (resolvedAccessToken) {
     return {
@@ -486,24 +488,23 @@ export function createSeatHold(
   });
 }
 
-export function fetchBooking(bookingId, { accessToken, guestToken, lookupToken, signal } = {}) {
-  const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken });
+export function fetchBooking(bookingId, options = {}, legacyOptions = {}) {
+  if (typeof options === "string") options = { ...legacyOptions, guestToken: options };
+  const { signal } = options;
+  const auth = resolveBookingAuthOptions(options);
   return apiGet(`/bookings/${encodeURIComponent(bookingId)}`, {
     ...auth,
     signal,
   });
 }
 
-export function updateBooking(
-  bookingId,
-  { combos, contact },
-  { accessToken, guestToken, signal } = {},
-) {
-  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
+export function updateBooking(bookingId, body, options = {}) {
+  if (typeof options === "string") options = { guestToken: options };
+  const auth = resolveBookingAuthOptions(options);
   return apiPatch(`/bookings/${encodeURIComponent(bookingId)}`, {
-    body: { combos, contact },
+    body,
     ...auth,
-    signal,
+    signal: options.signal,
   });
 }
 
@@ -562,9 +563,12 @@ export function simulatePayment(
 
 export function fetchBookingTickets(
   bookingId,
-  { page, pageSize, accessToken, guestToken, lookupToken, signal } = {},
+  options = {},
+  legacyOptions = {},
 ) {
-  const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken });
+  if (typeof options === "string") options = { ...legacyOptions, guestToken: options };
+  const { page, pageSize, signal } = options;
+  const auth = resolveBookingAuthOptions(options);
   return apiGet(`/bookings/${encodeURIComponent(bookingId)}/tickets`, {
     params: { page, pageSize },
     ...auth,
@@ -601,4 +605,138 @@ export function fetchMyBookings({ page, pageSize, accessToken } = {}, options = 
     accessTokenOverride: accessToken ?? inMemoryAccessToken ?? undefined,
     signal: options.signal,
   });
+}
+
+function getSessionStorage() {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const paymentIdempotencyMemory = new Map();
+
+function paymentIdempotencyStorageKey(ownerId, bookingId) {
+  return `cinema:payment-idempotency:${encodeURIComponent(String(ownerId))}:${encodeURIComponent(String(bookingId))}`;
+}
+
+function readPaymentAttempt(bookingId, ownerId, storage) {
+  const storageKey = paymentIdempotencyStorageKey(ownerId, bookingId);
+  let record = paymentIdempotencyMemory.get(storageKey);
+  try {
+    const stored = storage?.getItem(storageKey);
+    if (stored) record = JSON.parse(stored);
+  } catch {
+    // Keep the in-memory attempt when storage is unavailable or malformed.
+  }
+  return { storageKey, record };
+}
+
+function writePaymentAttempt(storageKey, record, storage) {
+  paymentIdempotencyMemory.set(storageKey, record);
+  try {
+    storage?.setItem(storageKey, JSON.stringify(record));
+  } catch {
+    // Keep the attempt in memory when browser storage is unavailable.
+  }
+}
+
+export function getPaymentIdempotencyKey(
+  bookingId,
+  ownerId,
+  expiresAt,
+  { rotate = false, fingerprint = null, storage = getSessionStorage(), nowMs = Date.now() } = {},
+) {
+  const { storageKey, record } = readPaymentAttempt(bookingId, ownerId, storage);
+  const bookingExpiry = Date.parse(expiresAt ?? "");
+  const validUntil = Math.min(
+    Number.isFinite(bookingExpiry) ? bookingExpiry : Number.POSITIVE_INFINITY,
+    nowMs + 24 * 60 * 60_000,
+  );
+  if (!rotate && validUntil > nowMs && record?.key &&
+      record.fingerprint === fingerprint && Number(record.expiresAt) > nowMs) {
+    paymentIdempotencyMemory.set(storageKey, record);
+    return record.key;
+  }
+  const recordToStore = { key: generateIdempotencyKey(), expiresAt: validUntil, fingerprint };
+  writePaymentAttempt(storageKey, recordToStore, storage);
+  return recordToStore.key;
+}
+
+export function getPaymentSucceededAt(
+  bookingId,
+  ownerId,
+  { storage = getSessionStorage(), nowMs = Date.now() } = {},
+) {
+  const { record } = readPaymentAttempt(bookingId, ownerId, storage);
+  const succeededAt = Number(record?.succeededAt);
+  return Number.isFinite(succeededAt) && succeededAt <= nowMs && Number(record?.expiresAt) > nowMs
+    ? succeededAt
+    : null;
+}
+
+export function storePaymentSucceededAt(
+  bookingId,
+  ownerId,
+  succeededAt,
+  { storage = getSessionStorage(), nowMs = Date.now() } = {},
+) {
+  const { storageKey, record } = readPaymentAttempt(bookingId, ownerId, storage);
+  if (!record?.key || Number(record.expiresAt) <= nowMs) return null;
+  const updated = { ...record, succeededAt: Number(succeededAt) };
+  writePaymentAttempt(storageKey, updated, storage);
+  return updated.succeededAt;
+}
+
+export function registerAccount(input) {
+  return apiPost("/auth/register", { body: input });
+}
+
+export function verifyEmail(token) {
+  return apiPost("/auth/verify-email", { body: { token } });
+}
+
+export function setAccountPassword(token, { fullName, password }) {
+  return apiPost("/auth/set-password", { body: { token, fullName, password } });
+}
+
+export function requestPasswordReset(email) {
+  return apiPost("/auth/forgot-password", { body: { email } });
+}
+
+export function resetPassword(token, password, fullName) {
+  return apiPost("/auth/reset-password", {
+    body: { token, password, ...(fullName?.trim() ? { fullName: fullName.trim() } : {}) },
+  });
+}
+
+export function fetchMe(options = {}) {
+  return apiGet("/me", { authenticated: true, ...options });
+}
+
+export function updateMe(fullName) {
+  return apiPatch("/me", { body: { fullName }, authenticated: true });
+}
+
+export function apiMutation(path, { method = "POST", body, headers, signal } = {}) {
+  return apiRequest(path, { method, body, headers, signal, authenticated: true });
+}
+
+export function createBookingPayment(bookingId, token, idempotencyKey = generateIdempotencyKey()) {
+  return createPaymentSession(bookingId, { guestToken: token, idempotencyKey });
+}
+
+export function fetchBookingPayment(bookingId, paymentId, token, options = {}) {
+  return fetchPaymentSession(bookingId, paymentId, { guestToken: token, signal: options.signal });
+}
+
+export function simulateBookingPayment(
+  bookingId,
+  paymentId,
+  outcome,
+  token,
+  idempotencyKey = generateIdempotencyKey(),
+) {
+  return simulatePayment(bookingId, paymentId, { outcome, guestToken: token, idempotencyKey });
 }

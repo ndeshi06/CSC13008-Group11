@@ -104,7 +104,12 @@ export function Component() {
         booking: updatedBooking,
         guestToken: activeHold?.guestToken ?? null,
       });
-      navigate(`/booking/${encodeURIComponent(normalizedShowtimeId)}/payment`);
+      navigate(`/booking/${encodeURIComponent(normalizedShowtimeId)}/payment`, {
+        state: {
+          booking: updatedBooking,
+          guestToken: activeHold?.guestToken ?? null,
+        },
+      });
     },
     onError: (err) => {
       const described = describeFlowApiError(err, "booking");

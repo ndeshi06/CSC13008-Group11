@@ -1,18 +1,18 @@
-# API và service contracts — draft 0.1
+# API và service contracts — W4-03
 
-OpenAPI 3.1 mô tả cả các endpoint đã triển khai và các endpoint dự kiến.
-Core API xác nhận trạng thái ghế, thanh toán và vé. [Đặc tả OpenAPI](api/openapi.json)
+OpenAPI 3.1 mô tả Core API đang chạy. Các service nội bộ trao đổi theo contract
+bên dưới; browser chỉ gọi Core API. [Đặc tả OpenAPI](api/openapi.json)
 
 ## Quy ước frontend ↔ core API
 
-- Base local dự kiến `http://localhost:3000/api/v1`; cấu hình frontend `VITE_API_BASE_URL`. ID tài nguyên UUID, trường JSON camelCase, ngày giờ ISO 8601 UTC có `Z`. Ngày lọc là ngày tại Asia/Ho_Chi_Minh; UI format bằng Intl; tiền số nguyên VND.
+- Base local `http://localhost:3000/api/v1`; cấu hình frontend `VITE_API_BASE_URL`. ID tài nguyên UUID, trường JSON camelCase, ngày giờ ISO 8601 UTC có `Z`. Ngày lọc là ngày tại Asia/Ho_Chi_Minh; UI format bằng Intl; tiền số nguyên VND.
 - Chi tiết trả object trực tiếp. Danh sách `{ data: [], pagination: { page, pageSize, total } }`, page bắt đầu 1, pageSize mặc định 20, tối đa 100. `sort` chỉ thuộc allowlist; không chuyển tên cột tùy ý vào SQL.
 - Body JSON, kiểm chứng server-side, không tin giá/tổng tiền client. Response DTO không có passwordHash/tokenHash/stack trace. JSON lỗi `{ error: { code, message, details?: [{ field, message }] }, requestId }`. `X-Request-Id` xuyên service, không log token hay email đầy đủ.
 - Client dùng Authorization Bearer JWT access token trong bộ nhớ (15 phút). Refresh/logout gửi cookie credentials, kiểm tra Origin server-side; refresh token ngẫu nhiên lưu hash, rotation/reuse detection và revoke family. Single-flight refresh và chỉ replay request một lần sau 401; không retry vòng lặp.
-- Refresh cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. Dev HTTP có cấu hình cookie riêng; production phải HTTPS. **Cần deploy SPA/API cùng site** (ví dụ app.example.vn và api.example.vn); các domain Vercel/Render khác site sẽ không dùng được Strict mặc định. Không âm thầm đổi sang None. Nhóm chốt topology trước tích hợp auth.
+- Refresh cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. Cookie dev dùng HTTP chỉ tắt Secure; production phải HTTPS. Khi triển khai, SPA và API phải cùng site (ví dụ app.example.vn và api.example.vn), vì SameSite Strict không gửi cookie qua hai site khác nhau.
 - Guest hold nhận opaque guestToken scope đúng booking; gửi Bearer, không URL/localStorage. Lookup dùng POST code+email và trả lookupToken scope đọc/hủy đúng booking. Backend phải phân biệt loại token, không dùng guest/lookup token cho admin endpoints.
 - CORS allowlist cụ thể; không `*` khi credentials. Response cá nhân dùng Cache-Control: no-store. Hold/check-in/lookup/login có rate limit riêng, giới hạn body/query và timeout.
-- Các lệnh giữ ghế, payment session, simulate, cancel và check-in yêu cầu Idempotency-Key UUID. Retry cùng key/body trả cùng kết quả, key/body khác 409; lưu key ít nhất 24 giờ (đề xuất). GET có thể retry tối đa 2 lần với backoff; POST chỉ retry cùng key khi mạng/5xx, không retry lỗi validation/conflict. Tôn trọng Retry-After.
+- Các lệnh giữ ghế, tạo payment session, simulate, cancel và check-in yêu cầu Idempotency-Key UUID. Retry cùng key/body trả cùng kết quả; dùng lại key khác resource/body trả 409. Key được lưu tối thiểu 24 giờ. GET có thể retry tối đa 2 lần với backoff; POST chỉ retry cùng key khi mạng/5xx. Tôn trọng Retry-After.
 
 ## Màn hình → API
 
@@ -25,10 +25,18 @@ Core API xác nhận trạng thái ghế, thanh toán và vé. [Đặc tả Open
 | Thanh toán mô phỏng | POST /bookings/{bookingId}/payment-sessions; GET .../{paymentSessionId}; POST .../{paymentSessionId}/simulate |
 | Kết quả/vé | GET /bookings/{bookingId}; GET /bookings/{bookingId}/tickets |
 | Tra cứu/hủy | POST /bookings/lookup; POST /bookings/{bookingId}/cancel |
-| Auth | POST /auth/register, /verify-email, /login, /refresh, /logout, /forgot-password, /reset-password |
+| Auth | POST /auth/register, /verify-email, /set-password, /login, /refresh, /logout, /forgot-password, /reset-password |
 | Tài khoản | GET/PATCH /me; GET /me/bookings |
+| Admin/manager booking | GET /management/bookings; GET /management/bookings/{bookingId}; POST /management/bookings/{bookingId}/cancel |
+| Lập suất chiếu | GET /management/rooms; GET/POST/PATCH /management/showtimes |
 | Staff | POST /staff/tickets/check-in; GET /staff/showtimes/{showtimeId}/attendees |
 | Báo cáo | GET /reports/summary?from=&to=&cinemaId=&movieId= |
+
+### Tạo tài khoản và xác thực email
+
+`POST /auth/register` chỉ nhận email. Core lưu tài khoản khách hàng ở trạng thái chưa xác thực với `password_hash = null`, rồi gửi liên kết xác thực dùng một lần (mặc định 60 phút). Đăng ký lại sẽ thay token cũ nhưng không nhận hay thay đổi tên/mật khẩu. Vì vậy người khác có thể yêu cầu gửi lại liên kết, nhưng không thể chọn credentials cho chủ email.
+
+Chủ hộp thư mở liên kết và gọi `POST /auth/verify-email`. Sau khi tiêu thụ token xác thực, Core đánh dấu email đã xác thực và trả một token `set_password` dùng một lần (mặc định 30 phút). Chủ email gửi token này cùng `fullName` và mật khẩu mới tới `POST /auth/set-password`. Chỉ bước này mới lưu password hash và hoàn tất việc tạo tài khoản. Token thiết lập được giữ trong bộ nhớ của trang; nếu tải lại hoặc token hết hạn, chủ email có thể dùng luồng Quên mật khẩu. Với tài khoản chưa có password hash, luồng này cũng yêu cầu `fullName` để hoàn tất hồ sơ.
 
 ### Ví dụ JSON
 
@@ -108,7 +116,9 @@ Booking module cung cấp `getSeatMap(db, { showtimeId })` và `createHold(db, {
 - Ghế đọc mỗi 5 giây khi trang đang hiển thị, cleanup khi rời route; 409 thì refresh SeatMap và yêu cầu chọn lại. WebSocket là mở rộng.
 - Payment polling mỗi 2 giây, dừng terminal/hết hạn; sau succeeded tiếp tục xác nhận booking ở API với giới hạn chờ 30 giây, sau đó hiển thị pending và cho tra cứu lại, không tự báo thành công.
 - Booking PATCH không gia hạn TTL; tạo payment session chỉ khi hold còn hạn. Phiên không dài hơn thời hạn giữ ghế.
-- Đề xuất hủy ít nhất 60 phút trước giờ chiếu và chưa check-in; server trả canCancel; refund chỉ mô phỏng. Chính sách cụ thể cần nhóm chốt.
+- Policy demo đã chốt: hold chưa hết hạn được hủy ngay; booking confirmed được hủy khi còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Refund chỉ mô phỏng. Payment success đến sau khi booking hết hạn/hủy không xác nhận booking, không tạo vé và chuyển payment sang `expired`.
+- Showtime chiếm phòng trên khoảng nửa mở `[startsAt, endsAt)`; buffer chuyển phòng bằng 0. Draft có thể trùng lịch, các suất `on_sale`, `started`, `completed` không thể chồng lấn.
+- Báo cáo: doanh thu là tổng `total_amount` của booking confirmed; vé bán là số ghế đã xác nhận; occupancy là ghế confirmed chia tổng ghế active của các suất `on_sale`, `started`, `completed` trong khoảng ngày Asia/Ho_Chi_Minh inclusive.
 
 ## Mã lỗi dùng chung
 
@@ -125,31 +135,32 @@ Booking module cung cấp `getSeatMap(db, { showtimeId })` và `createHold(db, {
 
 OpenAPI khai báo envelope lỗi dùng chung cho mỗi operation; không có nghĩa mọi mã đều xảy ra ở mọi endpoint.
 
-## Quản trị: draft cần review cùng backend
+## Quản trị và vận hành
 
-Các endpoint và DTO quản trị dưới đây đã có trong OpenAPI (tag Management). Đây vẫn là đề xuất; người phụ trách backend cần review schema/quyền/chính sách trước khi FE sinh client hoặc triển khai tính năng.
+Các endpoint và DTO quản trị dưới đây đã được triển khai ở Core API và được mô tả trong OpenAPI (tag Management).
 
-| Module | API dự kiến | Quyền |
+| Module | API | Quyền |
 | --- | --- | --- |
 | Cụm rạp | /admin/cinemas, /admin/cinemas/{id} | admin |
 | Phòng/ghế | /admin/rooms, /admin/rooms/{id}/seats | admin |
+| Phòng để lập lịch | /management/rooms | admin/manager scopeToCinema |
 | Phim/thể loại | /admin/movies, /admin/genres | admin |
 | Suất chiếu | /management/showtimes, /management/showtimes/{id} | admin/manager scopeToCinema |
 | Giá/combo | /admin/pricing-rules, /admin/combos | admin |
-| Đặt chỗ | /management/bookings | admin/manager scopeToCinema |
+| Đặt chỗ | /management/bookings, /management/bookings/{bookingId}, /management/bookings/{bookingId}/cancel | admin/manager scopeToCinema |
 | User | /admin/users, /admin/users/{id}/access | admin |
 
-Cần chốt DTO, filters, validation, trạng thái xóa mềm/không xóa dữ liệu có booking, tránh trùng lịch phòng. Quyền kiểm tra tại server, không chỉ ẩn nút UI.
+Các danh sách có pagination, input được validate ở server. Xóa resource đang được tham chiếu trả `409 RESOURCE_IN_USE`; sửa sơ đồ ghế/phòng có suất chiếu được ngăn chặn. Manager/staff nhận `404` với cinema ngoài scope được gán. Admin/manager hủy booking theo cùng policy: hold hoặc payment pending còn hạn được hủy ngay; booking confirmed cần còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Hủy giải phóng ghế, hết hạn payment session đang pending và yêu cầu Idempotency-Key.
 
-## Core ↔ payment service (đề xuất nội bộ)
+## Core ↔ payment service
 
 SPA chỉ gọi core; service payment không public cho browser. Service sở hữu DB payment riêng, không đọc/ghi DB core. Prefix nội bộ `/internal/v1`.
 
-- POST `/internal/v1/payment-sessions`: request `{ bookingId, amount, currency: "VND", expiresAt }`, Idempotency-Key; 201 `{ id, bookingId, status: "pending", amount, currency, expiresAt }`.
+- POST `/internal/v1/payment-sessions`: request `{ id, bookingId, amount, currency: "VND", expiresAt }`, Idempotency-Key; 201 `{ id, bookingId, status: "pending", amount, currency, expiresAt }`. Core tạo UUID `id` trước để giữ khóa ngoại nhất quán khi callback về.
 - POST `/internal/v1/payment-sessions/{id}/simulate`: `{ outcome: "succeeded" | "failed" }`, cùng idempotency; chỉ demo, core đã kiểm tra ownership. GET cùng resource cho reconciliation khi callback lỗi.
 - Request core→payment dùng `X-API-Key` so sánh constant-time **và** Bearer service JWT Ed25519 (`iss=core-api`, `aud=payment`, `scope=payments:write/read`, exp 60 giây). Secret/keypair riêng môi trường, allowlist thuật toán. Timeout 5 giây, tối đa 2 retry exponential backoff cùng idempotency key với lỗi mạng/5xx.
-- Payment callback POST core `/internal/v1/payments/webhook`: `{ eventId, paymentSessionId, bookingId, status, amount, currency, occurredAt }`. Headers `X-Event-Id`, `X-Timestamp` (Unix giây), `X-Signature` HMAC-SHA256 hex của `${timestamp}.${rawBody}`; verify raw bytes constant-time, eventId khớp body, lệch tối đa 5 phút. 401 sai signature/time, 409 nội dung lệch booking/amount, 204 event đã xử lý hoặc được xử lý thành công.
-- Core lưu eventId unique, kiểm tra amount/currency/expiry trước transaction confirm + tạo vé + ghi outbox notification. Lỗi callback retry cùng eventId, có reconciliation; không mất email/vé nếu notification lỗi. Quyết định refund/late-success cần chốt: mặc định không confirm ghế đã hết hạn, ghi nhận để xử lý/refund giả lập.
+- Payment callback POST Core `/api/v1/internal/v1/payments/webhook`: `{ eventId, paymentSessionId, bookingId, status, amount, currency, occurredAt }`. Headers `X-Event-Id`, `X-Timestamp` (Unix giây), `X-Signature` HMAC-SHA256 hex của `${timestamp}.${rawBody}`; verify raw bytes constant-time, eventId khớp body, lệch tối đa 5 phút. 401 sai signature/time, 409 nội dung lệch booking/amount, 204 event đã xử lý hoặc được xử lý thành công.
+- Core lưu eventId unique, kiểm tra amount/currency/expiry và booking state trước transaction confirm + tạo đúng một vé mỗi ghế + ghi notification outbox. Callback retry cùng eventId trả 204; payload khác dùng lại eventId trả 409. Booking hủy/hết hạn không được confirm bởi late-success.
 
 ### Ví dụ request/response của Payment Service
 
@@ -167,6 +178,7 @@ Idempotency-Key: 8b04a1bc-af8f-4f20-86c4-542c4f910001
 
 ```json
 {
+  "id": "8b04a1bc-af8f-4f20-86c4-542c4f910003",
   "bookingId": "8b04a1bc-af8f-4f20-86c4-542c4f910002",
   "amount": 150000,
   "currency": "VND",
@@ -254,10 +266,8 @@ Core API trả về `204 No Content` khi sự kiện được xử lý thành c�
 | 401 | INVALID_SERVICE_CREDENTIALS | Thông tin xác thực service không hợp lệ |
 | 404 | PAYMENT_SESSION_NOT_FOUND | Không tìm thấy phiên thanh toán |
 | 409 | IDEMPOTENCY_CONFLICT | Trùng Idempotency-Key nhưng payload khác |
-| 409 | PAYMENT_SESSION_EXPIRED | Phiên thanh toán đã hết hạn |
-| 422 | INVALID_PAYMENT_AMOUNT | Số tiền thanh toán không hợp lệ |
-| 422 | CURRENCY_NOT_SUPPORTED | Đơn vị tiền tệ không được hỗ trợ |
-| 429 | RATE_LIMITED | Vượt quá giới hạn request |
+| 409 | PAYMENT_SESSION_FINAL | Phiên thanh toán đã ở trạng thái cuối |
+| 422 | PAYMENT_SESSION_EXPIRED | Thời hạn phiên không ở tương lai |
 | 500 | INTERNAL_ERROR | Lỗi nội bộ service |
 | 503 | PAYMENT_UNAVAILABLE | Payment Service tạm thời không khả dụng |
 
@@ -285,12 +295,12 @@ Ví dụ response lỗi:
 - Nếu không xác định được kết quả thanh toán cuối cùng, Core API có thể truy vấn lại payment session để đối soát trạng thái.
 - Đối với webhook gửi từ Payment Service về Core API, phải sử dụng lại cùng `eventId` khi retry để tránh xử lý thanh toán trùng lặp.
 
-## Core ↔ notification service (đề xuất nội bộ)
+## Core ↔ notification service
 
 - POST `/internal/v1/notifications`: `{ eventId, template: "booking-confirmed" | "verify-email" | "reset-password", recipientEmail, data }`. `data` theo template: booking `{ bookingId, bookingCode, tickets }`; email auth `{ actionUrl, expiresAt }`. Không nhận template HTML tùy ý từ client.
 - 202 `{ id, status: "queued" }`; GET `/internal/v1/notifications/{id}` → `{ id, status: "queued" | "sent" | "failed", sentAt }`. Status/error chỉ gửi core; không lộ recipient trong public response.
 - `X-API-Key` + service JWT Ed25519 `aud=notification`, scope `notifications:write/read`, exp 60s. EventId/Idempotency-Key deduplicate ≥24h. Timeout 5s, tối đa 2 retry mạng/5xx cùng key; core outbox tiếp tục retry có giới hạn, lưu trạng thái cần xử lý khi hết retry.
-- Nodemailer/qrcode + Mailpit cho demo. Escape dữ liệu trong email; actionUrl chỉ dùng origin cấu hình, không nhận URL từ browser. Không ghi token xác thực vào log. Notification thất bại không rollback booking đã confirmed.
+- Nodemailer/qrcode + Mailpit cho demo. Escape dữ liệu trong email; actionUrl chỉ dùng origin cấu hình, không nhận URL từ browser. Không ghi token xác thực vào log. Notification failure không rollback booking đã confirmed; Core outbox và notification queue đều retry theo exponential backoff.
 
 ### Ví dụ request/response của Notification Service
 
@@ -426,7 +436,7 @@ Các request có cùng `eventId` và cùng payload phải được nhận diện
 
 ## Quy trình đổi contract
 
-1. FE/BE cùng review draft, chốt chính sách còn mở trong requirements-analysis.md.
-2. Thay đổi payload cập nhật OpenAPI + ví dụ trong cùng PR, chạy `npm run contract:lint`.
-3. Backend triển khai schema và contract tests; FE thay placeholder bằng module API theo contract đã duyệt.
-4. Breaking change cần thảo luận nhóm; cập nhật version và caller trước merge. S2S ở trên là thiết kế draft bằng prose, chưa phải OpenAPI nội bộ đã validate.
+1. Thay đổi payload cập nhật OpenAPI và ví dụ trong cùng PR, chạy `npm run contract:lint`.
+2. Backend cập nhật schema, migration, test quyền và callers trước merge.
+3. S2S contracts hiện được mô tả ở tài liệu này; endpoint callback Core được mô tả trong OpenAPI.
+4. Breaking change cập nhật version và caller trước merge.
