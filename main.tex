@@ -1,0 +1,147 @@
+\documentclass[oneside,a4paper,14pt]{extreport}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage[vietnamese]{babel}
+% \documentclass[14pt]{extarticle}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\graphicspath{ {images/} }
+\usepackage{float}  
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{siunitx}
+\usepackage{amsmath}
+\usepackage{indentfirst} 
+\usepackage{listings}
+\usepackage{color}
+\usepackage{pifont}
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage{hyperref}  % Add this in the preamble
+\usepackage{array, tabularx}
+\usepackage{csquotes}
+\usepackage[T5]{fontenc}
+\usepackage[table]{xcolor}
+
+
+\usepackage[
+	sorting=none,
+	backend=biber,
+    ]{biblatex}
+
+\addbibresource{References/references.bib}
+
+\makeatletter
+\def\blx@maxline{77}
+\makeatother
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\makeatletter
+\def\BState{\State\hskip-\ALG@thistlm}
+\makeatother
+
+% Bảng biểu
+
+\newcolumntype{L}[1]{>{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}m{#1}}
+\newcolumntype{C}[1]{>{\centering\let\newline\\\arraybackslash\hspace{0pt}}m{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\let\newline\\\arraybackslash\hspace{0pt}}m{#1}}
+
+\definecolor{headerblue}{RGB}{218,227,243}
+\definecolor{linegray}{RGB}{160,160,160}
+
+% Đổi tên mặc định
+\renewcommand{\chaptername}{Chapter}
+\renewcommand{\figurename}{Figure}
+\renewcommand{\tablename}{Table}
+\renewcommand{\contentsname}{Contents}
+\renewcommand{\listfigurename}{List of figures}
+\renewcommand{\listtablename}{List of tables}
+\renewcommand{\appendixname}{Appendix}
+% Tạo danh sách có số thứ tự
+\usepackage{enumitem}
+
+% Định dạng chapter
+\usepackage{titlesec}
+\titleformat{\chapter}
+    [display] 
+    {\normalfont\bfseries\Large}{\chaptername \ \thechapter}{10pt}{\huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{40pt} %khoảng cách giữa chapter và đầu trang
+
+\titleformat{\section}
+    {\normalfont\bfseries\large}{\thesection}{1em}{}
+ 
+\titleformat{\subsection}
+    {\normalfont\bfseries\normalsize}{\thesubsection}{1em}{}
+  
+% Dãn dòng 1.5
+\usepackage{setspace}
+\onehalfspacing
+
+
+% Canh lề
+\usepackage[
+  top=25mm,
+  bottom=10mm,
+  left=25mm,
+  right=25mm,
+  footskip = 15mm,
+  includefoot]{geometry}
+\newcommand\HRule{\rule{\textwidth}{1pt}}
+
+%paragraph 
+\usepackage{titlesec}
+
+\titleformat{\paragraph}[block]
+  {\normalfont\normalsize\bfseries}
+  {\theparagraph}
+  {1em}
+  {}
+
+\titlespacing*{\paragraph}
+  {0pt}
+  {1ex}
+  {0.5ex}
+
+\begin{document}
+
+\thispagestyle{empty}
+\input{Tittle/tittle}
+\newpage
+\pagenumbering{arabic}
+\tableofcontents
+\newpage
+\include{Contents/introduction}
+\include{Contents/requirements_analysis}
+\include{Contents/api_db}
+\include{Contents/frontend_architecture}
+\include{Contents/feature}
+\include{Contents/secure}
+\include{Contents/workflow}
+\end{document}
