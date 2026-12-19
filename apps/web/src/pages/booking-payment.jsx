@@ -118,8 +118,9 @@ export function Component() {
   const [expiredAfterSuccessSummary, setExpiredAfterSuccessSummary] = useState(null);
 
   // Giữ Idempotency-Key ổn định giữa các lần retry mạng/5xx cho từng hành động cụ thể.
-  const createSessionKeyRef = useRef(null);
+  const createSessionKeyRef = useRef({ bookingId: null, key: null });
   const rotateCreateSessionKeyRef = useRef(false);
+  const rotatedForFailedSessionIdRef = useRef(null);
   const simulateKeyRef = useRef({ signature: null, key: null });
   const cancelKeyRef = useRef(null);
   const errorAlertRef = useRef(null);
@@ -297,8 +298,11 @@ export function Component() {
   const createSessionMutation = useMutation({
     mutationFn: async () => {
       if (!booking?.id) throw new Error("Thiếu thông tin booking.");
-      if (!createSessionKeyRef.current) {
-        createSessionKeyRef.current = getPaymentIdempotencyKey(
+      if (
+        createSessionKeyRef.current.bookingId !== booking.id ||
+        !createSessionKeyRef.current.key
+      ) {
+        const nextKey = getPaymentIdempotencyKey(
           booking.id,
           user?.id ?? "guest",
           booking.expiresAt,
@@ -307,10 +311,14 @@ export function Component() {
             fingerprint: `${booking.total ?? ""}:${booking.currency ?? "VND"}`,
           },
         );
+        createSessionKeyRef.current = {
+          bookingId: booking.id,
+          key: nextKey,
+        };
         rotateCreateSessionKeyRef.current = false;
       }
       return createPaymentSession(booking.id, {
-        idempotencyKey: createSessionKeyRef.current,
+        idempotencyKey: createSessionKeyRef.current.key,
         accessToken: accessToken || undefined,
         guestToken,
       }, { maxRetries: 0 });
@@ -320,7 +328,8 @@ export function Component() {
       const nextBooking = booking.status === "held"
         ? { ...booking, status: "pending_payment" }
         : booking;
-      createSessionKeyRef.current = null;
+      createSessionKeyRef.current = { bookingId: null, key: null };
+      rotatedForFailedSessionIdRef.current = null;
       simulateKeyRef.current = { signature: null, key: null };
       setActionError(null);
       setTimedOutSessionId(null);
@@ -344,7 +353,7 @@ export function Component() {
     },
     onError: (err) => {
       if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
-        createSessionKeyRef.current = null;
+        createSessionKeyRef.current = { bookingId: null, key: null };
         rotateCreateSessionKeyRef.current = true;
       }
       if (err?.status === 409 && err?.code === "HOLD_EXPIRED") {
@@ -925,15 +934,16 @@ export function Component() {
                             type="button"
                             disabled={createSessionMutation.isPending}
                             onClick={() => {
-                              createSessionKeyRef.current = getPaymentIdempotencyKey(
-                                booking.id,
-                                user?.id ?? "guest",
-                                booking.expiresAt,
-                                {
-                                  rotate: true,
-                                  fingerprint: `${booking.total ?? ""}:${booking.currency ?? "VND"}`,
-                                },
-                              );
+                              // Chỉ xoay Idempotency-Key một lần duy nhất cho mỗi phiên đã thất bại;
+                              // nếu lần tạo phiên mới gặp lỗi 5xx/mạng (kết quả chưa rõ) thì giữ nguyên key để replay an toàn.
+                              if (
+                                paymentSession?.status === "failed" &&
+                                rotatedForFailedSessionIdRef.current !== paymentSession.id
+                              ) {
+                                createSessionKeyRef.current = { bookingId: null, key: null };
+                                rotateCreateSessionKeyRef.current = true;
+                                rotatedForFailedSessionIdRef.current = paymentSession.id;
+                              }
                               createSessionMutation.mutate();
                             }}
                           >
