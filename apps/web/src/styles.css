@@ -3347,3 +3347,45 @@ footer {
     grid-template-columns: 1fr;
   }
 }
+
+.header-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.header-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #edf2e8;
+  color: #183e39;
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-user-pill:hover {
+  background: #e1eadb;
+}
+
+.account-identity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: #eef4ec;
+  border: 1px solid #d4e0cf;
+  font-size: 13px;
+  color: #29493f;
+}

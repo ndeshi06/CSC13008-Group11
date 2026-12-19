@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useRouteError } from "react-router";
-import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
+import { Clapperboard, ArrowUpRight, ArrowLeft, LogOut, Ticket } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { useAuth } from "../state/auth-context";
 const nav = [
   ["/movies", "Phim"],
   ["/showtimes", "Lịch chiếu"],
@@ -18,6 +19,8 @@ function Brand() {
   );
 }
 export function PublicLayout() {
+  const { user, signOut } = useAuth();
+
   return (
     <>
       <a href="#main" className="skip-link">
@@ -32,12 +35,31 @@ export function PublicLayout() {
                 {label}
               </NavLink>
             ))}
+            {user && (
+              <NavLink to="/account/bookings">Lịch sử đặt vé</NavLink>
+            )}
           </nav>
-          <Button asChild variant="outline">
-            <Link to="/auth/login">
-              Đăng nhập <ArrowUpRight size={16} />
-            </Link>
-          </Button>
+          {user ? (
+            <div className="header-account-actions">
+              <Link to="/account/bookings" className="header-user-pill">
+                <Ticket size={14} aria-hidden="true" />
+                <span>{user.fullName}</span>
+              </Link>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void signOut()}
+              >
+                <LogOut size={15} aria-hidden="true" /> Đăng xuất
+              </Button>
+            </div>
+          ) : (
+            <Button asChild variant="outline">
+              <Link to="/auth/login">
+                Đăng nhập <ArrowUpRight size={16} />
+              </Link>
+            </Button>
+          )}
         </div>
       </header>
       <main id="main" tabIndex={-1}>

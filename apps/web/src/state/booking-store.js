@@ -26,6 +26,7 @@ export const BOOKING_ACTIONS = {
   SET_LOOKUP_RESULT: "booking/SET_LOOKUP_RESULT",
   UPDATE_LOOKUP_BOOKING: "booking/UPDATE_LOOKUP_BOOKING",
   CLEAR_LOOKUP_RESULT: "booking/CLEAR_LOOKUP_RESULT",
+  RESET_SESSION: "booking/RESET_SESSION",
 };
 
 const EMPTY_CONTACT = {
@@ -460,6 +461,10 @@ export function bookingReducer(state, action) {
         ...state,
         lookupSession: null,
       };
+    }
+
+    case BOOKING_ACTIONS.RESET_SESSION: {
+      return createInitialBookingState(state.showtimeId);
     }
 
     default:
