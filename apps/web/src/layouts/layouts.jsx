@@ -1,4 +1,4 @@
-import { Link, Navigate, NavLink, Outlet, useLocation, useRouteError } from "react-router";
+import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useRouteError } from "react-router";
 import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { useAuth } from "../state/auth-context";
@@ -24,6 +24,7 @@ export function PublicLayout() {
 
   return (
     <>
+      <ScrollRestoration />
       <a href="#main" className="skip-link">
         Đến nội dung chính
       </a>
@@ -106,6 +107,7 @@ export function WorkspaceLayout({ base, label, pages }) {
   }
   return (
     <>
+      <ScrollRestoration />
       <a href="#main" className="skip-link">
         Đến nội dung chính
       </a>
