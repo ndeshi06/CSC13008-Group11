@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -23,11 +23,13 @@ import {
   describeFlowApiError,
 } from "../lib/booking-flow";
 import { isUuid, validateContactForm } from "../lib/validation";
+import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 export function Component() {
   const { showtimeId = "" } = useParams();
   const navigate = useNavigate();
+  const { accessToken, user } = useAuth();
   const { state, dispatch } = useBooking();
 
   const validShowtimeId = isUuid(showtimeId);
@@ -48,6 +50,21 @@ export function Component() {
   const emailRef = useRef(null);
   const phoneRef = useRef(null);
   const errorAlertRef = useRef(null);
+
+  // Tự động điền sẵn họ tên & email khi khách hàng đã đăng nhập và biểu mẫu chưa có dữ liệu.
+  useEffect(() => {
+    if (!user) return;
+    const prefill = {};
+    if (!state.contactDraft.fullName && user.fullName) {
+      prefill.fullName = user.fullName;
+    }
+    if (!state.contactDraft.email && user.email) {
+      prefill.email = user.email;
+    }
+    if (Object.keys(prefill).length > 0) {
+      dispatch({ type: BOOKING_ACTIONS.SET_CONTACT_DRAFT, contact: prefill });
+    }
+  }, [dispatch, state.contactDraft.email, state.contactDraft.fullName, user]);
 
   const handleHoldExpired = useCallback(() => {
     dispatch({ type: BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD });
@@ -73,7 +90,10 @@ export function Component() {
           combos: comboPatchItems,
           contact,
         },
-        { guestToken: activeHold.guestToken },
+        {
+          accessToken: accessToken || undefined,
+          guestToken: activeHold.guestToken,
+        },
       );
     },
     onSuccess: (updatedBooking) => {

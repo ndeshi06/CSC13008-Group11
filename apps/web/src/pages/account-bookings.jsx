@@ -28,14 +28,21 @@ import {
 } from "../lib/booking-flow";
 import { formatCurrencyVnd } from "../lib/seat-booking";
 import { parsePositivePage } from "../lib/validation";
+import { useAuth } from "../state/auth-context";
 
 const PAGE_SIZE = 10;
 
-function BookingHistoryTicketsDrawer({ bookingId, bookingCode }) {
+function BookingHistoryTicketsDrawer({ bookingId, bookingCode, accessToken }) {
   const ticketsQuery = useQuery({
     queryKey: ["account-booking-tickets", bookingId],
     queryFn: ({ signal }) =>
-      fetchBookingTickets(bookingId, { page: 1, pageSize: 50, signal }),
+      fetchBookingTickets(bookingId, {
+        page: 1,
+        pageSize: 50,
+        accessToken: accessToken || undefined,
+        signal,
+      }),
+    enabled: Boolean(accessToken),
     staleTime: 15_000,
   });
 
@@ -76,6 +83,7 @@ function BookingHistoryTicketsDrawer({ bookingId, bookingCode }) {
 
 export function Component() {
   const queryClient = useQueryClient();
+  const { accessToken, user, status: authStatus } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const page = parsePositivePage(searchParams.get("page") ?? "1");
 
@@ -84,11 +92,17 @@ export function Component() {
   const [cancelErrorById, setCancelErrorById] = useState({});
   const cancelKeysRef = useRef(new Map());
 
-  const queryKey = ["my-bookings", page, PAGE_SIZE];
+  const isAuthenticated = Boolean(accessToken);
+  const queryKey = ["my-bookings", user?.id ?? "me", page, PAGE_SIZE];
 
   const bookingsQuery = useQuery({
     queryKey,
-    queryFn: ({ signal }) => fetchMyBookings({ page, pageSize: PAGE_SIZE }, { signal }),
+    queryFn: ({ signal }) =>
+      fetchMyBookings(
+        { page, pageSize: PAGE_SIZE, accessToken: accessToken || undefined },
+        { signal },
+      ),
+    enabled: isAuthenticated,
     staleTime: 15_000,
   });
 
@@ -99,6 +113,7 @@ export function Component() {
       }
       return cancelBooking(bookingId, {
         idempotencyKey: cancelKeysRef.current.get(bookingId),
+        accessToken: accessToken || undefined,
       });
     },
     onSuccess: (updatedBooking, bookingId) => {
@@ -168,9 +183,11 @@ export function Component() {
     setSearchParams(next);
   }
 
+  const isAuthChecking = authStatus === "checking";
   const isAuthRequired =
-    bookingsQuery.isError &&
-    (bookingsQuery.error?.status === 401 || bookingsQuery.error?.status === 403);
+    (!isAuthChecking && !isAuthenticated) ||
+    (bookingsQuery.isError &&
+      (bookingsQuery.error?.status === 401 || bookingsQuery.error?.status === 403));
 
   return (
     <div className="container seat-booking-page">
@@ -180,7 +197,15 @@ export function Component() {
         <p>Theo dõi các đơn đặt vé, trạng thái thanh toán và chi tiết vé điện tử của bạn.</p>
       </div>
 
-      {bookingsQuery.isPending || isOutOfRangePage ? (
+      {user && (
+        <div className="account-identity-bar" role="status">
+          <span>
+            Đang đăng nhập với tài khoản <strong>{user.fullName}</strong> ({user.email})
+          </span>
+        </div>
+      )}
+
+      {isAuthChecking || (isAuthenticated && (bookingsQuery.isPending || isOutOfRangePage)) ? (
         <section
           className="history-list"
           role="status"
@@ -388,6 +413,7 @@ export function Component() {
                     <BookingHistoryTicketsDrawer
                       bookingId={booking.id}
                       bookingCode={booking.bookingCode}
+                      accessToken={accessToken}
                     />
                   )}
                 </article>

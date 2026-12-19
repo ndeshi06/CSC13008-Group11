@@ -28,12 +28,14 @@ import {
 } from "../lib/booking-flow";
 import { formatCurrencyVnd } from "../lib/seat-booking";
 import { isUuid } from "../lib/validation";
+import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 export function Component() {
   const { bookingId = "" } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const { accessToken, status: authStatus } = useAuth();
   const { state, dispatch } = useBooking();
 
   const validBookingId = isUuid(bookingId);
@@ -58,7 +60,11 @@ export function Component() {
     storedRecord?.lookupToken ?? matchingLookup?.lookupToken ?? null;
   const fromAccount = Boolean(location.state?.fromAccount);
 
-  const canFetchWithCredentials = Boolean(guestToken || lookupToken || fromAccount);
+  const isCheckingAuth =
+    !guestToken && !lookupToken && authStatus === "checking";
+  const canFetchWithCredentials = Boolean(
+    accessToken || guestToken || lookupToken || fromAccount,
+  );
 
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState(null);
@@ -70,6 +76,7 @@ export function Component() {
     queryKey: bookingQueryKey,
     queryFn: ({ signal }) =>
       fetchBooking(normalizedBookingId, {
+        accessToken: accessToken || undefined,
         guestToken,
         lookupToken,
         signal,
@@ -87,6 +94,7 @@ export function Component() {
       fetchBookingTickets(normalizedBookingId, {
         page: 1,
         pageSize: 50,
+        accessToken: accessToken || undefined,
         guestToken,
         lookupToken,
         signal,
@@ -102,6 +110,7 @@ export function Component() {
       }
       return cancelBooking(normalizedBookingId, {
         idempotencyKey: cancelKeyRef.current,
+        accessToken: accessToken || undefined,
         guestToken,
         lookupToken,
       });
@@ -172,6 +181,14 @@ export function Component() {
             </Button>
           </div>
         </section>
+      ) : isCheckingAuth || (canFetchWithCredentials && bookingQuery.isPending) ? (
+        <section className="booking-card" role="status" aria-label="Đang tải kết quả đặt vé">
+          <p className="sr-only">Đang tải trạng thái đơn đặt vé từ máy chủ...</p>
+          <div className="skeleton-line short" aria-hidden="true" />
+          <div className="skeleton-line title" aria-hidden="true" />
+          <div className="skeleton-line" aria-hidden="true" />
+          <div className="skeleton-line" aria-hidden="true" />
+        </section>
       ) : !canFetchWithCredentials ? (
         <section className="state-panel" role="status">
           <span className="empty-icon">
@@ -193,14 +210,6 @@ export function Component() {
               <Link to="/account/bookings">Lịch sử đặt vé tài khoản</Link>
             </Button>
           </div>
-        </section>
-      ) : bookingQuery.isPending ? (
-        <section className="booking-card" role="status" aria-label="Đang tải kết quả đặt vé">
-          <p className="sr-only">Đang tải trạng thái đơn đặt vé từ máy chủ...</p>
-          <div className="skeleton-line short" aria-hidden="true" />
-          <div className="skeleton-line title" aria-hidden="true" />
-          <div className="skeleton-line" aria-hidden="true" />
-          <div className="skeleton-line" aria-hidden="true" />
         </section>
       ) : bookingQuery.isError || !booking ? (
         <section className="state-panel" role="alert">

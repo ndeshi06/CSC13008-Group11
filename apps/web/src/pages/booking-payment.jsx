@@ -37,12 +37,14 @@ import {
 import { useDocumentVisibility, useHoldCountdown } from "../lib/booking-hooks";
 import { formatCurrencyVnd, formatTimeHoChiMinh } from "../lib/seat-booking";
 import { isUuid } from "../lib/validation";
+import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 export function Component() {
   const { showtimeId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { accessToken } = useAuth();
   const { state, dispatch } = useBooking();
   const isDocumentVisible = useDocumentVisibility();
 
@@ -98,6 +100,7 @@ export function Component() {
     queryKey: ["payment-session", booking?.id, paymentSession?.id],
     queryFn: ({ signal }) =>
       fetchPaymentSession(booking.id, paymentSession.id, {
+        accessToken: accessToken || undefined,
         guestToken,
         signal,
       }),
@@ -156,6 +159,7 @@ export function Component() {
     queryKey: ["booking-confirm-status", booking?.id],
     queryFn: ({ signal }) =>
       fetchBooking(booking.id, {
+        accessToken: accessToken || undefined,
         guestToken,
         signal,
       }),
@@ -207,6 +211,7 @@ export function Component() {
       }
       return createPaymentSession(booking.id, {
         idempotencyKey: createSessionKeyRef.current,
+        accessToken: accessToken || undefined,
         guestToken,
       });
     },
@@ -251,6 +256,7 @@ export function Component() {
       return simulatePayment(booking.id, paymentSession.id, {
         outcome,
         idempotencyKey: simulateKeyRef.current.key,
+        accessToken: accessToken || undefined,
         guestToken,
       });
     },
@@ -284,6 +290,7 @@ export function Component() {
       }
       return cancelBooking(booking.id, {
         idempotencyKey: cancelKeyRef.current,
+        accessToken: accessToken || undefined,
         guestToken,
       });
     },
@@ -311,7 +318,10 @@ export function Component() {
     if (!booking?.id) return;
     setActionError(null);
     try {
-      const latest = await fetchBooking(booking.id, { guestToken });
+      const latest = await fetchBooking(booking.id, {
+        accessToken: accessToken || undefined,
+        guestToken,
+      });
       dispatch({
         type: BOOKING_ACTIONS.SYNC_BOOKING,
         booking: latest,

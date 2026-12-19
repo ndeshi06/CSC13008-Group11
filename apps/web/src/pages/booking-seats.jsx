@@ -37,6 +37,7 @@ import {
   shouldAcceptIncomingSeatMap,
 } from "../lib/seat-booking";
 import { isUuid } from "../lib/validation";
+import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 const BOOKING_STEPS = [
@@ -98,6 +99,7 @@ export function Component() {
   const { showtimeId = "" } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const { accessToken, user } = useAuth();
   const { state, dispatch } = useBooking();
   const isDocumentVisible = useDocumentVisibility();
 
@@ -344,6 +346,7 @@ export function Component() {
           showtimeId: normalizedShowtimeId,
           seatIds: seatIdsToHold,
           idempotencyKey,
+          accessToken: accessToken || undefined,
         },
         { signal: controller.signal },
       );
@@ -748,11 +751,18 @@ export function Component() {
                 )}
               </dl>
 
-              {activeHoldForShowtime.guestToken && (
+              {user ? (
                 <p className="seat-security-note">
                   <ShieldCheck size={15} aria-hidden="true" />
-                  Phiên khách (guest token) đã được lưu trong bộ nhớ cho các bước kế tiếp.
+                  Đang đặt vé với tài khoản <strong>{user.fullName}</strong>; đơn sẽ được lưu vào Lịch sử đặt vé.
                 </p>
+              ) : (
+                activeHoldForShowtime.guestToken && (
+                  <p className="seat-security-note">
+                    <ShieldCheck size={15} aria-hidden="true" />
+                    Phiên khách (guest token) đã được lưu trong bộ nhớ cho các bước kế tiếp.
+                  </p>
+                )
               )}
 
               <div className="seat-summary-actions">
