@@ -1,38 +1,38 @@
 @import "tailwindcss";
 :root {
-  /* Core brand & neutral palette */
-  --color-bg: #f6f8f4;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #fafbf8;
-  --color-surface-muted: #eff3ec;
-  --color-surface-tint: #e8f0e9;
+  /* Netflix-inspired Cinema Dark Palette */
+  --color-bg: #0b0b0f;
+  --color-surface: #14141b;
+  --color-surface-subtle: #1b1b24;
+  --color-surface-muted: #242430;
+  --color-surface-tint: rgba(229, 9, 20, 0.14);
 
-  --color-primary: #183e39;
-  --color-primary-hover: #21524b;
-  --color-primary-active: #12302c;
-  --color-primary-soft: #e3efe9;
-  --color-accent: #c17841;
-  --color-accent-soft: #faf0e6;
+  --color-primary: #e50914;
+  --color-primary-hover: #f6121d;
+  --color-primary-active: #b80710;
+  --color-primary-soft: rgba(229, 9, 20, 0.16);
+  --color-accent: #f5c518;
+  --color-accent-soft: rgba(245, 197, 24, 0.14);
 
-  --color-text: #182b27;
-  --color-text-secondary: #4e6258;
-  --color-text-muted: #697b71;
+  --color-text: #f5f5f7;
+  --color-text-secondary: #b6b6c4;
+  --color-text-muted: #8b8b9b;
 
-  --color-border: #dde4da;
-  --color-border-strong: #c6d2c3;
+  --color-border: #282834;
+  --color-border-strong: #3d3d4e;
 
-  /* Semantic status palette */
-  --color-info-bg: #e6f0f6;
-  --color-info-fg: #1b4d6d;
-  --color-warning-bg: #fef3dc;
-  --color-warning-fg: #804d0c;
-  --color-success-bg: #dff1e7;
-  --color-success-fg: #154e3a;
-  --color-danger-bg: #fceae8;
-  --color-danger-fg: #992620;
-  --color-danger-border: #efc5c0;
-  --color-muted-bg: #ecefe9;
-  --color-muted-fg: #4e5e55;
+  /* Semantic status palette (WCAG AA on dark) */
+  --color-info-bg: rgba(56, 189, 248, 0.14);
+  --color-info-fg: #7dd3fc;
+  --color-warning-bg: rgba(245, 158, 11, 0.16);
+  --color-warning-fg: #fcd34d;
+  --color-success-bg: rgba(34, 197, 94, 0.16);
+  --color-success-fg: #86efac;
+  --color-danger-bg: rgba(239, 68, 68, 0.18);
+  --color-danger-fg: #fca5a5;
+  --color-danger-border: rgba(239, 68, 68, 0.42);
+  --color-muted-bg: #242430;
+  --color-muted-fg: #b6b6c4;
 
   /* Radii, elevation & motion */
   --radius-sm: 8px;
@@ -41,18 +41,19 @@
   --radius-xl: 20px;
   --radius-pill: 999px;
 
-  --shadow-xs: 0 1px 2px rgba(24, 43, 39, 0.04);
-  --shadow-sm: 0 2px 8px rgba(24, 43, 39, 0.05), 0 1px 2px rgba(24, 43, 39, 0.04);
-  --shadow-md: 0 10px 26px rgba(24, 43, 39, 0.07), 0 2px 6px rgba(24, 43, 39, 0.04);
-  --shadow-lg: 0 20px 48px rgba(24, 43, 39, 0.12);
+  --shadow-xs: 0 2px 6px rgba(0, 0, 0, 0.32);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.54);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.72);
+  --shadow-crimson: 0 8px 24px rgba(229, 9, 20, 0.34);
 
-  --focus-ring: 0 0 0 3px rgba(40, 116, 103, 0.22);
+  --focus-ring: 0 0 0 3px rgba(229, 9, 20, 0.35);
   --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
   --header-height: 82px;
 
-  color-scheme: light;
+  color-scheme: dark;
   accent-color: var(--color-primary);
-  scrollbar-color: #93a79c var(--color-bg);
+  scrollbar-color: #48485a var(--color-bg);
   scroll-padding-top: calc(var(--header-height) + 16px);
 
   font-family:
@@ -73,12 +74,14 @@
   box-sizing: border-box;
 }
 ::selection {
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
+  background: rgba(229, 9, 20, 0.38);
+  color: #ffffff;
 }
 body {
   margin: 0;
-  background: var(--color-bg);
+  background:
+    radial-gradient(ellipse 85% 420px at 50% -120px, rgba(229, 9, 20, 0.16), transparent 72%),
+    var(--color-bg);
   color: var(--color-text);
 }
 a {
@@ -91,7 +94,7 @@ a {
 }
 a:focus-visible,
 button:focus-visible {
-  outline: 2px solid #287467;
+  outline: 2px solid #f6121d;
   outline-offset: 3px;
 }
 h1,
@@ -118,9 +121,9 @@ main {
   top: 0;
   z-index: 40;
   border-bottom: 1px solid var(--color-border);
-  background: rgba(252, 253, 249, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(11, 11, 15, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow-xs);
 }
 .header-inner {
@@ -137,13 +140,16 @@ main {
   align-items: center;
   gap: 10px;
   font-size: 22px;
-  letter-spacing: 2px;
-  font-weight: 850;
+  letter-spacing: 2.5px;
+  font-weight: 900;
   white-space: nowrap;
+  color: #ffffff;
+}
+.brand svg {
   color: var(--color-primary);
 }
 .brand-dot {
-  color: var(--color-accent);
+  color: var(--color-primary);
 }
 .header-inner nav {
   display: flex;
@@ -158,10 +164,10 @@ main {
   transition: color 160ms var(--ease-ui), box-shadow 160ms var(--ease-ui);
 }
 .header-inner nav a:hover {
-  color: var(--color-primary);
+  color: #ffffff;
 }
 .header-inner nav a.active {
-  color: var(--color-primary);
+  color: #ffffff;
   font-weight: 650;
   box-shadow: inset 0 -2px 0 var(--color-primary);
 }
@@ -4130,4 +4136,1032 @@ footer {
   .seat-summary-header h2 {
     white-space: normal;
   }
+}
+
+/* ===== Netflix Cinema Dark Theme Comprehensive Override Layer ===== */
+.eyebrow {
+  color: #ff4d57;
+}
+
+.back-link {
+  color: var(--color-text-secondary);
+}
+.back-link:hover {
+  color: #ffffff;
+}
+
+.page-heading h1,
+.hero h1,
+.section-title h2,
+.booking-card-header h2,
+.movie-card-title,
+.movie-detail-copy h1,
+.showtime-date-heading,
+.showtime-movie-title,
+.seat-summary-card h2,
+.payment-session-header h2,
+.payment-sim-panel h3,
+.combo-card-info h3,
+.lookup-tickets-section h3,
+.state-panel h1,
+.state-panel h2,
+.auth-form h1,
+.auth-form h2,
+.quick-links h2,
+.step-grid h3 {
+  color: #ffffff;
+}
+
+.page-heading p:not(.eyebrow),
+.hero-description,
+.booking-card-header p,
+.payment-sim-panel p,
+.state-panel p,
+.quick-links p,
+.step-grid p,
+.movie-genres,
+.movie-release,
+.movie-synopsis,
+.showtime-venue,
+.showtime-price-label,
+.showtime-timezone-note,
+.catalog-summary,
+.muted,
+.muted-sm,
+.field-hint,
+.combo-card-desc,
+.seat-summary-note,
+.seat-summary-total p,
+.seat-empty-selection,
+.seat-expires-clock,
+.ticket-meta-line,
+.ticket-payload-label,
+.history-card-meta,
+.booking-context-meta,
+.booking-context-code {
+  color: var(--color-text-secondary);
+}
+
+/* Home Hero & Editorial Cinema Poster Art (Netflix Crimson & Gold) */
+.release-note {
+  background: rgba(229, 9, 20, 0.12);
+  border-color: rgba(229, 9, 20, 0.34);
+  color: #f5f5f7;
+}
+.release-note > span:last-child {
+  color: var(--color-text-secondary);
+}
+.status-dot {
+  background: var(--color-primary);
+  box-shadow: 0 0 10px rgba(229, 9, 20, 0.85);
+}
+.hero em {
+  color: var(--color-primary);
+}
+.text-link {
+  color: #f5f5f7;
+}
+.text-link:hover {
+  color: #ff4d57;
+}
+.hero-caption {
+  color: var(--color-text-muted);
+}
+.caption-line {
+  background: var(--color-primary);
+}
+.cinema-art {
+  background:
+    radial-gradient(ellipse at 72% 24%, rgba(229, 9, 20, 0.42) 0, transparent 58%),
+    radial-gradient(ellipse at 18% 82%, rgba(245, 197, 24, 0.16) 0, transparent 54%),
+    linear-gradient(145deg, #211015 0%, #111118 56%, #07070a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 42px rgba(229, 9, 20, 0.16);
+  color: #f5f5f7;
+}
+.art-title em {
+  color: #ff4d57;
+}
+.orbit {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.art-glow {
+  background: linear-gradient(145deg, #e50914, #f5c518);
+  box-shadow: 0 0 95px rgba(229, 9, 20, 0.55);
+}
+.art-ticket {
+  background: rgba(20, 20, 27, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  backdrop-filter: blur(10px);
+}
+.art-ticket svg {
+  color: var(--color-primary);
+}
+.art-ticket span {
+  color: var(--color-text-secondary);
+}
+
+.quick-links {
+  background: transparent;
+  border: none;
+  gap: 16px;
+}
+.quick-links > a {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.quick-links > a:hover {
+  border-color: rgba(229, 9, 20, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(229, 9, 20, 0.25);
+}
+.quick-icon {
+  background: var(--color-primary-soft);
+  color: #ff4d57;
+}
+.step-number {
+  color: rgba(229, 9, 20, 0.75);
+}
+.section-title > span {
+  color: var(--color-text-muted);
+}
+
+/* Header account & Footer */
+.header-user-pill,
+.account-name {
+  background: var(--color-surface-muted);
+  color: #ffffff;
+  border: 1px solid var(--color-border-strong);
+}
+.header-user-pill:hover,
+.account-name:hover {
+  background: #2f2f3d;
+}
+.workspace-label {
+  color: var(--color-text-secondary);
+}
+footer {
+  border-top: 1px solid var(--color-border);
+  background: #08080b;
+  color: var(--color-text-secondary);
+}
+.workspace-links a {
+  color: var(--color-text-muted);
+}
+.workspace-links a:hover {
+  color: #ffffff;
+}
+
+/* Buttons */
+.cinema-button[data-variant="default"] {
+  background: var(--color-primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-crimson);
+}
+.cinema-button[data-variant="default"]:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+.cinema-button[data-variant="outline"] {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #f5f5f7;
+}
+.cinema-button[data-variant="outline"]:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+  border-color: #56566b;
+}
+.cinema-button[data-variant="danger"] {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+.cinema-button[data-variant="danger"]:hover:not(:disabled) {
+  background: #b91c1c;
+}
+.cinema-button[data-variant="danger-outline"] {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+.cinema-button[data-variant="danger-outline"]:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.24);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+/* Inputs, Selects & Filters */
+.filter-field label,
+.showtime-filter-field label,
+.booking-field label,
+.auth-form label,
+.showtime-filter-title {
+  color: #e4e4ec;
+}
+.filter-field input,
+.filter-field select,
+.showtime-filter-field input,
+.showtime-filter-field select,
+.booking-field input,
+.booking-field select,
+.booking-field textarea,
+.auth-form input,
+.auth-form select,
+.auth-form textarea {
+  background-color: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #ffffff;
+}
+.filter-field input::placeholder,
+.showtime-filter-field input::placeholder,
+.booking-field input::placeholder,
+.auth-form input::placeholder {
+  color: var(--color-text-muted);
+}
+.filter-field select,
+.showtime-filter-field select,
+.booking-field select {
+  background-color: var(--color-surface-subtle);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6b6c4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.filter-field input:focus-visible,
+.filter-field select:focus-visible,
+.showtime-filter-field input:focus-visible,
+.showtime-filter-field select:focus-visible,
+.booking-field input:focus-visible,
+.booking-field select:focus-visible,
+.booking-field textarea:focus-visible,
+.auth-form input:focus-visible,
+.auth-form select:focus-visible {
+  border-color: var(--color-primary) !important;
+  box-shadow: var(--focus-ring) !important;
+}
+.search-input-wrap svg,
+.inline-field-icon {
+  color: var(--color-text-muted);
+}
+.autocomplete-list {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-lg);
+}
+.autocomplete-item {
+  color: #f5f5f7;
+}
+.autocomplete-item:hover,
+.autocomplete-item.is-active {
+  background: var(--color-surface-muted);
+}
+.time-preset-btn {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
+.time-preset-btn:hover {
+  background: var(--color-surface-muted);
+  color: #ffffff;
+}
+.time-preset-btn.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-crimson);
+}
+.field-error {
+  color: #fca5a5;
+}
+
+/* Movies & Showtimes */
+.movie-poster-fallback,
+.detail-poster-fallback {
+  background:
+    radial-gradient(circle at 30% 25%, rgba(229, 9, 20, 0.28), transparent 55%),
+    linear-gradient(155deg, #21151a 0%, #14141d 100%);
+  color: var(--color-text-secondary);
+}
+.movie-age-badge,
+.movie-age-pill {
+  background: rgba(11, 11, 15, 0.85);
+  color: var(--color-accent);
+  border: 1px solid rgba(245, 197, 24, 0.45);
+}
+.movie-status-pill.status-now_showing {
+  background: rgba(229, 9, 20, 0.18);
+  color: #ff6b72;
+}
+.movie-status-pill.status-coming_soon {
+  background: rgba(245, 197, 24, 0.16);
+  color: #fcd34d;
+}
+.movie-status-pill.status-ended {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+.movie-detail-layout {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 28px;
+  box-shadow: var(--shadow-md);
+}
+.movie-detail-poster {
+  background: var(--color-surface-subtle);
+}
+.movie-facts {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+}
+.movie-facts dt {
+  color: var(--color-text-muted);
+}
+.movie-facts dd {
+  color: #ffffff;
+}
+.movie-age-pill {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+  color: #f5f5f7;
+}
+.movie-age-note,
+.movie-synopsis p,
+.catalog-summary,
+.pagination-info,
+.showtime-tz-note,
+.showtime-venue {
+  color: var(--color-text-secondary);
+}
+.movie-genre-chip {
+  background: var(--color-surface-muted);
+  color: #e4e4ec;
+  border: 1px solid var(--color-border-strong);
+}
+.search-suggestions {
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-lg);
+}
+.suggestion-title {
+  color: #ffffff;
+}
+.suggestion-meta,
+.search-clear-btn {
+  color: var(--color-text-secondary);
+}
+.search-clear-btn:hover {
+  color: #ffffff;
+}
+.selected-movie-banner {
+  background: rgba(229, 9, 20, 0.08);
+  border-color: rgba(229, 9, 20, 0.32);
+}
+.selected-movie-info strong {
+  color: #ffffff;
+}
+.inline-notice {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+.showtime-filter-heading,
+.showtime-day-heading,
+.showtime-date-group-header {
+  border-bottom-color: var(--color-border);
+  color: #ffffff;
+}
+.showtime-filter-heading svg,
+.showtime-day-heading svg,
+.showtime-date-group-header svg {
+  color: var(--color-primary);
+}
+.showtime-card-bottom,
+.booking-form-actions,
+.lookup-form-footer,
+.lookup-tickets-section,
+.history-tickets-drawer {
+  border-top-color: var(--color-border);
+}
+.showtime-card:hover,
+.movie-card:hover {
+  border-color: rgba(229, 9, 20, 0.5);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
+}
+.showtime-format-badge {
+  background: var(--color-surface-muted);
+  color: #e4e4ec;
+  border: 1px solid var(--color-border-strong);
+}
+.showtime-format-badge.format-imax {
+  background: rgba(245, 197, 24, 0.16);
+  color: #fcd34d;
+  border-color: rgba(245, 197, 24, 0.4);
+}
+.showtime-format-badge.format-3d {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+.showtime-time-row {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+  color: #ffffff;
+}
+.showtime-time-row svg {
+  color: var(--color-primary);
+}
+.showtime-price strong {
+  color: #ffffff;
+}
+.pagination-bar {
+  color: var(--color-text-secondary);
+}
+
+/* Booking Steps, Context Bar & Status Pills */
+.booking-steps a {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+.booking-steps a:hover {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+  color: #ffffff;
+}
+.booking-step-item.is-done a {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #86efac;
+}
+.booking-step-check {
+  background: #16a34a;
+  color: #ffffff;
+}
+.booking-steps [aria-current="step"] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-crimson);
+}
+.booking-context-bar {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+.booking-context-movie {
+  color: #ffffff;
+}
+.seat-countdown-pill {
+  background: var(--color-primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-crimson);
+}
+.seat-countdown-pill.is-urgent {
+  background: #f59e0b;
+  color: #111116;
+}
+.booking-status-pill.tone-info {
+  background: var(--color-info-bg);
+  color: var(--color-info-fg);
+}
+.booking-status-pill.tone-warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+.booking-status-pill.tone-success {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+.booking-status-pill.tone-danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+}
+.booking-status-pill.tone-muted {
+  background: var(--color-muted-bg);
+  color: var(--color-muted-fg);
+}
+
+/* Seat Map (Cinema Dark Auditorium + Glowing Screen) */
+.seat-toolbar,
+.seat-map-card {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+.seat-availability-pill,
+.seat-sync-pill,
+.seat-count-badge {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #e4e4ec;
+}
+.seat-availability-pill strong {
+  color: #ffffff;
+}
+.seat-screen-arc {
+  background: linear-gradient(90deg, transparent, rgba(229, 9, 20, 0.85), #ffffff, rgba(229, 9, 20, 0.85), transparent);
+  box-shadow: 0 8px 34px rgba(229, 9, 20, 0.55);
+}
+.seat-screen-title {
+  color: #f5f5f7;
+}
+.seat-screen-subtitle,
+.seat-row-label {
+  color: var(--color-text-muted);
+}
+.seat-btn {
+  background: #232330;
+  border-color: #3d3d52;
+  color: #f5f5f7;
+}
+.seat-btn.seat-state-available:hover:not(:disabled) {
+  background: #303042;
+  border-color: #ff4d57;
+  color: #ffffff;
+}
+.seat-btn.seat-type-vip.seat-state-available {
+  background: rgba(245, 197, 24, 0.12);
+  border-color: rgba(245, 197, 24, 0.65);
+  box-shadow: inset 0 3px 0 rgba(245, 197, 24, 0.85);
+  color: #fde047;
+}
+.seat-btn.seat-type-couple.seat-state-available {
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.65);
+  color: #fda4af;
+}
+.seat-btn.seat-state-selected,
+.seat-btn.seat-type-vip.seat-state-selected,
+.seat-btn.seat-type-couple.seat-state-selected {
+  background: var(--color-primary);
+  border-color: #ff4d57;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(229, 9, 20, 0.6);
+}
+.seat-btn.seat-state-selected:hover:not(:disabled),
+.seat-btn.seat-type-vip.seat-state-selected:hover:not(:disabled),
+.seat-btn.seat-type-couple.seat-state-selected:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: #ff6b72;
+}
+.seat-btn.seat-state-held-by-me {
+  background: #16a34a;
+  border-color: #4ade80;
+  color: #ffffff;
+}
+.seat-btn.seat-state-held {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1.5px dashed rgba(245, 158, 11, 0.65);
+  color: #fcd34d;
+}
+.seat-btn.seat-state-booked,
+.seat-btn.seat-state-unavailable {
+  background: repeating-linear-gradient(
+    -45deg,
+    #191923,
+    #191923 4px,
+    #13131b 4px,
+    #13131b 8px
+  );
+  border-color: #292938;
+  color: #5a5a6e;
+}
+.seat-legend {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+.seat-legend-group {
+  color: var(--color-text-secondary);
+}
+.seat-legend-types {
+  border-top-color: var(--color-border);
+}
+.swatch-available {
+  background: #232330;
+  border-color: #3d3d52;
+}
+.swatch-selected {
+  background: var(--color-primary);
+  border-color: #ff4d57;
+  box-shadow: 0 0 8px rgba(229, 9, 20, 0.5);
+}
+.swatch-held-by-me {
+  background: #16a34a;
+  border-color: #4ade80;
+}
+.swatch-held {
+  background: rgba(245, 158, 11, 0.2);
+  border: 1.5px dashed rgba(245, 158, 11, 0.7);
+}
+.swatch-booked {
+  background: repeating-linear-gradient(
+    -45deg,
+    #1f1f2b,
+    #1f1f2b 3px,
+    #15151e 3px,
+    #15151e 6px
+  );
+  border-color: #333344;
+}
+.swatch-unavailable {
+  background: #16161e;
+  border-color: #2a2a36;
+}
+.seat-type-chip {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
+.seat-type-chip strong {
+  color: #ffffff;
+}
+.seat-row-badge {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-strong);
+  color: #d4d4dc;
+}
+.seat-keyboard-hint {
+  color: var(--color-text-muted);
+}
+.seat-keyboard-hint kbd {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+  color: #f5f5f7;
+}
+.seat-empty-selection,
+.empty-inline-box {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
+.selected-seat-item {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+}
+.selected-seat-info strong,
+.selected-seat-price-wrap span {
+  color: #ffffff;
+}
+.selected-seat-info span {
+  color: var(--color-text-secondary);
+}
+.selected-seat-remove {
+  color: var(--color-text-muted);
+}
+.selected-seat-remove:hover:not(:disabled) {
+  background: rgba(229, 9, 20, 0.16);
+  color: #ff6b72;
+}
+.seat-hold-confirmed {
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.1) 0%, var(--color-surface) 48%);
+  border-color: rgba(34, 197, 94, 0.35);
+}
+.seat-hold-success-pill {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+.seat-summary-note,
+.booking-context-meta,
+.booking-context-code,
+.booking-section-toolbar {
+  color: var(--color-text-secondary);
+}
+
+/* Sidebar, Hold Facts, Combos & Payment */
+.seat-hold-facts,
+.payment-facts-grid,
+.payment-notice-box,
+.result-email-note {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.seat-hold-facts dt,
+.payment-facts-grid dt {
+  color: var(--color-text-muted);
+}
+.seat-hold-facts dd,
+.payment-facts-grid dd {
+  color: #ffffff;
+}
+.seat-booking-code,
+.payment-id-code {
+  background: rgba(229, 9, 20, 0.15);
+  color: #ff8086;
+  border: 1px solid rgba(229, 9, 20, 0.32);
+}
+.seat-total-price,
+.seat-summary-total strong {
+  color: #ffffff !important;
+}
+.seat-summary-total {
+  border-top-color: var(--color-border);
+}
+.seat-summary-total > div > span {
+  color: var(--color-text-secondary);
+}
+.booking-summary-combos h3 {
+  color: #ffffff;
+}
+.booking-combo-summary-list li {
+  color: var(--color-text-secondary);
+}
+.booking-combo-summary-list strong {
+  color: #ffffff;
+}
+.seat-security-note {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+.seat-security-note svg {
+  color: #ff4d57;
+}
+
+.combo-thumb,
+.combo-card-img,
+.combo-card-placeholder {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+.combo-img-fallback {
+  background: linear-gradient(145deg, #261419 0%, #16161f 100%);
+  color: #ff4d57;
+}
+.combo-body h2,
+.booking-card-header h2,
+.payment-session-header h2,
+.payment-sim-panel h3,
+.lookup-tickets-section h3,
+.auth-form h2 {
+  color: #ffffff;
+}
+.combo-desc,
+.booking-card-header p,
+.payment-sim-panel p,
+.history-card-meta,
+.booking-history-card p,
+.ticket-meta-line,
+.ticket-payload-label {
+  color: var(--color-text-secondary);
+}
+.combo-card.is-selected {
+  background: rgba(229, 9, 20, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary), var(--shadow-sm);
+}
+.combo-price,
+.combo-card-price {
+  color: #ffffff;
+}
+.combo-stepper,
+.combo-qty-control {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #ffffff;
+}
+.combo-step-btn,
+.combo-qty-btn {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+  color: #ffffff;
+}
+.combo-step-btn:hover:not(:disabled),
+.combo-qty-btn:hover:not(:disabled) {
+  background: #323244;
+  border-color: #55556e;
+}
+.combo-clear-btn {
+  color: #ff6b72;
+}
+.payment-sync-cell {
+  color: #9ae6b4 !important;
+}
+.cancel-trigger-link {
+  color: #fca5a5;
+}
+
+.payment-sim-panel {
+  background: rgba(229, 9, 20, 0.06);
+  border-color: rgba(229, 9, 20, 0.34);
+}
+.payment-state-banner.is-success {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.34);
+  color: #dcfce7;
+}
+.payment-state-banner.is-success h2,
+.payment-state-banner.is-success h3 {
+  color: #86efac;
+}
+.payment-state-banner.is-warning {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #fef3c7;
+}
+.payment-state-banner.is-warning h2,
+.payment-state-banner.is-warning h3 {
+  color: #fcd34d;
+}
+.payment-state-banner.is-info {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #e0f2fe;
+}
+.payment-state-banner.is-info h2,
+.payment-state-banner.is-info h3 {
+  color: #7dd3fc;
+}
+.payment-state-banner.is-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.38);
+  color: #fee2e2;
+}
+.payment-state-banner.is-danger h2,
+.payment-state-banner.is-danger h3 {
+  color: #fca5a5;
+}
+.payment-state-banner.is-muted {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
+.payment-state-banner.is-muted h2,
+.payment-state-banner.is-muted h3 {
+  color: #ffffff;
+}
+.payment-state-banner p {
+  color: inherit;
+  opacity: 0.92;
+}
+
+/* Alerts, Confirm Dialogs & State Panels */
+.seat-alert-conflict,
+.seat-alert-error {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #fecaca;
+}
+.seat-alert-warning {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fde68a;
+}
+.seat-alert-neutral {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #e4e4ec;
+}
+.seat-alert-body h2,
+.seat-alert-body h3 {
+  color: #ffffff;
+}
+.seat-alert-body p,
+.seat-alert-meta {
+  color: inherit;
+}
+.cancel-confirm-box {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.cancel-confirm-box p {
+  color: #fecaca;
+}
+.empty-icon {
+  background: var(--color-surface-muted);
+  color: #ff6b72;
+}
+.account-identity-bar {
+  background: rgba(229, 9, 20, 0.1);
+  border-color: rgba(229, 9, 20, 0.32);
+  color: #f5f5f7;
+}
+
+/* E-Tickets (Dark Boarding Pass + Pure White Scannable QR Frame) */
+.ticket-card {
+  background: linear-gradient(135deg, #191923 0%, #13131a 100%);
+  border-color: var(--color-border-strong);
+}
+.ticket-seat-badge {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+.ticket-payload-code {
+  background: #0d0d13;
+  color: #e4e4ec;
+  border: 1px solid var(--color-border);
+}
+.ticket-copy-btn {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #f5f5f7;
+}
+.ticket-copy-btn:hover {
+  background: var(--color-surface-muted);
+  border-color: #56566b;
+}
+.ticket-copy-btn.is-copied {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #86efac;
+}
+.ticket-qr-box {
+  background: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.history-tickets-drawer,
+.lookup-tickets-section {
+  border-top-color: var(--color-border);
+}
+
+/* Skeleton loading states in dark mode */
+.skeleton-line,
+.skeleton-poster,
+.seat-skeleton-cell,
+.combo-card-skeleton,
+.combo-skeleton-thumb {
+  background: linear-gradient(90deg, #1b1b24 25%, #262634 50%, #1b1b24 75%);
+  background-size: 200% 100%;
+}
+
+/* Footer brand, Auth, Account & Workspace (Admin / Manager / Staff) dark consistency */
+.footer-inner .brand {
+  color: #ffffff;
+}
+.header-user-pill {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #ffffff;
+}
+.account-name,
+.form-success {
+  color: #86efac;
+}
+.account-summary p,
+.report-cards article,
+.attendee-list,
+.seat-segment {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+.report-cards strong,
+.workspace-create summary {
+  color: #ffffff;
+}
+.attendee-list p,
+.booking-detail {
+  border-color: var(--color-border);
+}
+.ticket-code {
+  background: #0d0d13;
+  color: #e4e4ec;
+  border: 1px solid var(--color-border);
+}
+.workspace-notice {
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+.workspace-text-button {
+  color: #ff6b72;
+}
+.workspace-editor textarea,
+.workspace-editor input,
+.workspace-editor select,
+.workspace-filters input,
+.auth-form textarea {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: #f5f5f7;
+}
+.workspace aside {
+  background: #101016;
+  border-right-color: var(--color-border);
+  border-bottom-color: var(--color-border);
+}
+.workspace aside nav a {
+  color: var(--color-text-secondary);
+}
+.workspace aside nav a:hover,
+.workspace aside nav a.active {
+  background: var(--color-primary-soft);
+  color: #ffffff;
+}
+.workspace-panel,
+.workspace-card,
+.workspace-table-wrap,
+.booking-history-card {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+.workspace table th {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+  border-bottom-color: var(--color-border);
+}
+.workspace table td {
+  border-bottom-color: var(--color-border);
+  color: #f5f5f7;
 }
