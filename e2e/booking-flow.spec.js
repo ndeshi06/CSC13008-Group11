@@ -108,7 +108,21 @@ function buildSeats(showtimeId = SHOWTIME_IMAX, cinemaId = CINEMA_Q7) {
   };
 }
 
+async function mockAnonymousAuth(page) {
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "UNAUTHENTICATED", message: "No active session." },
+        requestId: "req-auth-anon",
+      }),
+    }),
+  );
+}
+
 async function mockCatalogAndShowtimes(page) {
+  await mockAnonymousAuth(page);
   await page.route("**/api/v1/movies**", (route) =>
     route.fulfill({
       status: 200,
@@ -372,6 +386,12 @@ test("complete guest booking flow from showtimes to server-confirmed e-tickets w
   await expect(page.getByText("cinema.v1.signed-opaque-ticket-payload-a1")).toBeVisible();
   await expect(page.getByText("Ghế A1")).toBeVisible();
 
+  // Xác minh QR chuẩn ISO (version >= 1, moduleCount >= 21, không còn ma trận hash 11x11)
+  const qrBox = page.getByRole("img", { name: "Mã QR vé điện tử cho ghế A1" });
+  await expect(qrBox).toBeVisible();
+  const qrModules = Number(await qrBox.getAttribute("data-qr-modules"));
+  expect(qrModules).toBeGreaterThanOrEqual(21);
+
   // Xác minh bảo mật: mọi request booking dùng Bearer guestToken trong bộ nhớ, không lưu URL/storage
   expect(observedAuthHeaders.every((h) => h === `Bearer ${GUEST_TOKEN}`)).toBe(true);
   expect(observedIdempotencyKeys).toHaveLength(2);
@@ -632,6 +652,7 @@ test("guest can lookup booking with masked email, view tickets and cancel with I
     createdAt: "2026-12-20T12:00:00Z",
   };
 
+  await mockAnonymousAuth(page);
   await page.route("**/api/v1/bookings/lookup", (route) => {
     const body = JSON.parse(route.request().postData() || "{}");
     if (body.bookingCode === "NOTFOUND1") {
@@ -720,9 +741,213 @@ test("guest can lookup booking with masked email, view tickets and cancel with I
   expect(cancelKey).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
 });
 
-test("customer booking history shows bookings, inline ticket details, cancellation and 401 prompt", async ({
+test("authenticated customer booking flow sends Bearer accessToken across hold, checkout, payment and tickets", async ({
   page,
 }) => {
+  const CUSTOMER_TOKEN = "jwt-customer-flow-e2e";
+  const CUSTOMER_USER = {
+    id: "5db5b71b-e7bd-4708-a970-000000000099",
+    fullName: "Hoàng Minh Khoa",
+    email: "khoa.customer@example.com",
+    role: "customer",
+    emailVerified: true,
+    cinemaId: null,
+    isActive: true,
+  };
+  const authHeadersByEndpoint = {};
+
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        accessToken: CUSTOMER_TOKEN,
+        expiresIn: 900,
+        user: CUSTOMER_USER,
+      }),
+    }),
+  );
+
+  await page.route("**/api/v1/combos**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: DEMO_COMBOS, pagination: { page: 1, pageSize: 50, total: 2 } }),
+    }),
+  );
+
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_IMAX}/seats`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(buildSeats(SHOWTIME_IMAX, CINEMA_Q7)),
+    }),
+  );
+
+  let booking = {
+    id: BOOKING_ID,
+    bookingCode: "CNMCUST1",
+    showtimeId: SHOWTIME_IMAX,
+    status: "held",
+    seatIds: [SEAT_A1],
+    combos: [],
+    total: 80_000,
+    currency: "VND",
+    expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    canCancel: true,
+    createdAt: "2026-12-20T12:00:00Z",
+  };
+
+  await page.route("**/api/v1/bookings/holds", (route) => {
+    authHeadersByEndpoint.hold = route.request().headers().authorization;
+    // Customer đã đăng nhập: không cần trả guestToken
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ booking }),
+    });
+  });
+
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}`, (route) => {
+    const req = route.request();
+    if (req.method() === "PATCH") {
+      authHeadersByEndpoint.patch = req.headers().authorization;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(booking),
+      });
+    }
+    authHeadersByEndpoint.getBooking = req.headers().authorization;
+    booking = { ...booking, status: "confirmed" };
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(booking),
+    });
+  });
+
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) => {
+    authHeadersByEndpoint.createPayment = route.request().headers().authorization;
+    booking = { ...booking, status: "pending_payment" };
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: PAYMENT_ID_1,
+        bookingId: BOOKING_ID,
+        status: "pending",
+        amount: 80_000,
+        currency: "VND",
+        expiresAt: booking.expiresAt,
+      }),
+    });
+  });
+
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: PAYMENT_ID_1,
+        bookingId: BOOKING_ID,
+        status: "pending",
+        amount: 80_000,
+        currency: "VND",
+        expiresAt: booking.expiresAt,
+      }),
+    }),
+  );
+
+  await page.route(
+    `**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`,
+    (route) => {
+      authHeadersByEndpoint.simulate = route.request().headers().authorization;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: PAYMENT_ID_1,
+          bookingId: BOOKING_ID,
+          status: "succeeded",
+          amount: 80_000,
+          currency: "VND",
+          expiresAt: booking.expiresAt,
+        }),
+      });
+    },
+  );
+
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) => {
+    authHeadersByEndpoint.tickets = route.request().headers().authorization;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            id: TICKET_ID_1,
+            bookingId: BOOKING_ID,
+            seatId: SEAT_A1,
+            seat: "A1",
+            qrPayload: "cinema.v1.customer-ticket-qr",
+            checkedInAt: null,
+          },
+        ],
+        pagination: { page: 1, pageSize: 50, total: 1 },
+      }),
+    });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_IMAX}/seats`);
+  await expect(page.getByRole("link", { name: /Hoàng Minh Khoa/i })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Ghế A1,/i }).click();
+  await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
+  await expect(page.getByText(/Đang đặt vé với tài khoản/i)).toBeVisible();
+
+  await page.getByRole("link", { name: /Tiếp tục chọn bắp nước/i }).click();
+  await page.getByRole("button", { name: /Bỏ qua & nhập thông tin/i }).click();
+
+  // Checkout tự điền sẵn tên & email của customer đã đăng nhập
+  await expect(page.getByLabel(/Họ và tên/i)).toHaveValue("Hoàng Minh Khoa");
+  await expect(page.getByLabel(/Email nhận vé/i)).toHaveValue("khoa.customer@example.com");
+  await page.getByLabel(/Số điện thoại/i).fill("0909888777");
+  await page.getByRole("button", { name: /Xác nhận thông tin & sang thanh toán/i }).click();
+
+  await page.getByRole("button", { name: /Tạo phiên thanh toán/i }).click();
+  await page.getByRole("button", { name: /Mô phỏng thanh toán thành công/i }).click();
+
+  await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`, { timeout: 10_000 });
+  await expect(page.getByText("cinema.v1.customer-ticket-qr")).toBeVisible();
+
+  expect(authHeadersByEndpoint).toEqual({
+    hold: `Bearer ${CUSTOMER_TOKEN}`,
+    patch: `Bearer ${CUSTOMER_TOKEN}`,
+    createPayment: `Bearer ${CUSTOMER_TOKEN}`,
+    simulate: `Bearer ${CUSTOMER_TOKEN}`,
+    getBooking: `Bearer ${CUSTOMER_TOKEN}`,
+    tickets: `Bearer ${CUSTOMER_TOKEN}`,
+  });
+});
+
+test("customer booking history sends Bearer token, refreshes expired 401 token once, and prompts login when anonymous", async ({
+  page,
+}) => {
+  const INITIAL_TOKEN = "jwt-customer-initial";
+  const REFRESHED_TOKEN = "jwt-customer-refreshed";
+  const CUSTOMER_USER = {
+    id: "5db5b71b-e7bd-4708-a970-000000000099",
+    fullName: "Hoàng Minh Khoa",
+    email: "khoa.customer@example.com",
+    role: "customer",
+    emailVerified: true,
+    cinemaId: null,
+    isActive: true,
+  };
+  let refreshCalls = 0;
+  const authHeaders = [];
+
   let bookingsData = [
     {
       id: BOOKING_ID,
@@ -739,19 +964,46 @@ test("customer booking history shows bookings, inline ticket details, cancellati
     },
   ];
 
-  await page.route("**/api/v1/me/bookings**", (route) =>
-    route.fulfill({
+  await page.route("**/api/v1/auth/refresh", (route) => {
+    refreshCalls += 1;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        accessToken: refreshCalls === 1 ? INITIAL_TOKEN : REFRESHED_TOKEN,
+        expiresIn: 900,
+        user: CUSTOMER_USER,
+      }),
+    });
+  });
+
+  await page.route("**/api/v1/me/bookings**", (route) => {
+    const auth = route.request().headers().authorization;
+    authHeaders.push({ endpoint: "me-bookings", auth });
+    // Mọi request dùng INITIAL_TOKEN đều bị 401 TOKEN_EXPIRED -> client tự refresh 1 lần và replay bằng REFRESHED_TOKEN
+    if (auth === `Bearer ${INITIAL_TOKEN}`) {
+      return route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "TOKEN_EXPIRED", message: "Access token expired." },
+          requestId: "req-401-expired",
+        }),
+      });
+    }
+    return route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
         data: bookingsData,
         pagination: { page: 1, pageSize: 10, total: bookingsData.length },
       }),
-    }),
-  );
+    });
+  });
 
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) =>
-    route.fulfill({
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) => {
+    authHeaders.push({ endpoint: "tickets", auth: route.request().headers().authorization });
+    return route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
@@ -767,10 +1019,11 @@ test("customer booking history shows bookings, inline ticket details, cancellati
         ],
         pagination: { page: 1, pageSize: 50, total: 1 },
       }),
-    }),
-  );
+    });
+  });
 
   await page.route(`**/api/v1/bookings/${BOOKING_ID}/cancel`, (route) => {
+    authHeaders.push({ endpoint: "cancel", auth: route.request().headers().authorization });
     bookingsData = bookingsData.map((b) =>
       b.id === BOOKING_ID ? { ...b, status: "cancelled", canCancel: false } : b,
     );
@@ -793,18 +1046,16 @@ test("customer booking history shows bookings, inline ticket details, cancellati
   await expect(page.getByText("Đã hủy")).toBeVisible();
   await expect(page.getByText("cinema.v1.account-ticket-qr")).toHaveCount(0);
 
-  // Kiểm tra trạng thái 401 khi chưa đăng nhập
-  await page.unroute("**/api/v1/me/bookings**");
-  await page.route("**/api/v1/me/bookings**", (route) =>
-    route.fulfill({
-      status: 401,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "UNAUTHENTICATED", message: "Login required." },
-        requestId: "req-401-me",
-      }),
-    }),
-  );
+  // Xác minh 401 refresh + Bearer token xuyên suốt
+  expect(refreshCalls).toBe(2);
+  expect(authHeaders).toContainEqual({ endpoint: "me-bookings", auth: `Bearer ${INITIAL_TOKEN}` });
+  expect(authHeaders).toContainEqual({ endpoint: "me-bookings", auth: `Bearer ${REFRESHED_TOKEN}` });
+  expect(authHeaders).toContainEqual({ endpoint: "tickets", auth: `Bearer ${REFRESHED_TOKEN}` });
+  expect(authHeaders).toContainEqual({ endpoint: "cancel", auth: `Bearer ${REFRESHED_TOKEN}` });
+
+  // Kiểm tra trạng thái chưa đăng nhập (refresh trả 401 -> hiện màn hình yêu cầu đăng nhập)
+  await page.unroute("**/api/v1/auth/refresh");
+  await mockAnonymousAuth(page);
   await page.reload();
   await expect(
     page.getByRole("heading", { level: 2, name: "Đăng nhập để xem lịch sử đặt vé" }),

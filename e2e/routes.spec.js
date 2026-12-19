@@ -192,6 +192,26 @@ async function mockSeatMapApi(page) {
 }
 
 async function mockShowtimesAndAccountApis(page) {
+  await page.route("**/api/v1/auth/refresh", async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        accessToken: "e2e-route-access-token",
+        expiresIn: 900,
+        user: {
+          id: "5db5b71b-e7bd-4708-a970-000000000001",
+          fullName: "E2E Customer",
+          email: "e2e@example.test",
+          role: "customer",
+          emailVerified: true,
+          cinemaId: null,
+          isActive: true,
+        },
+      }),
+    });
+  });
+
   await page.route("**/api/v1/cinemas**", async (route) => {
     return route.fulfill({
       status: 200,

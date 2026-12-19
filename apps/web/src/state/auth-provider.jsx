@@ -21,13 +21,29 @@ export function AuthProvider({ children }) {
         value?.user
           ? `${value.user.id}:${value.user.role}:${value.user.cinemaId ?? "all"}`
           : null;
-      const changedPrincipal = identity(sessionRef.current) !== identity(nextSession);
+      const prevIdentity = identity(sessionRef.current);
+      const nextIdentity = identity(nextSession);
+      const switchingAuthenticatedPrincipal =
+        prevIdentity !== null && prevIdentity !== nextIdentity;
       sessionRef.current = nextSession;
 
-      if (changedPrincipal) {
+      if (switchingAuthenticatedPrincipal) {
         setAccessToken(null);
         const transition = queryClient.cancelQueries().then(() => {
-          queryClient.clear();
+          queryClient.removeQueries({
+            predicate: (query) => {
+              const key = String(query.queryKey?.[0] ?? "");
+              return (
+                key === "my-bookings" ||
+                key === "account-booking-tickets" ||
+                key === "booking-result" ||
+                key === "booking-tickets" ||
+                key === "lookup-tickets" ||
+                key === "payment-session" ||
+                key === "booking-confirm-status"
+              );
+            },
+          });
           if (sessionRef.current !== nextSession) return;
           setAccessToken(nextSession?.accessToken ?? null);
           setSession(nextSession);
