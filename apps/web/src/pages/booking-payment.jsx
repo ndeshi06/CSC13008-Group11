@@ -505,7 +505,7 @@ export function Component() {
         showtimeId={normalizedShowtimeId || showtimeId}
         activeStep="payment"
         title="Thanh toán"
-        description="Bước 4 / 4 · Thanh toán qua dịch vụ mô phỏng; trạng thái xác nhận và vé luôn lấy từ Core API."
+        description="Bước 4 / 4 · Thanh toán qua cổng thử nghiệm (Sandbox); trạng thái xác nhận và vé điện tử được máy chủ xác thực trực tiếp."
         backTo={`/booking/${encodeURIComponent(normalizedShowtimeId || showtimeId)}/checkout`}
         backLabel="Quay lại thông tin đặt vé"
         booking={booking}
@@ -710,8 +710,9 @@ export function Component() {
                 <div className="payment-notice-box">
                   <CreditCard size={18} aria-hidden="true" />
                   <p>
-                    Cổng thanh toán mô phỏng dùng cho môi trường demo. Giao dịch chỉ được tính là
-                    thành công khi máy chủ xác nhận trạng thái đặt vé <code>confirmed</code>.
+                    Hệ thống hiện sử dụng cổng thanh toán thử nghiệm (Sandbox) thay cho cổng ngân
+                    hàng thật nên không phát sinh trừ tiền. Đơn chỉ được tính là thành công sau khi
+                    máy chủ xác nhận trạng thái đặt vé <code>confirmed</code>.
                   </p>
                 </div>
 
@@ -797,10 +798,11 @@ export function Component() {
 
                 {paymentSession.status === "pending" && (
                   <div className="payment-sim-panel">
-                    <h3>Mô phỏng kết quả thanh toán (Demo)</h3>
+                    <h3>Cổng thanh toán thử nghiệm (Sandbox)</h3>
                     <p>
-                      Chọn kết quả để gửi tới payment service qua Core API. Giao diện sẽ chờ
-                      webhook và xác nhận thật từ Core API trước khi hiển thị vé.
+                      Hệ thống chưa tích hợp cổng ngân hàng thật (không phát sinh trừ tiền). Hãy
+                      chọn kết quả giao dịch thử nghiệm bên dưới — máy chủ sẽ xử lý thanh toán qua
+                      webhook và chỉ hiển thị vé điện tử sau khi xác nhận thành công.
                     </p>
                     <div className="payment-sim-actions">
                       <Button
