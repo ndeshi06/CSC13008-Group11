@@ -1,6 +1,8 @@
 import { Link } from "react-router";
-import { AlertCircle, ArrowLeft, Clock, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Clock, ShieldCheck } from "lucide-react";
 import { Button } from "../ui/button";
+import { StatePanel } from "../ui/state-panel";
+import { StatusBadge } from "../ui/status-badge";
 import { formatTimeHoChiMinh } from "../../lib/seat-booking";
 import { getBookingStatusMeta } from "../../lib/booking-flow";
 import { BOOKING_STEPS } from "../../lib/booking-hooks";
@@ -17,6 +19,7 @@ export function BookingStepHeader({
   showtimeMeta,
 }) {
   const statusMeta = booking ? getBookingStatusMeta(booking.status) : null;
+  const activeIndex = BOOKING_STEPS.findIndex(([step]) => step === activeStep);
 
   return (
     <>
@@ -31,15 +34,30 @@ export function BookingStepHeader({
       </div>
 
       <nav className="booking-steps" aria-label="Các bước đặt vé">
-        {BOOKING_STEPS.map(([step, label]) => (
-          <Link
-            key={step}
-            to={`/booking/${encodeURIComponent(showtimeId || "demo-showtime")}/${step}`}
-            aria-current={step === activeStep ? "step" : undefined}
-          >
-            {label}
-          </Link>
-        ))}
+        <ol className="booking-steps-list">
+          {BOOKING_STEPS.map(([step, label], index) => {
+            const isCurrent = step === activeStep;
+            const isCompleted = activeIndex > index;
+            return (
+              <li
+                key={step}
+                className={`booking-step-item${isCompleted ? " is-done" : ""}${isCurrent ? " is-current" : ""}`}
+              >
+                <Link
+                  to={`/booking/${encodeURIComponent(showtimeId || "demo-showtime")}/${step}`}
+                  aria-current={isCurrent ? "step" : undefined}
+                >
+                  {isCompleted && (
+                    <span className="booking-step-check" aria-hidden="true">
+                      <Check size={12} strokeWidth={3} />
+                    </span>
+                  )}
+                  <span>{label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
       </nav>
 
       {(booking || showtimeMeta) && (
@@ -56,27 +74,28 @@ export function BookingStepHeader({
               </span>
             )}
             {statusMeta && (
-              <span className={`booking-status-pill tone-${statusMeta.tone}`}>
-                {statusMeta.label}
-              </span>
+              <StatusBadge tone={statusMeta.tone}>{statusMeta.label}</StatusBadge>
             )}
           </div>
 
-          {countdown && !countdown.expired && booking?.status !== "confirmed" && booking?.status !== "cancelled" && (
-            <span
-              className={`seat-countdown-pill${countdown.remainingSeconds <= 60 ? " is-urgent" : ""}`}
-              aria-label={`Thời gian giữ ghế còn lại ${countdown.formatted}`}
-            >
-              <Clock size={14} aria-hidden="true" />
-              Còn {countdown.formatted}
-              {booking?.expiresAt && (
-                <span className="sr-only">
-                  {" "}
-                  (hết hạn lúc {formatTimeHoChiMinh(booking.expiresAt)})
-                </span>
-              )}
-            </span>
-          )}
+          {countdown &&
+            !countdown.expired &&
+            booking?.status !== "confirmed" &&
+            booking?.status !== "cancelled" && (
+              <span
+                className={`seat-countdown-pill${countdown.remainingSeconds <= 60 ? " is-urgent" : ""}`}
+                aria-label={`Thời gian giữ ghế còn lại ${countdown.formatted}`}
+              >
+                <Clock size={14} aria-hidden="true" />
+                Còn {countdown.formatted}
+                {booking?.expiresAt && (
+                  <span className="sr-only">
+                    {" "}
+                    (hết hạn lúc {formatTimeHoChiMinh(booking.expiresAt)})
+                  </span>
+                )}
+              </span>
+            )}
         </div>
       )}
     </>
@@ -89,44 +108,48 @@ export function MissingHoldPanel({
   expired = false,
 }) {
   return (
-    <section className="state-panel" role="alert">
-      <span className="empty-icon">
-        {expired ? (
+    <StatePanel
+      role="alert"
+      tone={expired ? "warning" : "neutral"}
+      icon={
+        expired ? (
           <Clock size={28} aria-hidden="true" />
         ) : (
           <AlertCircle size={28} aria-hidden="true" />
-        )}
-      </span>
-      <h2>
-        {!validShowtimeId
+        )
+      }
+      title={
+        !validShowtimeId
           ? "Mã suất chiếu không hợp lệ"
           : expired
             ? "Phiên giữ ghế đã hết hạn"
-            : "Chưa có phiên giữ ghế đang hoạt động"}
-      </h2>
-      <p>
-        {!validShowtimeId
+            : "Chưa có phiên giữ ghế đang hoạt động"
+      }
+      description={
+        !validShowtimeId
           ? "Định dạng mã suất chiếu trên đường dẫn không hợp lệ. Vui lòng chọn lại từ trang lịch chiếu."
           : expired
             ? "Thời gian giữ ghế tạm thời (5 phút) đã kết thúc. Vui lòng quay lại chọn ghế để tạo phiên giữ chỗ mới."
-            : "Phiên giữ ghế (guest token) chỉ được lưu trong bộ nhớ trình duyệt. Hãy chọn và giữ ghế trước khi tiếp tục, hoặc tra cứu lại vé đã xác nhận."}
-      </p>
-      <div className="state-actions">
-        {validShowtimeId && (
-          <Button asChild>
-            <Link to={`/booking/${encodeURIComponent(showtimeId)}/seats`}>
-              Quay lại chọn ghế
-            </Link>
+            : "Phiên giữ ghế (guest token) chỉ được lưu trong bộ nhớ trình duyệt. Hãy chọn và giữ ghế trước khi tiếp tục, hoặc tra cứu lại vé đã xác nhận."
+      }
+      actions={
+        <>
+          {validShowtimeId && (
+            <Button asChild>
+              <Link to={`/booking/${encodeURIComponent(showtimeId)}/seats`}>
+                Quay lại chọn ghế
+              </Link>
+            </Button>
+          )}
+          <Button asChild variant={validShowtimeId ? "outline" : "default"}>
+            <Link to="/showtimes">Xem lịch chiếu</Link>
           </Button>
-        )}
-        <Button asChild variant={validShowtimeId ? "outline" : "default"}>
-          <Link to="/showtimes">Xem lịch chiếu</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/booking-lookup">Tra cứu vé</Link>
-        </Button>
-      </div>
-    </section>
+          <Button asChild variant="outline">
+            <Link to="/booking-lookup">Tra cứu vé</Link>
+          </Button>
+        </>
+      }
+    />
   );
 }
 
@@ -135,7 +158,10 @@ export function GuestTokenMemoryNote({ visible }) {
   return (
     <p className="seat-security-note">
       <ShieldCheck size={15} aria-hidden="true" />
-      Phiên khách (guest token) chỉ được giữ trong bộ nhớ phiên này, không lưu vào URL hay localStorage.
+      <span>
+        Phiên khách (guest token) chỉ được giữ trong bộ nhớ phiên này, không lưu vào URL hay
+        localStorage.
+      </span>
     </p>
   );
 }

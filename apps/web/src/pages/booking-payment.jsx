@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { StatusBadge } from "../components/ui/status-badge";
 import {
   BookingStepHeader,
   MissingHoldPanel,
@@ -746,9 +747,9 @@ export function Component() {
                     <h2>Theo dõi &amp; xác nhận thanh toán</h2>
                   </div>
                   {paymentStatusMeta && (
-                    <span className={`booking-status-pill tone-${paymentStatusMeta.tone}`}>
+                    <StatusBadge tone={paymentStatusMeta.tone}>
                       {paymentStatusMeta.label}
-                    </span>
+                    </StatusBadge>
                   )}
                 </div>
 
@@ -1021,6 +1022,7 @@ export function Component() {
                         </Button>
                         <Button
                           type="button"
+                          variant="danger"
                           disabled={cancelMutation.isPending}
                           onClick={() => cancelMutation.mutate()}
                         >

@@ -14,6 +14,8 @@ import {
   Ticket,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { StatePanel } from "../components/ui/state-panel";
+import { StatusBadge } from "../components/ui/status-badge";
 import { TicketList } from "../components/booking/ticket-list";
 import {
   cancelBooking,
@@ -270,23 +272,25 @@ export function Component() {
           </div>
         </section>
       ) : bookings.length === 0 ? (
-        <section className="state-panel" role="status">
-          <span className="empty-icon">
-            <Ticket size={28} aria-hidden="true" />
-          </span>
-          <h2>Bạn chưa có đơn đặt vé nào</h2>
-          <p>Khám phá phim đang chiếu và chọn suất chiếu phù hợp để đặt vé đầu tiên của bạn.</p>
-          <div className="state-actions">
-            <Button asChild>
-              <Link to="/showtimes">Xem lịch chiếu</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/movies">
-                <Film size={16} aria-hidden="true" /> Khám phá phim
-              </Link>
-            </Button>
-          </div>
-        </section>
+        <StatePanel
+          role="status"
+          tone="neutral"
+          icon={<Ticket size={28} aria-hidden="true" />}
+          title="Bạn chưa có đơn đặt vé nào"
+          description="Khám phá phim đang chiếu và chọn suất chiếu phù hợp để đặt vé đầu tiên của bạn."
+          actions={
+            <>
+              <Button asChild>
+                <Link to="/showtimes">Xem lịch chiếu</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/movies">
+                  <Film size={16} aria-hidden="true" /> Khám phá phim
+                </Link>
+              </Button>
+            </>
+          }
+        />
       ) : (
         <>
           <div className="catalog-summary" aria-live="polite">
@@ -309,9 +313,9 @@ export function Component() {
                   <div className="history-card-top">
                     <div className="history-card-title">
                       <span className="seat-booking-code">{booking.bookingCode}</span>
-                      <span className={`booking-status-pill tone-${statusMeta.tone}`}>
+                      <StatusBadge tone={statusMeta.tone}>
                         {statusMeta.label}
-                      </span>
+                      </StatusBadge>
                     </div>
                     <strong className="seat-total-price">
                       {formatCurrencyVnd(booking.total)}
@@ -377,7 +381,7 @@ export function Component() {
                     {booking.canCancel && !isConfirmingCancel && (
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="danger-outline"
                         onClick={() => setConfirmCancelId(booking.id)}
                       >
                         Hủy đặt vé
@@ -405,6 +409,7 @@ export function Component() {
                         </Button>
                         <Button
                           type="button"
+                          variant="danger"
                           disabled={cancelMutation.isPending}
                           onClick={() => cancelMutation.mutate(booking.id)}
                         >

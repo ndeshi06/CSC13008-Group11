@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { StatusBadge } from "../components/ui/status-badge";
 import { TicketList } from "../components/booking/ticket-list";
 import {
   cancelBooking,
@@ -254,6 +255,10 @@ export function Component() {
                   name="bookingCode"
                   type="text"
                   autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   required
                   maxLength={32}
                   placeholder="Ví dụ: CNM8A24B"
@@ -293,6 +298,10 @@ export function Component() {
                   name="email"
                   type="email"
                   autoComplete="email"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="search"
                   required
                   maxLength={254}
                   placeholder="khachhang@example.com"
@@ -353,9 +362,7 @@ export function Component() {
                 </h2>
               </div>
               {statusMeta && (
-                <span className={`booking-status-pill tone-${statusMeta.tone}`}>
-                  {statusMeta.label}
-                </span>
+                <StatusBadge tone={statusMeta.tone}>{statusMeta.label}</StatusBadge>
               )}
             </div>
 
@@ -452,7 +459,7 @@ export function Component() {
               </Button>
 
               {booking.status === "confirmed" && (
-                <Button asChild variant="outline">
+                <Button asChild>
                   <Link
                     to={`/bookings/${encodeURIComponent(booking.id)}/success`}
                     state={{ fromLookup: true }}
@@ -465,6 +472,7 @@ export function Component() {
               {booking.canCancel && !showCancelConfirm && (
                 <Button
                   type="button"
+                  variant="danger-outline"
                   onClick={() => {
                     setCancelError(null);
                     setShowCancelConfirm(true);
@@ -502,6 +510,7 @@ export function Component() {
                   </Button>
                   <Button
                     type="button"
+                    variant="danger"
                     disabled={cancelMutation.isPending}
                     onClick={() => cancelMutation.mutate()}
                   >
