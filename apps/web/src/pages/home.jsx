@@ -25,8 +25,8 @@ export function Component() {
   return (
     <div className="container home">
       <div className="release-note">
-        <span className="status-dot" /> Giao diện khởi tạo{" "}
-        <span>· Chưa kết nối dữ liệu backend</span>
+        <span className="status-dot" /> Đặt vé trực tuyến{" "}
+        <span>· Lịch chiếu &amp; sơ đồ ghế cập nhật theo thời gian thực</span>
       </div>
       <section className="hero">
         <div className="hero-copy">

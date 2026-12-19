@@ -81,15 +81,21 @@ function SeatPageHeader({ showtimeId, backTo }) {
       </div>
 
       <nav className="booking-steps" aria-label="Các bước đặt vé">
-        {BOOKING_STEPS.map(([step, label]) => (
-          <Link
-            key={step}
-            to={`/booking/${encodeURIComponent(showtimeId || "demo-showtime")}/${step}`}
-            aria-current={step === "seats" ? "step" : undefined}
-          >
-            {label}
-          </Link>
-        ))}
+        <ol className="booking-steps-list">
+          {BOOKING_STEPS.map(([step, label]) => (
+            <li
+              key={step}
+              className={`booking-step-item${step === "seats" ? " is-current" : ""}`}
+            >
+              <Link
+                to={`/booking/${encodeURIComponent(showtimeId || "demo-showtime")}/${step}`}
+                aria-current={step === "seats" ? "step" : undefined}
+              >
+                <span>{label}</span>
+              </Link>
+            </li>
+          ))}
+        </ol>
       </nav>
     </>
   );
