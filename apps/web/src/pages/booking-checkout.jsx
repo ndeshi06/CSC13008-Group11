@@ -84,16 +84,16 @@ export function Component() {
       if (!activeHold?.booking?.id) {
         throw new Error("Thiếu thông tin phiên giữ ghế.");
       }
+      const checkoutAuthOptions = activeHold.guestToken
+        ? { authMode: "guest", guestToken: activeHold.guestToken }
+        : { authMode: "account", accessToken: accessToken || undefined };
       return updateBooking(
         activeHold.booking.id,
         {
           combos: comboPatchItems,
           contact,
         },
-        {
-          accessToken: accessToken || undefined,
-          guestToken: activeHold.guestToken,
-        },
+        checkoutAuthOptions,
       );
     },
     onSuccess: (updatedBooking) => {

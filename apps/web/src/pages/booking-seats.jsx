@@ -143,7 +143,9 @@ export function Component() {
   }, [dispatch, location.state?.showtimeMeta, normalizedShowtimeId, validShowtimeId]);
 
   const activeHoldForShowtime =
-    state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
+    state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId &&
+    (state.activeHold?.booking?.status === "held" ||
+      state.activeHold?.booking?.status === "pending_payment")
       ? state.activeHold
       : null;
 

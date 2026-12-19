@@ -1087,3 +1087,479 @@ for (const width of [360, 768, 1280]) {
     }
   });
 }
+
+function jsonResponse(route, status, body) {
+  return route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(body),
+  });
+}
+
+function buildBookingFixture(overrides = {}) {
+  return {
+    id: BOOKING_ID,
+    bookingCode: "CNMFIX01",
+    showtimeId: SHOWTIME_IMAX,
+    status: "held",
+    seatIds: [SEAT_A1],
+    combos: [],
+    total: 80_000,
+    currency: "VND",
+    expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    canCancel: true,
+    createdAt: "2026-12-20T12:00:00Z",
+    ...overrides,
+  };
+}
+
+function buildTicketPage(qrPayload) {
+  return {
+    data: [
+      {
+        id: TICKET_ID_1,
+        bookingId: BOOKING_ID,
+        seatId: SEAT_A1,
+        seat: "A1",
+        qrPayload,
+        checkedInAt: null,
+      },
+    ],
+    pagination: { page: 1, pageSize: 50, total: 1 },
+  };
+}
+
+async function mockSeatsAndCombos(page) {
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_IMAX}/seats`, (route) =>
+    jsonResponse(route, 200, buildSeats(SHOWTIME_IMAX, CINEMA_Q7)),
+  );
+  await page.route("**/api/v1/combos**", (route) =>
+    jsonResponse(route, 200, {
+      data: DEMO_COMBOS,
+      pagination: { page: 1, pageSize: 50, total: 2 },
+    }),
+  );
+}
+
+async function advanceToPaymentStep(page, { guest = true } = {}) {
+  await page.goto(`/booking/${SHOWTIME_IMAX}/seats`);
+  await page.getByRole("button", { name: /^Ghế A1,/ }).click();
+  await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
+  await page.getByRole("link", { name: /Tiếp tục chọn bắp nước/i }).click();
+  await page.getByRole("button", { name: /Bỏ qua & nhập thông tin/i }).click();
+  if (guest) {
+    await page.getByLabel(/Họ và tên/i).fill("Khach Test");
+    await page.getByLabel(/Email nhận vé/i).fill("guest@example.com");
+  }
+  await page.getByLabel(/Số điện thoại/i).fill("0901234567");
+  await page.getByRole("button", { name: /Xác nhận thông tin & sang thanh toán/i }).click();
+}
+
+test("cancelling a confirmed booking clears active hold so user can book again without reloading", async ({
+  page,
+}) => {
+  const BOOKING_ID_2 = "8b04a1bc-af8f-4f20-86c4-542c4f910099";
+  let holdCount = 0;
+  let booking1 = buildBookingFixture({ bookingCode: "CNMOLD01" });
+  let paymentSession = {
+    id: PAYMENT_ID_1,
+    bookingId: BOOKING_ID,
+    status: "pending",
+    amount: 80_000,
+    currency: "VND",
+    expiresAt: booking1.expiresAt,
+  };
+
+  await mockAnonymousAuth(page);
+  await mockSeatsAndCombos(page);
+  await page.route("**/api/v1/bookings/holds", (route) => {
+    holdCount += 1;
+    return jsonResponse(
+      route,
+      201,
+      holdCount === 1
+        ? { booking: booking1, guestToken: "gt-first" }
+        : {
+            booking: buildBookingFixture({ id: BOOKING_ID_2, bookingCode: "CNMNEW02" }),
+            guestToken: "gt-second",
+          },
+    );
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      booking1 = { ...booking1, status: "pending_payment" };
+    }
+    return jsonResponse(route, 200, booking1);
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) =>
+    jsonResponse(route, 201, paymentSession),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
+    jsonResponse(route, 200, paymentSession),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
+    paymentSession = { ...paymentSession, status: "succeeded" };
+    booking1 = { ...booking1, status: "confirmed", expiresAt: null, canCancel: true };
+    return jsonResponse(route, 200, paymentSession);
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) =>
+    jsonResponse(route, 200, buildTicketPage("cinema.v1.cancel-rebook-qr")),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/cancel`, (route) => {
+    booking1 = { ...booking1, status: "cancelled", canCancel: false };
+    return jsonResponse(route, 200, booking1);
+  });
+
+  await advanceToPaymentStep(page, { guest: true });
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
+  await page.getByRole("button", { name: "Mô phỏng thanh toán thành công" }).click();
+  await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`);
+  await expect(page.getByText("Đặt vé thành công")).toBeVisible();
+
+  await page.getByRole("button", { name: "Hủy đặt vé" }).click();
+  await page.getByRole("button", { name: "Xác nhận hủy vé" }).click();
+  await expect(page.getByText("Đơn đặt vé đã bị hủy")).toBeVisible();
+
+  // Back không kẹt đơn hủy cũ; quay lại chọn ghế không cần reload vẫn đặt lại được ngay
+  await page.goBack();
+  await expect(page.getByText("Đơn đặt vé đã được hủy")).toHaveCount(0);
+  await page.getByRole("link", { name: /Quay lại chọn ghế|1\. Chọn ghế/i }).first().click();
+  await expect(page).toHaveURL(`/booking/${SHOWTIME_IMAX}/seats`);
+  await expect(page.getByText("CNMOLD01")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Ghế A1,/ }).click();
+  await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
+  await expect(page.getByText("CNMNEW02")).toBeVisible();
+  expect(holdCount).toBe(2);
+});
+
+test("customer payment reconciliation continues past hold expiry until server confirms", async ({
+  page,
+}) => {
+  const CUSTOMER_TOKEN = "jwt-customer-reconcile";
+  const CUSTOMER_USER = {
+    id: "5db5b71b-e7bd-4708-a970-000000000099",
+    fullName: "Minh Khoa",
+    email: "khoa@example.com",
+    role: "customer",
+    emailVerified: true,
+    cinemaId: null,
+    isActive: true,
+  };
+  let confirmPollCount = 0;
+  let expiresAt = new Date(Date.now() + 2_500).toISOString();
+  let booking = buildBookingFixture({ bookingCode: "CNMRECON", expiresAt });
+  let paymentSession = {
+    id: PAYMENT_ID_1,
+    bookingId: BOOKING_ID,
+    status: "pending",
+    amount: 80_000,
+    currency: "VND",
+    expiresAt,
+  };
+
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    jsonResponse(route, 200, { accessToken: CUSTOMER_TOKEN, expiresIn: 900, user: CUSTOMER_USER }),
+  );
+  await mockSeatsAndCombos(page);
+  await page.route("**/api/v1/bookings/holds", (route) => {
+    expiresAt = new Date(Date.now() + 2_500).toISOString();
+    booking = { ...booking, expiresAt };
+    paymentSession = { ...paymentSession, expiresAt };
+    return jsonResponse(route, 201, { booking });
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}`, (route) => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${CUSTOMER_TOKEN}`);
+    if (route.request().method() === "PATCH") {
+      booking = { ...booking, status: "pending_payment" };
+      return jsonResponse(route, 200, booking);
+    }
+    confirmPollCount += 1;
+    if (confirmPollCount >= 3) {
+      booking = { ...booking, status: "confirmed", expiresAt: null };
+    }
+    return jsonResponse(route, 200, booking);
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) =>
+    jsonResponse(route, 201, paymentSession),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
+    jsonResponse(route, 200, paymentSession),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
+    paymentSession = { ...paymentSession, status: "succeeded" };
+    return jsonResponse(route, 200, paymentSession);
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) =>
+    jsonResponse(route, 200, buildTicketPage("cinema.v1.customer-reconciled-qr")),
+  );
+
+  await advanceToPaymentStep(page, { guest: false });
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
+  await page.getByRole("button", { name: "Mô phỏng thanh toán thành công" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: /Thanh toán đã ghi nhận · Đang chờ máy chủ xác nhận đặt vé/i }),
+  ).toBeVisible();
+  await expect(page.getByText("Phiên giữ ghế đã hết hạn")).toHaveCount(0);
+  await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`, { timeout: 10_000 });
+  await expect(page.getByText("Đặt vé thành công")).toBeVisible();
+  expect(confirmPollCount).toBeGreaterThanOrEqual(3);
+});
+
+test("guest payment reconciliation past hold expiry stops polling on 404 and guides to lookup", async ({
+  page,
+}) => {
+  let confirmGetCalls = 0;
+  let expiresAt = new Date(Date.now() + 2_000).toISOString();
+  let booking = buildBookingFixture({ bookingCode: "CNMGUEST9", expiresAt });
+  let paymentSession = {
+    id: PAYMENT_ID_1,
+    bookingId: BOOKING_ID,
+    status: "pending",
+    amount: 80_000,
+    currency: "VND",
+    expiresAt,
+  };
+
+  await mockAnonymousAuth(page);
+  await mockSeatsAndCombos(page);
+  await page.route("**/api/v1/bookings/holds", (route) => {
+    expiresAt = new Date(Date.now() + 2_000).toISOString();
+    booking = { ...booking, expiresAt };
+    paymentSession = { ...paymentSession, expiresAt };
+    return jsonResponse(route, 201, { booking, guestToken: "gt-short-ttl" });
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      booking = { ...booking, status: "pending_payment" };
+      return jsonResponse(route, 200, booking);
+    }
+    confirmGetCalls += 1;
+    return jsonResponse(route, 404, {
+      error: { code: "NOT_FOUND", message: "Guest session expired." },
+      requestId: "req-guest-404",
+    });
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) =>
+    jsonResponse(route, 201, paymentSession),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
+    jsonResponse(route, 200, paymentSession),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
+    paymentSession = { ...paymentSession, status: "succeeded" };
+    return jsonResponse(route, 200, paymentSession);
+  });
+
+  await advanceToPaymentStep(page, { guest: true });
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
+  await page.getByRole("button", { name: "Mô phỏng thanh toán thành công" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Không thể tự động kiểm tra trạng thái xác nhận" }),
+  ).toBeVisible();
+  await expect(page.getByText("CNMGUEST9").first()).toBeVisible();
+  await expect(page.getByText("Phiên giữ ghế đã hết hạn")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Kiểm tra lại trạng thái/i })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Đi tới Tra cứu vé" })).toHaveAttribute(
+    "href",
+    "/booking-lookup",
+  );
+
+  // Mô phỏng chuyển tab ẩn rồi hiện lại và chờ qua TTL -> không poll lại và không mất bookingCode
+  const callsAfterStop = confirmGetCalls;
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(2_600);
+  expect(confirmGetCalls).toBe(callsAfterStop);
+  await expect(page.getByText("Phiên giữ ghế đã hết hạn")).toHaveCount(0);
+  await expect(page.getByText("CNMGUEST9").first()).toBeVisible();
+});
+
+test("logged-in customer looking up a guest booking uses lookupToken on lookup and result pages", async ({
+  page,
+}) => {
+  const CUSTOMER_JWT = "jwt-customer-logged-in";
+  const LOOKUP_TOKEN = "lookup-token-for-guest-booking";
+  let refreshCalls = 0;
+  const authHeadersSeen = [];
+  let guestBooking = buildBookingFixture({
+    bookingCode: "CNMGLK77",
+    status: "confirmed",
+    expiresAt: null,
+  });
+
+  const requireLookupToken = (route, endpoint, onAuthorized) => {
+    const auth = route.request().headers().authorization;
+    authHeadersSeen.push({ endpoint, auth });
+    if (auth !== `Bearer ${LOOKUP_TOKEN}`) {
+      return jsonResponse(route, 404, {
+        error: { code: "NOT_FOUND", message: "Not owned by customer." },
+      });
+    }
+    return onAuthorized();
+  };
+
+  await page.route("**/api/v1/auth/refresh", (route) => {
+    refreshCalls += 1;
+    return jsonResponse(route, 200, {
+      accessToken: CUSTOMER_JWT,
+      expiresIn: 900,
+      user: {
+        id: "5db5b71b-e7bd-4708-a970-000000000099",
+        fullName: "Hoàng Minh Khoa",
+        email: "khoa@example.com",
+        role: "customer",
+        emailVerified: true,
+        cinemaId: null,
+        isActive: true,
+      },
+    });
+  });
+  await page.route("**/api/v1/bookings/lookup", (route) =>
+    jsonResponse(route, 200, {
+      booking: guestBooking,
+      maskedEmail: "g****@example.com",
+      lookupToken: LOOKUP_TOKEN,
+    }),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}`, (route) =>
+    requireLookupToken(route, "booking", () => jsonResponse(route, 200, guestBooking)),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) =>
+    requireLookupToken(route, "tickets", () =>
+      jsonResponse(route, 200, buildTicketPage("cinema.v1.guest-lookup-qr")),
+    ),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/cancel`, (route) =>
+    requireLookupToken(route, "cancel", () => {
+      guestBooking = { ...guestBooking, status: "cancelled", canCancel: false };
+      return jsonResponse(route, 200, guestBooking);
+    }),
+  );
+
+  await page.goto("/booking-lookup");
+  await page.getByLabel(/Mã đặt chỗ/i).fill("CNMGLK77");
+  await page.getByLabel(/Email đặt vé/i).fill("guest@example.com");
+  await page.getByRole("button", { name: /Tra cứu đặt vé/i }).click();
+
+  await expect(page.getByText("cinema.v1.guest-lookup-qr")).toBeVisible();
+  await page.getByRole("button", { name: "Làm mới trạng thái" }).click();
+
+  await page.getByRole("link", { name: "Mở trang vé đầy đủ" }).click();
+  await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`);
+  await expect(page.getByText("cinema.v1.guest-lookup-qr")).toBeVisible();
+
+  await page.getByRole("button", { name: "Hủy đặt vé" }).click();
+  await page.getByRole("button", { name: "Xác nhận hủy vé" }).click();
+  await expect(page.getByText("Đơn đặt vé đã bị hủy")).toBeVisible();
+
+  expect(authHeadersSeen.length).toBeGreaterThanOrEqual(4);
+  for (const item of authHeadersSeen) {
+    expect(item.auth).toBe(`Bearer ${LOOKUP_TOKEN}`);
+  }
+  expect(refreshCalls).toBe(1);
+});
+
+test("retrying failed payment session after 503 unknown outcome replays persisted session2 with same Idempotency-Key", async ({
+  page,
+}) => {
+  const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+  let booking = buildBookingFixture({ bookingCode: "CNMRETRY2", expiresAt });
+  const sessionsByKey = new Map();
+  let activePendingSession = null;
+  const seenKeys = [];
+  let session2FirstDropDone = false;
+
+  await mockAnonymousAuth(page);
+  await mockSeatsAndCombos(page);
+  await page.route("**/api/v1/bookings/holds", (route) =>
+    jsonResponse(route, 201, { booking, guestToken: "gt-retry-session" }),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      booking = { ...booking, status: "pending_payment" };
+    }
+    return jsonResponse(route, 200, booking);
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) => {
+    const key = route.request().headers()["idempotency-key"];
+    seenKeys.push(key);
+
+    if (sessionsByKey.has(key)) {
+      return jsonResponse(route, 201, sessionsByKey.get(key));
+    }
+    if (activePendingSession) {
+      return jsonResponse(route, 409, {
+        error: {
+          code: "PAYMENT_ALREADY_PENDING",
+          message: "A payment session is already pending for this booking.",
+        },
+        requestId: "req-409-pending",
+      });
+    }
+
+    const isFirst = sessionsByKey.size === 0;
+    const session = {
+      id: isFirst ? PAYMENT_ID_1 : PAYMENT_ID_2,
+      bookingId: BOOKING_ID,
+      status: "pending",
+      amount: 80_000,
+      currency: "VND",
+      expiresAt,
+    };
+    sessionsByKey.set(key, session);
+    activePendingSession = session;
+
+    if (!isFirst && !session2FirstDropDone) {
+      session2FirstDropDone = true;
+      return jsonResponse(route, 503, {
+        error: { code: "SERVICE_UNAVAILABLE", message: "Upstream timeout after commit." },
+        requestId: "req-503-after-commit",
+      });
+    }
+    return jsonResponse(route, 201, session);
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
+    activePendingSession = null;
+    return jsonResponse(route, 200, {
+      id: PAYMENT_ID_1,
+      bookingId: BOOKING_ID,
+      status: "failed",
+      amount: 80_000,
+      currency: "VND",
+      expiresAt,
+    });
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/*`, (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    const current = [...sessionsByKey.values()].find((s) => s.id === id);
+    return jsonResponse(
+      route,
+      200,
+      current ?? { id, bookingId: BOOKING_ID, status: "pending", amount: 80_000, currency: "VND", expiresAt },
+    );
+  });
+
+  await advanceToPaymentStep(page, { guest: true });
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
+  await expect(page.getByText(PAYMENT_ID_1)).toBeVisible();
+  await page.getByRole("button", { name: "Mô phỏng thanh toán thất bại" }).click();
+  await expect(page.getByRole("heading", { name: "Thanh toán không thành công" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Tạo phiên thanh toán mới" }).click();
+  await expect(page.getByRole("alert").first()).toContainText(/Hệ thống đang tạm gián đoạn/i);
+
+  await page.getByRole("button", { name: "Tạo phiên thanh toán mới" }).click();
+  await expect(page.getByText(PAYMENT_ID_2)).toBeVisible();
+  await expect(page.getByText("Đang chờ thanh toán", { exact: true }).first()).toBeVisible();
+
+  expect(seenKeys).toHaveLength(3);
+  expect(seenKeys[1]).not.toBe(seenKeys[0]);
+  expect(seenKeys[2]).toBe(seenKeys[1]);
+});
