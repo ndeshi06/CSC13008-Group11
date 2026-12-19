@@ -2,6 +2,8 @@
 
 React SPA và ba dịch vụ Express theo kiến trúc SOA cho đồ án CSC13008.
 
+Để chạy toàn bộ hệ thống từ một checkout mới, xem [Môi trường demo bằng Docker Compose](#môi-trường-demo-bằng-docker-compose).
+
 ## Khởi chạy frontend
 
 Yêu cầu: Node.js 22.12+ trong nhánh 22 LTS (đã kiểm tra trên 22.23.4), npm 10+.
@@ -88,7 +90,7 @@ phân trang. API trả `data: []` khi không khớp hoặc trang vượt phạm 
 Với Docker Compose, chạy từ thư mục gốc:
 
 ```bash
-cp .env.example .env
+bash scripts/create-demo-env.sh  # Chỉ chạy lần đầu khi chưa có .env ở root
 cp services/api/.env.example services/api/.env
 docker compose up -d --build core-db core-db-init
 docker compose wait core-db-init
@@ -97,8 +99,8 @@ docker compose logs core-db-init
 
 `core-db` chạy PostgreSQL 17 tại `127.0.0.1:5432`. Sau khi database sẵn sàng,
 `core-db-init` chạy migration và seed rồi thoát với mã `0`. Kiểm tra mã thoát bằng
-`docker compose ps -a core-db-init`. Nếu đổi `CORE_DB_PASSWORD` hoặc `CORE_DB_PORT`,
-cập nhật `DATABASE_URL` trong `services/api/.env` cho khớp. Mật khẩu chứa ký tự đặc
+`docker compose ps -a core-db-init`. Khi chạy Core API trực tiếp trên máy, đặt mật khẩu
+và cổng từ `.env` gốc vào `DATABASE_URL` trong `services/api/.env`. Mật khẩu chứa ký tự đặc
 biệt cần được mã hóa theo cú pháp URL ở biến `DATABASE_URL`. Mật khẩu khởi tạo chỉ
 được áp dụng khi volume PostgreSQL còn trống.
 
@@ -122,31 +124,61 @@ chúng. Chạy lại seed để bổ sung các bản ghi demo còn thiếu và d
 [Kiểm thử PostgreSQL](#kiểm-thử-postgresql) dùng database riêng và được chạy trong CI.
 [ERD và các quyết định cần review](docs/database-erd.md).
 
-### Chạy Core API bằng Docker Compose
+## Môi trường demo bằng Docker Compose
 
-Trước lần chạy demo đầu tiên, tạo secret riêng trong `.env`: `GUEST_TOKEN_SECRET`,
-`JWT_SECRET`, `TICKET_QR_SECRET`, `PAYMENT_WEBHOOK_SECRET`, hai API key service,
-và cặp khóa Ed25519 `CORE_SERVICE_PRIVATE_KEY`/`CORE_SERVICE_PUBLIC_KEY`. Dùng
-`openssl rand -hex 32` cho các giá trị random; giữ mỗi secret ổn định trong cùng
-môi trường. Đặt mật khẩu demo tối thiểu 12 byte cho admin, manager và staff để
-seed tài khoản đã xác minh email. Không commit `.env` hoặc khóa riêng.
-
-Tạo keypair service bằng `openssl genpkey -algorithm Ed25519 -out /tmp/cinema-core.key`
-và `openssl pkey -in /tmp/cinema-core.key -pubout -out /tmp/cinema-core.pub`.
-Chép private PEM vào `CORE_SERVICE_PRIVATE_KEY` ở Core API và public PEM vào
-`CORE_SERVICE_PUBLIC_KEY` ở Payment/Notification; trong `.env`, thay newline PEM
-bằng chuỗi `\n` literal. Dùng API key khác nhau cho Payment và Notification.
-
-Lệnh sau chạy database, migration, seed và Core API tại `127.0.0.1:3000` (đổi cổng
-bằng `CORE_API_PORT`). Dừng `npm run dev:api` trước để tránh trùng cổng.
+Yêu cầu Docker Compose v2, Bash và OpenSSL. Từ thư mục gốc repo, tạo `.env` khi
+chưa có file rồi chạy stack:
 
 ```bash
+bash scripts/create-demo-env.sh
 docker compose up -d --build
+docker compose ps -a
+docker compose logs core-db-init
 ```
 
-Compose khởi động PostgreSQL riêng cho Core, Payment và Notification, Mailpit,
-ba API và seed catalog/tài khoản demo. Mở `http://localhost:8025` để xem email
-xác thực, đặt lại mật khẩu và vé demo.
+Script tạo mật khẩu PostgreSQL, secret cho Core API và các service, cùng thông tin
+đăng nhập admin, manager và staff trong `.env`. Nếu đã có `.env`, đối chiếu với
+[.env.example](.env.example) và bổ sung mục còn trống. Giữ mật khẩu PostgreSQL
+khớp với volume đang dùng. Giá trị PEM trong `.env` cần nằm trong nháy đơn và dùng
+chuỗi `\n` cho mỗi chỗ xuống dòng. Giữ `.env` và khóa riêng ngoài repo và log.
+
+| Thành phần | URL mặc định |
+| --- | --- |
+| Web demo | [http://localhost:8080](http://localhost:8080) |
+| Core API qua web | [http://localhost:8080/api/v1/health](http://localhost:8080/api/v1/health) |
+| Core API trực tiếp | [http://localhost:3000/api/v1/health](http://localhost:3000/api/v1/health) |
+| OpenAPI Core API | [http://localhost:8080/docs/openapi.json](http://localhost:8080/docs/openapi.json) |
+| Mailpit | [http://localhost:8025](http://localhost:8025) |
+
+Các cổng trên máy có thể đổi qua `WEB_PORT`, `CORE_API_PORT`, `CORE_DB_PORT` và
+`MAILPIT_PORT`. Dùng `localhost` để mở web với cấu hình mặc định. Nếu `.env` cũ
+đang đặt `PUBLIC_APP_URL=http://localhost:5173`, xóa giá trị này để Compose dùng
+cổng web mới. Khi bàn giao URL demo HTTPS, đặt `PUBLIC_APP_URL` thành origin đó
+để link email và chính sách origin khớp với trình duyệt. Web dùng `/api/v1` cùng
+origin. `CORS_ORIGINS` nhận thêm danh sách origin phân tách bằng dấu phẩy nếu cần.
+
+Payment và Notification chạy nội bộ trong Compose. Xem contract tại
+[Payment OpenAPI](docs/api/payment-openapi.json),
+[Notification OpenAPI](docs/api/notification-openapi.json) và
+[service contracts](docs/service-contracts.md).
+
+### Kiểm tra môi trường demo
+
+`core-db-init` phải ở trạng thái `Exited (0)`. Các service còn lại phải `healthy`.
+Core API kết nối PostgreSQL qua `core-db:5432` sau khi `core-db-init` hoàn thành
+migration và seed.
+
+```bash
+curl -fsS http://localhost:8080/api/v1/movies
+curl -fsS http://localhost:8080/api/v1/showtimes
+curl -fsS http://localhost:8025/readyz
+```
+
+Mở `/showtimes` trực tiếp rồi tải lại trang. Chọn một suất còn giờ chiếu, giữ ghế,
+checkout với email thử nghiệm và chọn kết quả thanh toán thành công. Trang kết quả
+hiện vé QR và Mailpit nhận email xác nhận. Dùng tài khoản demo trong `.env` để thử
+đăng nhập theo vai trò. Dùng `docker compose down` để dừng stack và giữ dữ liệu
+cho lần chạy tiếp theo.
 
 ### Thử luồng giữ ghế
 
@@ -258,4 +290,4 @@ khoảng lịch chiếu và occupancy được ghi trong service contract.
 Build command từ root: `npm ci && npm run build`; output directory: `apps/web/dist`.
 Host phải rewrite URL không phải file tĩnh về `index.html` để deep link và refresh hoạt động.
 Vercel: chọn Root Directory `apps/web`; file `apps/web/vercel.json` đã có SPA rewrite.
-Docker Compose chạy toàn bộ ba Express services, ba PostgreSQL databases và Mailpit.
+Docker Compose chạy SPA cùng ba Express service, ba PostgreSQL và Mailpit.
