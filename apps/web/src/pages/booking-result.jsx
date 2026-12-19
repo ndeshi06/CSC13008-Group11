@@ -121,6 +121,7 @@ export function Component() {
       setCancelError(null);
       queryClient.setQueryData(bookingQueryKey, updatedBooking);
       queryClient.removeQueries({ queryKey: ["booking-tickets", normalizedBookingId] });
+      queryClient.invalidateQueries({ queryKey: ["seat-map"] });
       dispatch({
         type: BOOKING_ACTIONS.SYNC_BOOKING,
         booking: updatedBooking,

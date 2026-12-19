@@ -36,6 +36,17 @@ const EMPTY_CONTACT = {
   phone: "",
 };
 
+const TERMINAL_BOOKING_STATUSES = new Set(["confirmed", "cancelled", "expired"]);
+const ACTIVE_HOLD_STATUSES = new Set(["held", "pending_payment"]);
+
+function isTerminalBookingStatus(status) {
+  return TERMINAL_BOOKING_STATUSES.has(status);
+}
+
+function isActiveHoldBooking(booking) {
+  return Boolean(booking?.id && ACTIVE_HOLD_STATUSES.has(booking.status));
+}
+
 export function createInitialBookingState(showtimeId = null) {
   return {
     showtimeId,
@@ -95,8 +106,9 @@ export function bookingReducer(state, action) {
         return state;
       }
       const keepActiveHold =
+        isActiveHoldBooking(state.activeHold?.booking) &&
         state.activeHold?.booking?.showtimeId?.toLowerCase() ===
-        nextShowtimeId?.toLowerCase()
+          nextShowtimeId?.toLowerCase()
           ? state.activeHold
           : null;
       const keepShowtimeMeta =
@@ -142,7 +154,7 @@ export function bookingReducer(state, action) {
     }
 
     case BOOKING_ACTIONS.TOGGLE_SEAT: {
-      if (state.isSubmittingHold || state.activeHold) {
+      if (state.isSubmittingHold || isActiveHoldBooking(state.activeHold?.booking)) {
         return state;
       }
       const result = resolveSeatToggle({
@@ -381,12 +393,16 @@ export function bookingReducer(state, action) {
       if (!booking?.id) return state;
 
       const isMatchingActiveHold = state.activeHold?.booking?.id === booking.id;
-      const nextActiveHold = isMatchingActiveHold
-        ? {
-            ...state.activeHold,
-            booking,
-          }
-        : state.activeHold;
+      const shouldClearActiveHold =
+        isMatchingActiveHold && isTerminalBookingStatus(booking.status);
+      const nextActiveHold = shouldClearActiveHold
+        ? null
+        : isMatchingActiveHold
+          ? {
+              ...state.activeHold,
+              booking,
+            }
+          : state.activeHold;
 
       const nextLookupSession =
         state.lookupSession?.booking?.id === booking.id
@@ -399,6 +415,10 @@ export function bookingReducer(state, action) {
       return {
         ...state,
         activeHold: nextActiveHold,
+        pendingIntent: shouldClearActiveHold ? null : state.pendingIntent,
+        selectedCombos: shouldClearActiveHold ? {} : state.selectedCombos,
+        paymentSession: shouldClearActiveHold ? null : state.paymentSession,
+        holdExpiredNotice: shouldClearActiveHold ? false : state.holdExpiredNotice,
         lookupSession: nextLookupSession,
         bookingRecords: upsertBookingRecord(state.bookingRecords, booking, {
           guestToken:
@@ -449,12 +469,20 @@ export function bookingReducer(state, action) {
 
     case BOOKING_ACTIONS.UPDATE_LOOKUP_BOOKING: {
       if (!action.booking?.id) return state;
+      const isMatchingActiveHold = state.activeHold?.booking?.id === action.booking.id;
+      const shouldClearActiveHold =
+        isMatchingActiveHold && isTerminalBookingStatus(action.booking.status);
       const nextLookup =
         state.lookupSession?.booking?.id === action.booking.id
           ? { ...state.lookupSession, booking: action.booking }
           : state.lookupSession;
       return {
         ...state,
+        activeHold: shouldClearActiveHold ? null : state.activeHold,
+        pendingIntent: shouldClearActiveHold ? null : state.pendingIntent,
+        selectedCombos: shouldClearActiveHold ? {} : state.selectedCombos,
+        paymentSession: shouldClearActiveHold ? null : state.paymentSession,
+        holdExpiredNotice: shouldClearActiveHold ? false : state.holdExpiredNotice,
         lookupSession: nextLookup,
         bookingRecords: upsertBookingRecord(state.bookingRecords, action.booking),
       };

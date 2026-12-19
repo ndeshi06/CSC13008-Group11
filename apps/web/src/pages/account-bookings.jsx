@@ -29,6 +29,7 @@ import {
 import { formatCurrencyVnd } from "../lib/seat-booking";
 import { parsePositivePage } from "../lib/validation";
 import { useAuth } from "../state/auth-context";
+import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 const PAGE_SIZE = 10;
 
@@ -84,6 +85,7 @@ function BookingHistoryTicketsDrawer({ bookingId, bookingCode, accessToken }) {
 export function Component() {
   const queryClient = useQueryClient();
   const { accessToken, user, status: authStatus } = useAuth();
+  const { dispatch } = useBooking();
   const [searchParams, setSearchParams] = useSearchParams();
   const page = parsePositivePage(searchParams.get("page") ?? "1");
 
@@ -128,6 +130,11 @@ export function Component() {
         setExpandedBookingId(null);
       }
       queryClient.removeQueries({ queryKey: ["account-booking-tickets", bookingId] });
+      queryClient.invalidateQueries({ queryKey: ["seat-map"] });
+      dispatch({
+        type: BOOKING_ACTIONS.SYNC_BOOKING,
+        booking: updatedBooking,
+      });
       queryClient.setQueryData(queryKey, (previous) => {
         if (!previous?.data) return previous;
         return {

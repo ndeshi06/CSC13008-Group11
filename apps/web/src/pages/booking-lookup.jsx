@@ -150,6 +150,7 @@ export function Component() {
       setCancelError(null);
       setCancelSuccess(true);
       queryClient.removeQueries({ queryKey: ["lookup-tickets", cancelledBooking.id] });
+      queryClient.invalidateQueries({ queryKey: ["seat-map"] });
       dispatch({
         type: BOOKING_ACTIONS.UPDATE_LOOKUP_BOOKING,
         booking: cancelledBooking,

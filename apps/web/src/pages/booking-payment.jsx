@@ -59,10 +59,20 @@ export function Component() {
       ? state.activeHold
       : null;
 
-  const routeBooking =
+  const rawRouteBooking =
     validShowtimeId &&
     location.state?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
       ? location.state.booking
+      : null;
+  const knownRouteBookingStatus = rawRouteBooking?.id
+    ? state.bookingRecords[rawRouteBooking.id]?.booking?.status ?? rawRouteBooking.status
+    : null;
+  const routeBooking =
+    rawRouteBooking &&
+    knownRouteBookingStatus !== "confirmed" &&
+    knownRouteBookingStatus !== "cancelled" &&
+    knownRouteBookingStatus !== "expired"
+      ? rawRouteBooking
       : null;
   const activeHold = contextHold ?? (routeBooking
     ? {
@@ -102,6 +112,7 @@ export function Component() {
   const [actionError, setActionError] = useState(null);
   const [timedOutSessionId, setTimedOutSessionId] = useState(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelledHoldSummary, setCancelledHoldSummary] = useState(null);
 
   // Giữ Idempotency-Key ổn định giữa các lần retry mạng/5xx cho từng hành động cụ thể.
   const createSessionKeyRef = useRef(null);
@@ -364,12 +375,18 @@ export function Component() {
       cancelKeyRef.current = null;
       setShowCancelConfirm(false);
       setActionError(null);
+      setCancelledHoldSummary({
+        booking: cancelledBooking,
+        seatLabels: activeHold?.seatLabels ?? [],
+        showtimeMeta,
+      });
       dispatch({
         type: BOOKING_ACTIONS.SYNC_BOOKING,
         booking: cancelledBooking,
         guestToken,
       });
-      dispatch({ type: BOOKING_ACTIONS.SET_PAYMENT_SESSION, session: null });
+      queryClient.invalidateQueries({ queryKey: ["seat-map"] });
+      navigate(location.pathname, { replace: true, state: null });
     },
     onError: (err) => {
       if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
@@ -427,12 +444,55 @@ export function Component() {
         showtimeMeta={showtimeMeta}
       />
 
-      {!validShowtimeId || !booking ? (
+      {!validShowtimeId || (!booking && !cancelledHoldSummary) ? (
         <MissingHoldPanel
           showtimeId={normalizedShowtimeId || showtimeId}
           validShowtimeId={validShowtimeId}
           expired={state.holdExpiredNotice}
         />
+      ) : !booking && cancelledHoldSummary ? (
+        <div className="seat-booking-layout">
+          <section className="booking-flow-main" aria-label="Xử lý thanh toán">
+            <div className="booking-card" role="status">
+              <div className="payment-state-banner is-muted">
+                <XCircle size={24} aria-hidden="true" />
+                <div>
+                  <h2>Đơn đặt vé đã được hủy</h2>
+                  <p>
+                    Ghế giữ tạm cho mã đặt chỗ{" "}
+                    <strong>{cancelledHoldSummary.booking.bookingCode}</strong> đã được giải phóng.
+                    Bạn có thể chọn lại ghế hoặc suất chiếu khác bất cứ lúc nào.
+                  </p>
+                </div>
+              </div>
+              <div className="state-actions" style={{ justifyContent: "flex-start" }}>
+                <Button asChild>
+                  <Link
+                    to={`/booking/${encodeURIComponent(normalizedShowtimeId)}/seats`}
+                    onClick={() =>
+                      dispatch({ type: BOOKING_ACTIONS.RESET_HOLD_FOR_RESELECTION })
+                    }
+                  >
+                    Chọn lại ghế
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/showtimes">Về lịch chiếu</Link>
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <BookingSummarySidebar
+            booking={cancelledHoldSummary.booking}
+            seatLabels={cancelledHoldSummary.seatLabels}
+            selectedCombos={{}}
+            comboCatalog={state.comboCatalog}
+            showEstimatedComboDelta={false}
+            countdown={null}
+            hasGuestToken={false}
+          />
+        </div>
       ) : (
         <div className="seat-booking-layout">
           <section className="booking-flow-main" aria-label="Xử lý thanh toán">
