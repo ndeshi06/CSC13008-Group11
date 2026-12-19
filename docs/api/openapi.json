@@ -13,6 +13,10 @@
     {
       "url": "http://localhost:3000/api/v1",
       "description": "Local core API"
+    },
+    {
+      "url": "/api/v1",
+      "description": "Core API cùng origin khi xem contract từ web demo"
     }
   ],
   "tags": [

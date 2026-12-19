@@ -118,15 +118,12 @@ jobs:
           retention-days: 7
 
   database-compose:
-    name: Docker Compose database bootstrap
+    name: Docker Compose demo smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     env:
       COMPOSE_PROJECT_NAME: core-db-ci
-      CORE_DB_PASSWORD: ci_test_only
-      PAYMENT_DB_PASSWORD: ci_test_only
-      NOTIFICATION_DB_PASSWORD: ci_test_only
       CORE_DB_PORT: "55432"
 
     steps:
@@ -138,24 +135,38 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and start database services
-        run: docker compose up --detach --build
+      - name: Generate demo environment
+        run: bash scripts/create-demo-env.sh
 
-      - name: Verify initialization and seeded catalog
+      - name: Build and verify demo with new and existing volumes
+        shell: bash
         run: |
-          test "$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq core-db-init)")" = 0
-          test "$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q core-db)")" = healthy
+          verify_demo() {
+            docker compose ps -a
+            docker compose logs --no-color core-db-init
+            test "$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$(docker compose ps -aq core-db-init)")" = exited:0
 
-          demo_movies=$(docker compose exec -T core-db psql -U cinema -d cinema_core -v ON_ERROR_STOP=1 -Atc "select count(*) from movies where slug = 'chuyen-tau-dem' and poster_url is not null")
-          test "$demo_movies" = 1
+            curl -fsS http://localhost:3000/api/v1/health
+            curl -fsS http://localhost:8080/showtimes | grep -F 'id="root"'
+            curl -fsS http://localhost:8080/api/v1/movies | jq -e '[.data[] | select(.slug == "chuyen-tau-dem" and .posterUrl != null)] | length == 1'
+            curl -fsS http://localhost:8080/api/v1/showtimes | jq -e '.data | length > 0'
+            curl -fsS -X OPTIONS -o /dev/null -D - -H 'Origin: http://localhost:8080' \
+              -H 'Access-Control-Request-Method: POST' http://localhost:8080/api/v1/auth/login \
+              | grep -iF 'Access-Control-Allow-Origin: http://localhost:8080'
+            curl -fsS http://localhost:8080/docs/openapi.json | jq -e '.openapi == "3.1.0"'
+            curl -fsS http://localhost:8025/readyz
+          }
 
-          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:3000/api/v1/health
-          curl --fail --silent --show-error http://127.0.0.1:3000/api/v1/movies
+          docker compose up -d --build --wait --wait-timeout 90
+          verify_demo
+          docker compose down
+          docker compose up -d --wait --wait-timeout 90
+          verify_demo
 
-      - name: Show database logs on failure
+      - name: Show Compose logs on failure
         if: failure()
         run: docker compose logs --no-color
 
-      - name: Remove test database services
+      - name: Remove demo test services and volumes
         if: always()
         run: docker compose down --volumes

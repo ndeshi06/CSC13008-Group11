@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!services/
+!services/payment/
+!services/payment/package.json
+!services/payment/src/
+!services/payment/src/**
+!services/payment/db/
+!services/payment/db/**

@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!services/
+!services/notification/
+!services/notification/package.json
+!services/notification/src/
+!services/notification/src/**
+!services/notification/db/
+!services/notification/db/**
