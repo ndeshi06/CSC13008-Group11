@@ -98,6 +98,25 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://cinema_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/cinema_core_test
 
+      - name: Install Playwright Chromium for real API integration E2E
+        run: npx playwright install --with-deps chromium
+
+      - name: Real Core API + PostgreSQL integration E2E
+        run: npm run test:e2e:integration
+        env:
+          TEST_DATABASE_URL: postgresql://cinema_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/cinema_core_test
+
+      - name: Upload integration Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-integration-results
+          path: |
+            playwright-integration-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
+
   database-compose:
     name: Docker Compose database bootstrap
     runs-on: ubuntu-latest
