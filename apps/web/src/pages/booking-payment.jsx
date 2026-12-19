@@ -126,7 +126,10 @@ export function Component() {
   const errorAlertRef = useRef(null);
 
   const isPaymentSucceeded = paymentSession?.status === "succeeded";
-  const isGuestPaymentFlow = Boolean(guestToken && !accessToken);
+  const isGuestPaymentFlow = Boolean(guestToken);
+  const paymentAuthOptions = isGuestPaymentFlow
+    ? { authMode: "guest", guestToken }
+    : { authMode: "account", accessToken: accessToken || undefined };
 
   const handleHoldExpired = useCallback(() => {
     // Khi cổng thanh toán đã ghi nhận succeeded, không xóa activeHold cục bộ
@@ -159,8 +162,7 @@ export function Component() {
     queryKey: ["payment-session", booking?.id, paymentSession?.id],
     queryFn: ({ signal }) =>
       fetchPaymentSession(booking.id, paymentSession.id, {
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
         signal,
       }),
     enabled: paymentPollEnabled,
@@ -228,8 +230,7 @@ export function Component() {
     queryFn: async ({ signal }) => {
       try {
         const latest = await fetchBooking(booking.id, {
-          accessToken: accessToken || undefined,
-          guestToken,
+          ...paymentAuthOptions,
           signal,
         });
         if (latest.status === "expired" && paymentSession?.status === "succeeded") {
@@ -326,8 +327,7 @@ export function Component() {
       }
       return createPaymentSession(booking.id, {
         idempotencyKey: createSessionKeyRef.current.key,
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
       }, { maxRetries: 0 });
     },
     onSuccess: (session) => {
@@ -386,8 +386,7 @@ export function Component() {
       return simulatePayment(booking.id, paymentSession.id, {
         outcome,
         idempotencyKey: simulateKeyRef.current.key,
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
       });
     },
     onSuccess: (updatedSession) => {
@@ -425,8 +424,7 @@ export function Component() {
       }
       return cancelBooking(booking.id, {
         idempotencyKey: cancelKeyRef.current,
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
       });
     },
     onSuccess: (cancelledBooking) => {
@@ -460,8 +458,7 @@ export function Component() {
     setActionError(null);
     try {
       const latest = await fetchBooking(booking.id, {
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
       });
       if (latest.status === "expired" && isPaymentSucceeded) {
         setExpiredAfterSuccessSummary({

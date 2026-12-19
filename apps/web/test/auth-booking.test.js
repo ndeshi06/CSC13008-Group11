@@ -12,6 +12,7 @@ import {
   login,
   logout,
   setAccessToken,
+  simulatePayment,
   updateBooking,
 } from "../src/lib/api.js";
 import {
@@ -259,8 +260,24 @@ test("booking-scoped lookupToken and guestToken do not fall back to customer JWT
     { idempotencyKey: generateIdempotencyKey(), lookupToken: "guest-lookup-token" },
     { retryDelayMs: 1 },
   );
-  // Guest token tường minh cũng không bị đè bởi customer JWT.
-  await fetchBooking(BOOKING_ID, { guestToken: "guest-hold-token" });
+  // Guest token tường minh cũng không bị đè bởi customer JWT ở booking, payment-sessions và simulate.
+  await fetchBooking(BOOKING_ID, { guestToken: "guest-hold-token", authMode: "guest" });
+  await createPaymentSession(
+    BOOKING_ID,
+    { idempotencyKey: generateIdempotencyKey(), guestToken: "guest-hold-token", authMode: "guest" },
+    { maxRetries: 0 },
+  );
+  await simulatePayment(
+    BOOKING_ID,
+    "8b04a1bc-af8f-4f20-86c4-542c4f910051",
+    {
+      outcome: "succeeded",
+      idempotencyKey: generateIdempotencyKey(),
+      guestToken: "guest-hold-token",
+      authMode: "guest",
+    },
+    { maxRetries: 0 },
+  );
 
   assert.deepEqual(
     requests.map((r) => r.auth),
@@ -268,6 +285,8 @@ test("booking-scoped lookupToken and guestToken do not fall back to customer JWT
       "Bearer guest-lookup-token",
       "Bearer guest-lookup-token",
       "Bearer guest-lookup-token",
+      "Bearer guest-hold-token",
+      "Bearer guest-hold-token",
       "Bearer guest-hold-token",
     ],
   );
