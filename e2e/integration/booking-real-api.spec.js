@@ -97,7 +97,7 @@ test.describe("Real Core API + PostgreSQL Integration E2E (no business API mocks
 
   test.beforeEach(async () => {
     await testDb.raw(
-      "truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys",
+      "truncate table bookings, showtime_seats, booking_seats, hold_idempotency_keys cascade",
     );
   });
 
