@@ -157,6 +157,7 @@ async function movieDto(db, row) {
     durationMinutes: row.duration_minutes,
     ageRating: row.age_rating,
     posterUrl: row.poster_url,
+    trailerUrl: row.trailer_url ?? null,
     releaseDate: row.release_date instanceof Date ? row.release_date.toISOString().slice(0, 10) : String(row.release_date).slice(0, 10),
     status: row.status,
     genres,

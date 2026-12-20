@@ -1,0 +1,40 @@
+services:
+  core-db-init:
+    environment:
+      SEED_PROFILE: demo
+      DEMO_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
+      DEMO_CUSTOMER_PASSWORD: ${DEMO_CUSTOMER_PASSWORD:-}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:-}
+      DEMO_PAYMENT_MANIFEST: /demo-fixtures/payments.json
+    volumes:
+      - demo-fixtures:/demo-fixtures
+
+  payment-demo-init:
+    build:
+      context: .
+      dockerfile: services/payment/Dockerfile
+    command: ["npm", "run", "db:seed:demo", "--workspace", "@cinema/payment-service"]
+    depends_on:
+      core-db-init:
+        condition: service_completed_successfully
+      payment-service:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PGHOST: payment-db
+      PGPORT: "5432"
+      PGUSER: cinema
+      PGDATABASE: cinema_payment
+      PGPASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in the root .env}
+      DEMO_SEED_ENABLED: ${DEMO_SEED_ENABLED:-false}
+      DEMO_PAYMENT_MANIFEST: /demo-fixtures/payments.json
+    volumes:
+      - demo-fixtures:/demo-fixtures:ro
+
+  core-api:
+    depends_on:
+      payment-demo-init:
+        condition: service_completed_successfully
+
+volumes:
+  demo-fixtures:

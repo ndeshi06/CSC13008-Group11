@@ -43,6 +43,8 @@ services:
       PGUSER: cinema
       PGDATABASE: cinema_core
       PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+      NODE_ENV: ${NODE_ENV:-development}
+      SEED_PROFILE: ${SEED_PROFILE:-minimal}
       DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
       DEMO_MANAGER_EMAIL: ${DEMO_MANAGER_EMAIL:-}
