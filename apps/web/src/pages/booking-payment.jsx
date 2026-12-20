@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -34,6 +34,7 @@ import {
   describeFlowApiError,
   getPaymentStatusMeta,
 } from "../lib/booking-flow";
+import { isUnrecoverableBookingAccessError } from "../lib/payment-flow";
 import { useDocumentVisibility, useHoldCountdown } from "../lib/booking-hooks";
 import { formatCurrencyVnd, formatTimeHoChiMinh } from "../lib/seat-booking";
 import { isUuid } from "../lib/validation";
@@ -73,6 +74,7 @@ export function Component() {
   const { showtimeId = "" } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const { accessToken, user } = useAuth();
   const { state, dispatch } = useBooking();
   const isDocumentVisible = useDocumentVisibility();
@@ -87,11 +89,25 @@ export function Component() {
       ? state.activeHold
       : null;
 
-  const routeBooking =
+  const rawRouteBooking =
     validShowtimeId &&
     location.state?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
       ? location.state.booking
       : null;
+
+  const knownRouteBookingStatus = rawRouteBooking?.id
+    ? state.bookingRecords[rawRouteBooking.id]?.booking?.status ??
+      rawRouteBooking.status
+    : null;
+
+  const routeBooking =
+    rawRouteBooking &&
+    knownRouteBookingStatus !== "confirmed" &&
+    knownRouteBookingStatus !== "cancelled" &&
+    knownRouteBookingStatus !== "expired"
+      ? rawRouteBooking
+      : null;
+
   const activeHold =
     contextHold ??
     (routeBooking
@@ -116,9 +132,11 @@ export function Component() {
     ) {
       return { ...state.paymentSession, bookingId };
     }
+
     if (bookingId && location.state?.paymentSession?.bookingId === bookingId) {
       return location.state.paymentSession;
     }
+
     return null;
   }, [
     bookingId,
@@ -131,42 +149,57 @@ export function Component() {
 
   const [actionError, setActionError] = useState(null);
   const [timedOutSessionId, setTimedOutSessionId] = useState(null);
+  const [accessLostSessionId, setAccessLostSessionId] = useState(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelledHoldSummary, setCancelledHoldSummary] = useState(null);
+  const [expiredAfterSuccessSummary, setExpiredAfterSuccessSummary] =
+    useState(null);
 
-  // Giữ Idempotency-Key ổn định giữa các lần retry mạng/5xx cho từng hành động cụ thể.
-  const createSessionKeyRef = useRef(null);
+  // Giữ Idempotency-Key ổn định giữa các lần retry mạng/5xx.
+  const createSessionKeyRef = useRef({ bookingId: null, key: null });
   const rotateCreateSessionKeyRef = useRef(false);
+  const rotatedForFailedSessionIdRef = useRef(null);
   const cancelKeyRef = useRef(null);
   const errorAlertRef = useRef(null);
 
+  const isPaymentSucceeded = paymentSession?.status === "succeeded";
+  const isGuestPaymentFlow = Boolean(guestToken);
+
+  const paymentAuthOptions = isGuestPaymentFlow
+    ? { authMode: "guest", guestToken }
+    : { authMode: "account", accessToken: accessToken || undefined };
+
   const handleHoldExpired = useCallback(() => {
+    // Không xóa activeHold nếu cổng thanh toán đã ghi nhận succeeded.
+    if (isPaymentSucceeded) {
+      return;
+    }
+
     dispatch({ type: BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD });
-  }, [dispatch]);
+  }, [dispatch, isPaymentSucceeded]);
 
   const isBookingActiveForHold =
     booking?.status === "held" || booking?.status === "pending_payment";
 
   const countdown = useHoldCountdown(
     isBookingActiveForHold ? booking?.expiresAt : null,
-    handleHoldExpired,
+    isPaymentSucceeded ? undefined : handleHoldExpired,
   );
 
-  // Polling PaymentSession mỗi 2 giây khi phiên đang pending và tab đang hiển thị.
   const paymentPollEnabled = Boolean(
     booking?.id &&
-    paymentSession?.id &&
-    paymentSession.status === "pending" &&
-    isBookingActiveForHold &&
-    !countdown?.expired &&
-    isDocumentVisible,
+      paymentSession?.id &&
+      paymentSession.status === "pending" &&
+      isBookingActiveForHold &&
+      !countdown?.expired &&
+      isDocumentVisible,
   );
 
   const paymentPollQuery = useQuery({
     queryKey: ["payment-session", booking?.id, paymentSession?.id],
     queryFn: ({ signal }) =>
       fetchPaymentSession(booking.id, paymentSession.id, {
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
         signal,
       }),
     enabled: paymentPollEnabled,
@@ -175,71 +208,125 @@ export function Component() {
     refetchIntervalInBackground: false,
     refetchInterval: (query) => {
       if (!paymentPollEnabled) return false;
+
       const status = query.state.data?.status;
       if (status && status !== "pending") return false;
+
       const errStatus = query.state.error?.status;
-      if (errStatus === 401 || errStatus === 403 || errStatus === 404)
+      if (errStatus === 401 || errStatus === 403 || errStatus === 404) {
         return false;
+      }
+
       return PAYMENT_POLL_INTERVAL_MS;
     },
   });
 
   useEffect(() => {
     const incoming = paymentPollQuery.data;
-    if (!incoming || !paymentSession || incoming.id !== paymentSession.id)
+
+    if (!incoming || !paymentSession || incoming.id !== paymentSession.id) {
       return;
-    // Chỉ cập nhật từ polling khi phiên hiện tại vẫn đang pending để không bị snapshot cũ ghi đè trạng thái cuối.
+    }
+
     if (paymentSession.status === "pending" && incoming.status !== "pending") {
       dispatch({
         type: BOOKING_ACTIONS.SET_PAYMENT_SESSION,
-        session: { ...incoming, bookingId: incoming.bookingId ?? booking.id },
+        session: {
+          ...incoming,
+          bookingId: incoming.bookingId ?? booking.id,
+        },
       });
     }
   }, [booking?.id, dispatch, paymentPollQuery.data, paymentSession]);
 
   const isAwaitingServerConfirm = Boolean(
     booking?.id &&
-    paymentSession?.id &&
-    paymentSession.status === "succeeded" &&
-    booking.status !== "confirmed" &&
-    booking.status !== "cancelled" &&
-    booking.status !== "expired",
+      paymentSession?.id &&
+      paymentSession.status === "succeeded" &&
+      booking.status !== "confirmed" &&
+      booking.status !== "cancelled" &&
+      booking.status !== "expired",
   );
+
   const confirmTimedOut = Boolean(
     paymentSession?.id && timedOutSessionId === paymentSession.id,
   );
 
-  // Đếm giới hạn 30 giây chờ webhook xác nhận booking — không bao giờ tự báo thành công giả.
+  const manualConfirmAccessLost = Boolean(
+    paymentSession?.id && accessLostSessionId === paymentSession.id,
+  );
+
   useEffect(() => {
-    if (!isAwaitingServerConfirm || confirmTimedOut) {
+    if (
+      !isAwaitingServerConfirm ||
+      confirmTimedOut ||
+      manualConfirmAccessLost
+    ) {
       return undefined;
     }
+
     const targetSessionId = paymentSession.id;
+
     const timer = setTimeout(() => {
       setTimedOutSessionId(targetSessionId);
     }, BOOKING_CONFIRM_TIMEOUT_MS);
+
     return () => clearTimeout(timer);
-  }, [confirmTimedOut, isAwaitingServerConfirm, paymentSession?.id]);
+  }, [
+    confirmTimedOut,
+    isAwaitingServerConfirm,
+    manualConfirmAccessLost,
+    paymentSession?.id,
+  ]);
 
   const bookingConfirmPollEnabled = Boolean(
-    isAwaitingServerConfirm && !confirmTimedOut && isDocumentVisible,
+    isAwaitingServerConfirm &&
+      !confirmTimedOut &&
+      !manualConfirmAccessLost &&
+      isDocumentVisible,
   );
 
   const bookingConfirmQuery = useQuery({
-    queryKey: ["booking-confirm-status", booking?.id],
-    queryFn: ({ signal }) =>
-      fetchBooking(booking.id, {
-        accessToken: accessToken || undefined,
-        guestToken,
-        signal,
-      }),
+    queryKey: ["booking-confirm-status", booking?.id, paymentSession?.id],
+    queryFn: async ({ signal }) => {
+      try {
+        const latest = await fetchBooking(booking.id, {
+          ...paymentAuthOptions,
+          signal,
+        });
+
+        if (
+          latest.status === "expired" &&
+          paymentSession?.status === "succeeded"
+        ) {
+          setExpiredAfterSuccessSummary({
+            booking: latest,
+            paymentSession,
+            seatLabels: activeHold?.seatLabels ?? [],
+            showtimeMeta,
+          });
+        }
+
+        return latest;
+      } catch (err) {
+        if (isUnrecoverableBookingAccessError(err) && paymentSession?.id) {
+          setAccessLostSessionId(paymentSession.id);
+        }
+
+        throw err;
+      }
+    },
     enabled: bookingConfirmPollEnabled,
+    retry: (failureCount, err) =>
+      !isUnrecoverableBookingAccessError(err) && failureCount < 1,
     staleTime: 0,
     refetchOnWindowFocus: false,
     refetchIntervalInBackground: false,
     refetchInterval: (query) => {
       if (!bookingConfirmPollEnabled) return false;
+
       const latestStatus = query.state.data?.status;
+
       if (
         latestStatus === "confirmed" ||
         latestStatus === "cancelled" ||
@@ -247,14 +334,31 @@ export function Component() {
       ) {
         return false;
       }
+
+      if (isUnrecoverableBookingAccessError(query.state.error)) {
+        return false;
+      }
+
       return BOOKING_CONFIRM_POLL_INTERVAL_MS;
     },
   });
 
+  const confirmAccessLost = Boolean(
+    manualConfirmAccessLost ||
+      (isAwaitingServerConfirm &&
+        isUnrecoverableBookingAccessError(bookingConfirmQuery.error)),
+  );
+
+  const isConfirmPollingActive = Boolean(
+    bookingConfirmPollEnabled && !confirmAccessLost,
+  );
+
   useEffect(() => {
     const confirmedBooking = bookingConfirmQuery.data;
-    if (!confirmedBooking || !booking || confirmedBooking.id !== booking.id)
+
+    if (!confirmedBooking || !booking || confirmedBooking.id !== booking.id) {
       return;
+    }
 
     if (
       confirmedBooking.status !== booking.status ||
@@ -276,9 +380,15 @@ export function Component() {
 
   const createSessionMutation = useMutation({
     mutationFn: async () => {
-      if (!booking?.id) throw new Error("Thiếu thông tin booking.");
-      if (!createSessionKeyRef.current) {
-        createSessionKeyRef.current = getPaymentIdempotencyKey(
+      if (!booking?.id) {
+        throw new Error("Thiếu thông tin booking.");
+      }
+
+      if (
+        createSessionKeyRef.current.bookingId !== booking.id ||
+        !createSessionKeyRef.current.key
+      ) {
+        const nextKey = getPaymentIdempotencyKey(
           booking.id,
           user?.id ?? "guest",
           booking.expiresAt,
@@ -287,34 +397,48 @@ export function Component() {
             fingerprint: `${booking.total ?? ""}:${booking.currency ?? "VND"}`,
           },
         );
+
+        createSessionKeyRef.current = {
+          bookingId: booking.id,
+          key: nextKey,
+        };
+
         rotateCreateSessionKeyRef.current = false;
       }
+
       return createPaymentSession(
         booking.id,
         {
-          idempotencyKey: createSessionKeyRef.current,
-          accessToken: accessToken || undefined,
-          guestToken,
+          idempotencyKey: createSessionKeyRef.current.key,
+          ...paymentAuthOptions,
         },
         { maxRetries: 0 },
       );
     },
+
     onSuccess: (session) => {
       const stableSession = {
         ...session,
         bookingId: session.bookingId ?? booking.id,
       };
+
       const nextBooking =
         booking.status === "held"
           ? { ...booking, status: "pending_payment" }
           : booking;
-      createSessionKeyRef.current = null;
+
+      createSessionKeyRef.current = { bookingId: null, key: null };
+      rotatedForFailedSessionIdRef.current = null;
+
       setActionError(null);
       setTimedOutSessionId(null);
+      setAccessLostSessionId(null);
+
       dispatch({
         type: BOOKING_ACTIONS.SET_PAYMENT_SESSION,
         session: stableSession,
       });
+
       if (booking && booking.status === "held") {
         dispatch({
           type: BOOKING_ACTIONS.SYNC_BOOKING,
@@ -322,6 +446,7 @@ export function Component() {
           guestToken,
         });
       }
+
       navigate(location.pathname, {
         replace: true,
         state: {
@@ -332,14 +457,17 @@ export function Component() {
         },
       });
     },
+
     onError: (err) => {
       if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
-        createSessionKeyRef.current = null;
+        createSessionKeyRef.current = { bookingId: null, key: null };
         rotateCreateSessionKeyRef.current = true;
       }
+
       if (err?.status === 409 && err?.code === "HOLD_EXPIRED") {
         dispatch({ type: BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD });
       }
+
       setActionError(describeFlowApiError(err, "booking"));
       queueMicrotask(() => errorAlertRef.current?.focus());
     },
@@ -347,31 +475,47 @@ export function Component() {
 
   const cancelMutation = useMutation({
     mutationFn: async () => {
-      if (!booking?.id) throw new Error("Thiếu thông tin booking.");
+      if (!booking?.id) {
+        throw new Error("Thiếu thông tin booking.");
+      }
+
       if (!cancelKeyRef.current) {
         cancelKeyRef.current = generateIdempotencyKey();
       }
+
       return cancelBooking(booking.id, {
         idempotencyKey: cancelKeyRef.current,
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
       });
     },
+
     onSuccess: (cancelledBooking) => {
       cancelKeyRef.current = null;
       setShowCancelConfirm(false);
       setActionError(null);
+
+      setCancelledHoldSummary({
+        booking: cancelledBooking,
+        seatLabels: activeHold?.seatLabels ?? [],
+        showtimeMeta,
+      });
+
       dispatch({
         type: BOOKING_ACTIONS.SYNC_BOOKING,
         booking: cancelledBooking,
         guestToken,
       });
-      dispatch({ type: BOOKING_ACTIONS.SET_PAYMENT_SESSION, session: null });
+
+      queryClient.invalidateQueries({ queryKey: ["seat-map"] });
+
+      navigate(location.pathname, { replace: true, state: null });
     },
+
     onError: (err) => {
       if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
         cancelKeyRef.current = null;
       }
+
       setActionError(describeFlowApiError(err, "booking"));
       queueMicrotask(() => errorAlertRef.current?.focus());
     },
@@ -379,23 +523,39 @@ export function Component() {
 
   async function handleManualBookingStatusCheck() {
     if (!booking?.id) return;
+
     setActionError(null);
+
     try {
       const latest = await fetchBooking(booking.id, {
-        accessToken: accessToken || undefined,
-        guestToken,
+        ...paymentAuthOptions,
       });
+
+      if (latest.status === "expired" && isPaymentSucceeded) {
+        setExpiredAfterSuccessSummary({
+          booking: latest,
+          paymentSession,
+          seatLabels: activeHold?.seatLabels ?? [],
+          showtimeMeta,
+        });
+      }
+
       dispatch({
         type: BOOKING_ACTIONS.SYNC_BOOKING,
         booking: latest,
         guestToken,
       });
+
       if (latest.status === "confirmed") {
         navigate(`/bookings/${encodeURIComponent(latest.id)}/success`, {
           replace: true,
         });
       }
     } catch (err) {
+      if (isUnrecoverableBookingAccessError(err) && paymentSession?.id) {
+        setAccessLostSessionId(paymentSession.id);
+      }
+
       setActionError(describeFlowApiError(err, "booking"));
       queueMicrotask(() => errorAlertRef.current?.focus());
     }
@@ -424,12 +584,113 @@ export function Component() {
         showtimeMeta={showtimeMeta}
       />
 
-      {!validShowtimeId || !booking ? (
+      {!validShowtimeId ||
+      (!booking && !cancelledHoldSummary && !expiredAfterSuccessSummary) ? (
         <MissingHoldPanel
           showtimeId={normalizedShowtimeId || showtimeId}
           validShowtimeId={validShowtimeId}
           expired={state.holdExpiredNotice}
         />
+      ) : !booking && expiredAfterSuccessSummary ? (
+        <div className="seat-booking-layout">
+          <section className="booking-flow-main" aria-label="Xử lý thanh toán">
+            <div className="booking-card" role="alert">
+              <div className="payment-state-banner is-warning">
+                <Clock size={24} aria-hidden="true" />
+                <div>
+                  <h2>
+                    Thanh toán đã ghi nhận · Cần đối soát trạng thái đặt vé
+                  </h2>
+                  <p>
+                    Cổng thanh toán đã ghi nhận giao dịch nhưng đơn đặt chỗ{" "}
+                    <strong>
+                      {expiredAfterSuccessSummary.booking.bookingCode}
+                    </strong>{" "}
+                    đang ở trạng thái hết thời gian giữ ghế trên máy chủ. Hệ
+                    thống chưa xác nhận vé thành công — vui lòng kiểm tra lại
+                    tại mục Tra cứu vé.
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="state-actions"
+                style={{ justifyContent: "flex-start" }}
+              >
+                <Button asChild>
+                  <Link to="/booking-lookup">Đi tới Tra cứu vé</Link>
+                </Button>
+
+                {accessToken && (
+                  <Button asChild variant="outline">
+                    <Link to="/account/bookings">Lịch sử đặt vé</Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <BookingSummarySidebar
+            booking={expiredAfterSuccessSummary.booking}
+            seatLabels={expiredAfterSuccessSummary.seatLabels}
+            selectedCombos={{}}
+            comboCatalog={state.comboCatalog}
+            showEstimatedComboDelta={false}
+            countdown={null}
+            hasGuestToken={false}
+          />
+        </div>
+      ) : !booking && cancelledHoldSummary ? (
+        <div className="seat-booking-layout">
+          <section className="booking-flow-main" aria-label="Xử lý thanh toán">
+            <div className="booking-card" role="status">
+              <div className="payment-state-banner is-muted">
+                <XCircle size={24} aria-hidden="true" />
+                <div>
+                  <h2>Đơn đặt vé đã được hủy</h2>
+                  <p>
+                    Ghế giữ tạm cho mã đặt chỗ{" "}
+                    <strong>{cancelledHoldSummary.booking.bookingCode}</strong>{" "}
+                    đã được giải phóng. Bạn có thể chọn lại ghế hoặc suất chiếu
+                    khác bất cứ lúc nào.
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="state-actions"
+                style={{ justifyContent: "flex-start" }}
+              >
+                <Button asChild>
+                  <Link
+                    to={`/booking/${encodeURIComponent(normalizedShowtimeId)}/seats`}
+                    onClick={() =>
+                      dispatch({
+                        type: BOOKING_ACTIONS.RESET_HOLD_FOR_RESELECTION,
+                      })
+                    }
+                  >
+                    Chọn lại ghế
+                  </Link>
+                </Button>
+
+                <Button asChild variant="outline">
+                  <Link to="/showtimes">Về lịch chiếu</Link>
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <BookingSummarySidebar
+            booking={cancelledHoldSummary.booking}
+            seatLabels={cancelledHoldSummary.seatLabels}
+            selectedCombos={{}}
+            comboCatalog={state.comboCatalog}
+            showEstimatedComboDelta={false}
+            countdown={null}
+            hasGuestToken={false}
+          />
+        </div>
       ) : (
         <div className="seat-booking-layout">
           <section className="booking-flow-main" aria-label="Xử lý thanh toán">
@@ -438,21 +699,28 @@ export function Component() {
                 ref={errorAlertRef}
                 tabIndex={-1}
                 role="alert"
-                className={`seat-alert ${actionError.status === 409 ? "seat-alert-conflict" : "seat-alert-error"}`}
+                className={`seat-alert ${
+                  actionError.status === 409
+                    ? "seat-alert-conflict"
+                    : "seat-alert-error"
+                }`}
               >
                 <AlertCircle
                   size={20}
                   aria-hidden="true"
                   className="seat-alert-icon"
                 />
+
                 <div className="seat-alert-body">
                   <h2>{actionError.title}</h2>
                   <p>{actionError.message}</p>
+
                   {actionError.requestId && (
                     <p className="seat-alert-meta">
                       Mã tra cứu lỗi: {actionError.requestId}
                     </p>
                   )}
+
                   {actionError.code === "CONTACT_REQUIRED" && (
                     <div
                       className="state-actions"
@@ -486,6 +754,7 @@ export function Component() {
                     </p>
                   </div>
                 </div>
+
                 <div
                   className="state-actions"
                   style={{ justifyContent: "flex-start" }}
@@ -494,7 +763,8 @@ export function Component() {
                     <Link
                       to={`/bookings/${encodeURIComponent(booking.id)}/success`}
                     >
-                      Xem vé điện tử <ArrowRight size={16} aria-hidden="true" />
+                      Xem vé điện tử{" "}
+                      <ArrowRight size={16} aria-hidden="true" />
                     </Link>
                   </Button>
                 </div>
@@ -507,11 +777,13 @@ export function Component() {
                     <h2>Đơn đặt vé đã được hủy</h2>
                     <p>
                       Ghế giữ tạm cho mã đặt chỗ{" "}
-                      <strong>{booking.bookingCode}</strong> đã được giải phóng.
-                      Bạn có thể chọn lại suất chiếu khác bất cứ lúc nào.
+                      <strong>{booking.bookingCode}</strong> đã được giải
+                      phóng. Bạn có thể chọn lại suất chiếu khác bất cứ lúc
+                      nào.
                     </p>
                   </div>
                 </div>
+
                 <div
                   className="state-actions"
                   style={{ justifyContent: "flex-start" }}
@@ -523,23 +795,26 @@ export function Component() {
                       Chọn lại ghế
                     </Link>
                   </Button>
+
                   <Button asChild variant="outline">
                     <Link to="/showtimes">Về lịch chiếu</Link>
                   </Button>
                 </div>
               </div>
-            ) : booking.status === "expired" || countdown?.expired ? (
+            ) : (booking.status === "expired" || countdown?.expired) &&
+              !isPaymentSucceeded ? (
               <div className="booking-card" role="alert">
                 <div className="payment-state-banner is-danger">
                   <Clock size={24} aria-hidden="true" />
                   <div>
                     <h2>Phiên giữ ghế đã hết hạn</h2>
                     <p>
-                      Đơn đặt vé đã quá thời gian giữ ghế nên không thể tiếp tục
-                      thanh toán. Vui lòng quay lại sơ đồ ghế để chọn lại.
+                      Đơn đặt vé đã quá thời gian giữ ghế nên không thể tiếp
+                      tục thanh toán. Vui lòng quay lại sơ đồ ghế để chọn lại.
                     </p>
                   </div>
                 </div>
+
                 <div
                   className="state-actions"
                   style={{ justifyContent: "flex-start" }}
@@ -568,9 +843,9 @@ export function Component() {
                 <div className="payment-notice-box">
                   <CreditCard size={18} aria-hidden="true" />
                   <p>
-                    Hệ thống hỗ trợ SePay Sandbox và mô phỏng thanh toán. Giao
-                    dịch chỉ được tính là thành công khi Core API xác nhận trạng
-                    thái đặt vé <code>confirmed</code>.
+                    Hệ thống hỗ trợ thanh toán qua SePay Sandbox. Giao dịch chỉ
+                    được tính là thành công khi Core API xác nhận trạng thái
+                    đặt vé <code>confirmed</code>.
                   </p>
                 </div>
 
@@ -616,6 +891,7 @@ export function Component() {
                     <p className="eyebrow">PHIÊN THANH TOÁN</p>
                     <h2>Theo dõi &amp; xác nhận thanh toán</h2>
                   </div>
+
                   {paymentStatusMeta && (
                     <span
                       className={`booking-status-pill tone-${paymentStatusMeta.tone}`}
@@ -634,18 +910,21 @@ export function Component() {
                       </code>
                     </dd>
                   </div>
+
                   <div>
                     <dt>Số tiền (Core API)</dt>
                     <dd className="seat-total-price">
                       {formatCurrencyVnd(paymentSession.amount)}
                     </dd>
                   </div>
+
                   <div>
                     <dt>Hết hạn lúc</dt>
                     <dd>
                       {formatTimeHoChiMinh(paymentSession.expiresAt) || "—"}
                     </dd>
                   </div>
+
                   <div>
                     <dt>Trạng thái đồng bộ</dt>
                     <dd className="payment-sync-cell">
@@ -660,7 +939,7 @@ export function Component() {
                           />
                           Đang kiểm tra mỗi 2 giây
                         </>
-                      ) : bookingConfirmPollEnabled ? (
+                      ) : isConfirmPollingActive ? (
                         <>
                           <Loader2
                             size={13}
@@ -688,6 +967,7 @@ export function Component() {
                             bên dưới để chuyển đến cổng thanh toán SePay
                             Sandbox.
                           </p>
+
                           <form
                             action={safeCheckoutUrl}
                             method="POST"
@@ -703,6 +983,7 @@ export function Component() {
                                 />
                               ),
                             )}
+
                             <Button type="submit" disabled={countdown?.expired}>
                               <CreditCard size={16} aria-hidden="true" />
                               Thanh toán qua SePay Sandbox
@@ -713,43 +994,49 @@ export function Component() {
                   </>
                 )}
 
-                {paymentSession.status === "succeeded" && !confirmTimedOut && (
-                  <div
-                    className="payment-state-banner is-warning"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <Loader2
-                      size={22}
-                      className="seat-spin"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h3>
-                        Thanh toán đã ghi nhận · Đang chờ máy chủ xác nhận đặt
-                        vé
-                      </h3>
-                      <p>
-                        Hệ thống đang kiểm tra trạng thái đơn đặt vé với Core
-                        API (tối đa 30 giây). Vé điện tử sẽ chỉ hiển thị khi máy
-                        chủ chuyển trạng thái sang <strong>Đã xác nhận</strong>.
-                      </p>
+                {paymentSession.status === "succeeded" &&
+                  !confirmTimedOut &&
+                  !confirmAccessLost && (
+                    <div
+                      className="payment-state-banner is-warning"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <Loader2
+                        size={22}
+                        className="seat-spin"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <h3>
+                          Thanh toán đã ghi nhận · Đang chờ máy chủ xác nhận
+                          đặt vé
+                        </h3>
+                        <p>
+                          Hệ thống đang kiểm tra trạng thái đơn đặt chỗ{" "}
+                          <strong>{booking.bookingCode}</strong> với Core API
+                          (tối đa 30 giây). Vé điện tử sẽ chỉ hiển thị khi máy
+                          chủ chuyển trạng thái sang{" "}
+                          <strong>Đã xác nhận</strong>.
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {paymentSession.status === "succeeded" && confirmTimedOut && (
+                {paymentSession.status === "succeeded" && confirmAccessLost && (
                   <div className="payment-state-banner is-warning" role="alert">
                     <Clock size={22} aria-hidden="true" />
                     <div>
-                      <h3>Đang chờ hệ thống hoàn tất xác nhận</h3>
+                      <h3>Không thể tự động kiểm tra trạng thái xác nhận</h3>
                       <p>
-                        Cổng thanh toán đã báo hoàn tất nhưng máy chủ vẫn đang
-                        xử lý xác nhận cho mã đặt chỗ{" "}
-                        <strong>{booking.bookingCode}</strong>. Hệ thống chưa
-                        xác nhận vé thành công — bạn hãy kiểm tra lại trạng thái
-                        hoặc dùng mục Tra cứu vé.
+                        Cổng thanh toán đã ghi nhận giao dịch cho mã đặt chỗ{" "}
+                        <strong>{booking.bookingCode}</strong>, nhưng phiên truy
+                        cập hiện tại đã hết hiệu lực nên không thể tiếp tục
+                        kiểm tra tự động. Hệ thống chưa xác nhận vé thành công
+                        — vui lòng dùng mục Tra cứu vé để kiểm tra kết quả cuối
+                        cùng.
                       </p>
+
                       <div
                         className="state-actions"
                         style={{
@@ -757,27 +1044,93 @@ export function Component() {
                           marginTop: "12px",
                         }}
                       >
-                        <Button
-                          type="button"
-                          onClick={handleManualBookingStatusCheck}
-                        >
-                          <RotateCcw size={15} aria-hidden="true" /> Kiểm tra
-                          lại trạng thái
-                        </Button>
-                        <Button asChild variant="outline">
-                          <Link to="/booking-lookup">Đi tới Tra cứu vé</Link>
-                        </Button>
-                        <Button asChild variant="outline">
-                          <Link
-                            to={`/bookings/${encodeURIComponent(booking.id)}/success`}
-                          >
-                            Xem trang kết quả
+                        <Button asChild>
+                          <Link to="/booking-lookup">
+                            Đi tới Tra cứu vé
                           </Link>
                         </Button>
+
+                        {!isGuestPaymentFlow && (
+                          <Button asChild variant="outline">
+                            <Link to="/account/bookings">
+                              Lịch sử đặt vé
+                            </Link>
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
                 )}
+
+                {paymentSession.status === "succeeded" &&
+                  confirmTimedOut &&
+                  !confirmAccessLost && (
+                    <div
+                      className="payment-state-banner is-warning"
+                      role="alert"
+                    >
+                      <Clock size={22} aria-hidden="true" />
+                      <div>
+                        <h3>Đang chờ hệ thống hoàn tất xác nhận</h3>
+                        <p>
+                          Cổng thanh toán đã báo hoàn tất nhưng máy chủ vẫn
+                          đang xử lý xác nhận cho mã đặt chỗ{" "}
+                          <strong>{booking.bookingCode}</strong>. Hệ thống chưa
+                          xác nhận vé thành công — bạn hãy kiểm tra lại trạng
+                          thái hoặc dùng mục Tra cứu vé.
+                        </p>
+
+                        <div
+                          className="state-actions"
+                          style={{
+                            justifyContent: "flex-start",
+                            marginTop: "12px",
+                          }}
+                        >
+                          {!(isGuestPaymentFlow && countdown?.expired) && (
+                            <Button
+                              type="button"
+                              onClick={handleManualBookingStatusCheck}
+                            >
+                              <RotateCcw size={15} aria-hidden="true" /> Kiểm
+                              tra lại trạng thái
+                            </Button>
+                          )}
+
+                          <Button
+                            asChild
+                            variant={
+                              isGuestPaymentFlow && countdown?.expired
+                                ? "default"
+                                : "outline"
+                            }
+                          >
+                            <Link to="/booking-lookup">
+                              Đi tới Tra cứu vé
+                            </Link>
+                          </Button>
+
+                          {!(isGuestPaymentFlow && countdown?.expired) && (
+                            <Button asChild variant="outline">
+                              <Link
+                                to={`/bookings/${encodeURIComponent(booking.id)}/success`}
+                              >
+                                Xem trang kết quả
+                              </Link>
+                            </Button>
+                          )}
+
+                          {!isGuestPaymentFlow && (
+                            <Button asChild variant="outline">
+                              <Link to="/account/bookings">
+                                Lịch sử đặt vé
+                              </Link>
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                 {paymentSession.status === "failed" && (
                   <div className="payment-state-banner is-danger" role="alert">
@@ -791,6 +1144,7 @@ export function Component() {
                           ? " Thời gian giữ ghế vẫn còn hiệu lực — bạn có thể tạo phiên thanh toán mới để thử lại."
                           : " Phiên giữ ghế đã hết hạn, vui lòng chọn lại ghế."}
                       </p>
+
                       {canRetryNewSession && (
                         <div
                           className="state-actions"
@@ -803,16 +1157,22 @@ export function Component() {
                             type="button"
                             disabled={createSessionMutation.isPending}
                             onClick={() => {
-                              createSessionKeyRef.current =
-                                getPaymentIdempotencyKey(
-                                  booking.id,
-                                  user?.id ?? "guest",
-                                  booking.expiresAt,
-                                  {
-                                    rotate: true,
-                                    fingerprint: `${booking.total ?? ""}:${booking.currency ?? "VND"}`,
-                                  },
-                                );
+                              // Chỉ xoay Idempotency-Key một lần cho mỗi phiên thất bại.
+                              if (
+                                paymentSession?.status === "failed" &&
+                                rotatedForFailedSessionIdRef.current !==
+                                  paymentSession.id
+                              ) {
+                                createSessionKeyRef.current = {
+                                  bookingId: null,
+                                  key: null,
+                                };
+
+                                rotateCreateSessionKeyRef.current = true;
+                                rotatedForFailedSessionIdRef.current =
+                                  paymentSession.id;
+                              }
+
                               createSessionMutation.mutate();
                             }}
                           >
@@ -844,9 +1204,10 @@ export function Component() {
                     <div>
                       <h3>Phiên thanh toán đã hết hạn</h3>
                       <p>
-                        Phiên thanh toán đã hết hiệu lực. Hãy quay lại sơ đồ ghế
-                        để chọn lại suất chiếu và ghế.
+                        Phiên thanh toán đã hết hiệu lực. Hãy quay lại sơ đồ
+                        ghế để chọn lại suất chiếu và ghế.
                       </p>
+
                       <div
                         className="state-actions"
                         style={{
@@ -888,9 +1249,10 @@ export function Component() {
                     >
                       <p>
                         Bạn có chắc muốn hủy giữ ghế cho mã đặt chỗ{" "}
-                        <strong>{booking.bookingCode}</strong>? Ghế sẽ được giải
-                        phóng ngay.
+                        <strong>{booking.bookingCode}</strong>? Ghế sẽ được
+                        giải phóng ngay.
                       </p>
+
                       <div className="cancel-confirm-actions">
                         <Button
                           type="button"
@@ -900,6 +1262,7 @@ export function Component() {
                         >
                           Giữ lại
                         </Button>
+
                         <Button
                           type="button"
                           disabled={cancelMutation.isPending}

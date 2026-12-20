@@ -4,6 +4,7 @@ import {
   cancelBooking,
   createPaymentSession,
   createSeatHold,
+  fetchBooking,
   fetchBookingTickets,
   fetchMyBookings,
   generateIdempotencyKey,
@@ -11,6 +12,7 @@ import {
   login,
   logout,
   setAccessToken,
+  simulatePayment,
   updateBooking,
 } from "../src/lib/api.js";
 import {
@@ -216,4 +218,84 @@ test("bookingReducer RESET_SESSION clears hold, tokens and lookup state when use
   assert.equal(reset.lookupSession, null);
   assert.deepEqual(reset.bookingRecords, {});
   assert.equal(reset.showtimeId, SHOWTIME_ID);
+});
+
+test("booking-scoped lookupToken and guestToken do not fall back to customer JWT or trigger JWT refresh", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    setAccessToken(null);
+  });
+
+  setAccessToken("customer-jwt-active");
+  const requests = [];
+  let refreshCalls = 0;
+
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith("/auth/refresh")) {
+      refreshCalls += 1;
+      return new Response(JSON.stringify({ accessToken: "unexpected-refresh" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    requests.push({ url, method: init.method, auth: init.headers.Authorization });
+    if (url.includes("/tickets") && init.headers.Authorization === "Bearer expired-lookup-token") {
+      return new Response(
+        JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "Lookup token expired" } }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ id: BOOKING_ID, status: "confirmed", data: [] }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  // Lookup flow khi user đã đăng nhập phải gửi lookupToken, không gửi customer JWT.
+  await fetchBooking(BOOKING_ID, { lookupToken: "guest-lookup-token" });
+  await fetchBookingTickets(BOOKING_ID, { lookupToken: "guest-lookup-token", authMode: "lookup" });
+  await cancelBooking(
+    BOOKING_ID,
+    { idempotencyKey: generateIdempotencyKey(), lookupToken: "guest-lookup-token" },
+    { retryDelayMs: 1 },
+  );
+  // Guest token tường minh cũng không bị đè bởi customer JWT ở booking, payment-sessions và simulate.
+  await fetchBooking(BOOKING_ID, { guestToken: "guest-hold-token", authMode: "guest" });
+  await createPaymentSession(
+    BOOKING_ID,
+    { idempotencyKey: generateIdempotencyKey(), guestToken: "guest-hold-token", authMode: "guest" },
+    { maxRetries: 0 },
+  );
+  await simulatePayment(
+    BOOKING_ID,
+    "8b04a1bc-af8f-4f20-86c4-542c4f910051",
+    {
+      outcome: "succeeded",
+      idempotencyKey: generateIdempotencyKey(),
+      guestToken: "guest-hold-token",
+      authMode: "guest",
+    },
+    { maxRetries: 0 },
+  );
+
+  assert.deepEqual(
+    requests.map((r) => r.auth),
+    [
+      "Bearer guest-lookup-token",
+      "Bearer guest-lookup-token",
+      "Bearer guest-lookup-token",
+      "Bearer guest-hold-token",
+      "Bearer guest-hold-token",
+      "Bearer guest-hold-token",
+    ],
+  );
+
+  // Lookup token gặp 401 tuyệt đối không tự refresh hay fallback sang customer JWT.
+  await assert.rejects(
+    () => fetchBookingTickets(BOOKING_ID, { lookupToken: "expired-lookup-token", authMode: "lookup" }),
+    (err) => err.status === 401,
+  );
+  assert.equal(refreshCalls, 0);
+  assert.equal(getAccessToken(), "customer-jwt-active");
 });

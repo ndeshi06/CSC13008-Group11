@@ -372,3 +372,86 @@ test("booking flow API helpers send Bearer & Idempotency-Key, retry 503 and do n
   const myBookingsRes = await fetchMyBookings({ page: 1, pageSize: 10 });
   assert.deepEqual(myBookingsRes.data, []);
 });
+
+test("bookingReducer clears activeHold when booking reaches terminal state while keeping bookingRecords", () => {
+  const seatA1 = {
+    id: "5db5b71b-e7bd-4708-a970-000000000010",
+    row: "A",
+    number: 1,
+    type: "standard",
+    price: 80_000,
+    status: "available",
+  };
+  const heldBooking = {
+    id: BOOKING_ID,
+    bookingCode: "CNM8A24B",
+    showtimeId: SHOWTIME_ID,
+    status: "held",
+    seatIds: [seatA1.id],
+    combos: [],
+    total: 80_000,
+    currency: "VND",
+    expiresAt: "2026-12-20T12:05:00Z",
+    canCancel: true,
+    createdAt: "2026-12-20T12:00:00Z",
+  };
+
+  for (const terminalStatus of ["confirmed", "cancelled", "expired"]) {
+    let state = createInitialBookingState(SHOWTIME_ID);
+    state = bookingReducer(state, {
+      type: BOOKING_ACTIONS.HOLD_SUCCEEDED,
+      booking: heldBooking,
+      guestToken: "gt-terminal",
+      seatLabels: ["A1"],
+    });
+    state = bookingReducer(state, {
+      type: BOOKING_ACTIONS.SET_COMBO_QUANTITY,
+      comboId: COMBO_A,
+      quantity: 1,
+    });
+    state = bookingReducer(state, {
+      type: BOOKING_ACTIONS.SET_PAYMENT_SESSION,
+      session: { id: PAYMENT_ID, bookingId: BOOKING_ID, status: "pending" },
+    });
+
+    state = bookingReducer(state, {
+      type: BOOKING_ACTIONS.SYNC_BOOKING,
+      booking: { ...heldBooking, status: terminalStatus, canCancel: terminalStatus === "confirmed" },
+    });
+
+    assert.equal(state.activeHold, null, `${terminalStatus} clears activeHold`);
+    assert.equal(state.paymentSession, null, `${terminalStatus} clears paymentSession`);
+    assert.deepEqual(state.selectedCombos, {}, `${terminalStatus} clears selectedCombos`);
+    assert.equal(state.bookingRecords[BOOKING_ID].booking.status, terminalStatus);
+    assert.equal(state.bookingRecords[BOOKING_ID].guestToken, "gt-terminal");
+
+    // Sau khi đơn kết thúc, người dùng có thể chọn ghế đặt lại ngay mà không cần reload.
+    const nextState = bookingReducer(state, {
+      type: BOOKING_ACTIONS.TOGGLE_SEAT,
+      seats: [seatA1],
+      seatId: seatA1.id,
+    });
+    assert.deepEqual(nextState.selectedSeatIds, [seatA1.id]);
+  }
+
+  // UPDATE_LOOKUP_BOOKING chuyển sang cancelled cũng dọn activeHold nếu trùng booking.id.
+  let lookupState = createInitialBookingState(SHOWTIME_ID);
+  lookupState = bookingReducer(lookupState, {
+    type: BOOKING_ACTIONS.HOLD_SUCCEEDED,
+    booking: heldBooking,
+    guestToken: "gt-lookup",
+    seatLabels: ["A1"],
+  });
+  lookupState = bookingReducer(lookupState, {
+    type: BOOKING_ACTIONS.SET_LOOKUP_RESULT,
+    booking: heldBooking,
+    maskedEmail: "a***@example.com",
+    lookupToken: "lt-1",
+  });
+  lookupState = bookingReducer(lookupState, {
+    type: BOOKING_ACTIONS.UPDATE_LOOKUP_BOOKING,
+    booking: { ...heldBooking, status: "cancelled", canCancel: false },
+  });
+  assert.equal(lookupState.activeHold, null);
+  assert.equal(lookupState.lookupSession.booking.status, "cancelled");
+});

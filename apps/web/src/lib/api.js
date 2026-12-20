@@ -455,17 +455,64 @@ export function fetchCombos({ cinemaId, page, pageSize, signal } = {}, options =
 
 function resolveBookingAuthOptions(options = {}) {
   if (typeof options === "string") options = { guestToken: options };
-  const { accessToken, guestToken, lookupToken } = options;
-  const resolvedAccessToken = accessToken ?? inMemoryAccessToken;
-  if (resolvedAccessToken) {
+  const { accessToken, guestToken, lookupToken, authMode } = options;
+
+  if (authMode === "lookup") {
+    return {
+      headers: buildBookingAuthHeaders({ lookupToken }),
+      authenticated: false,
+      accessTokenOverride: undefined,
+    };
+  }
+  if (authMode === "guest") {
+    return {
+      headers: buildBookingAuthHeaders({ guestToken }),
+      authenticated: false,
+      accessTokenOverride: undefined,
+    };
+  }
+  if (authMode === "account") {
+    const resolvedAccessToken = accessToken ?? inMemoryAccessToken;
     return {
       headers: {},
       authenticated: true,
-      accessTokenOverride: resolvedAccessToken,
+      accessTokenOverride: resolvedAccessToken || undefined,
+    };
+  }
+
+  // Ưu tiên luồng tài khoản khi caller truyền rõ accessToken.
+  if (accessToken) {
+    return {
+      headers: {},
+      authenticated: true,
+      accessTokenOverride: accessToken,
+    };
+  }
+  // Khi caller truyền lookupToken hoặc guestToken theo scope booking, không fallback sang JWT tài khoản
+  // và không bật refresh JWT khi gặp 401/403.
+  if (lookupToken) {
+    return {
+      headers: buildBookingAuthHeaders({ lookupToken }),
+      authenticated: false,
+      accessTokenOverride: undefined,
+    };
+  }
+  if (guestToken) {
+    return {
+      headers: buildBookingAuthHeaders({ guestToken }),
+      authenticated: false,
+      accessTokenOverride: undefined,
+    };
+  }
+  if (inMemoryAccessToken) {
+    return {
+      headers: {},
+      authenticated: true,
+      accessTokenOverride: inMemoryAccessToken,
     };
   }
   return {
-    headers: buildBookingAuthHeaders({ guestToken, lookupToken }),
+    headers: {},
     authenticated: false,
     accessTokenOverride: undefined,
   };
@@ -510,10 +557,10 @@ export function updateBooking(bookingId, body, options = {}) {
 
 export function createPaymentSession(
   bookingId,
-  { idempotencyKey, accessToken, guestToken } = {},
+  { idempotencyKey, accessToken, guestToken, authMode } = {},
   options = {},
 ) {
-  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, authMode });
   return postWithIdempotencyRetry(
     `/bookings/${encodeURIComponent(bookingId)}/payment-sessions`,
     {
@@ -529,14 +576,34 @@ export function createPaymentSession(
 export function fetchPaymentSession(
   bookingId,
   paymentSessionId,
-  { accessToken, guestToken, signal } = {},
+  { accessToken, guestToken, authMode, signal } = {},
 ) {
-  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, authMode });
   return apiGet(
     `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}`,
     {
       ...auth,
       signal,
+    },
+  );
+}
+
+export function simulatePayment(
+  bookingId,
+  paymentSessionId,
+  { outcome, idempotencyKey, accessToken, guestToken, authMode } = {},
+  options = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, authMode });
+  return postWithIdempotencyRetry(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/simulate`,
+    {
+      body: { outcome },
+      ...auth,
+      idempotencyKey,
+      signal: options.signal,
+      maxRetries: options.maxRetries ?? 2,
+      retryDelayMs: options.retryDelayMs ?? 250,
     },
   );
 }
@@ -565,10 +632,10 @@ export function lookupBooking({ bookingCode, email }, options = {}) {
 
 export function cancelBooking(
   bookingId,
-  { idempotencyKey, accessToken, guestToken, lookupToken } = {},
+  { idempotencyKey, accessToken, guestToken, lookupToken, authMode } = {},
   options = {},
 ) {
-  const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken });
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken, authMode });
   return postWithIdempotencyRetry(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
     ...auth,
     idempotencyKey,
