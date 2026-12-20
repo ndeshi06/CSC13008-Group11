@@ -164,7 +164,11 @@ export function Component() {
             <span className={`movie-status-pill status-${movie.status}`}>
               {getMovieStatusLabel(movie.status)}
             </span>
-            <span className="movie-age-pill" title={getAgeRatingDescription(movie.ageRating)}>
+            <span
+              className="movie-age-pill"
+              data-age={movie.ageRating}
+              title={getAgeRatingDescription(movie.ageRating)}
+            >
               Phân loại: {movie.ageRating}
             </span>
           </div>

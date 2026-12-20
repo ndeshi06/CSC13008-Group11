@@ -90,7 +90,11 @@ function MovieCard({ movie, catalogUrl }) {
       >
         <div className="movie-poster-frame">
           <MoviePoster src={movie.posterUrl} title={movie.title} />
-          <span className="movie-age-badge" aria-label={`Phân loại độ tuổi ${movie.ageRating}`}>
+          <span
+            className="movie-age-badge"
+            data-age={movie.ageRating}
+            aria-label={`Phân loại độ tuổi ${movie.ageRating}`}
+          >
             {movie.ageRating}
           </span>
         </div>

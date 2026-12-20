@@ -1,59 +1,59 @@
 @import "tailwindcss";
 :root {
-  /* Netflix-inspired Cinema Dark Palette */
-  --color-bg: #0b0b0f;
-  --color-surface: #14141b;
-  --color-surface-subtle: #1b1b24;
-  --color-surface-muted: #242430;
-  --color-surface-tint: rgba(229, 9, 20, 0.14);
+  /* Crisp Cinema Dark Palette (CGV / MoMo / Netflix inspired, zero neon glow) */
+  --color-bg: #0f1014;
+  --color-surface: #17181f;
+  --color-surface-subtle: #1f2029;
+  --color-surface-muted: #272935;
+  --color-surface-tint: rgba(229, 9, 20, 0.1);
 
   --color-primary: #e50914;
-  --color-primary-hover: #f6121d;
-  --color-primary-active: #b80710;
-  --color-primary-soft: rgba(229, 9, 20, 0.16);
+  --color-primary-hover: #c80812;
+  --color-primary-active: #a8060f;
+  --color-primary-soft: rgba(229, 9, 20, 0.14);
   --color-accent: #f5c518;
   --color-accent-soft: rgba(245, 197, 24, 0.14);
 
-  --color-text: #f5f5f7;
-  --color-text-secondary: #b6b6c4;
-  --color-text-muted: #8b8b9b;
+  --color-text: #f3f4f6;
+  --color-text-secondary: #a8acb8;
+  --color-text-muted: #7c808f;
 
-  --color-border: #282834;
-  --color-border-strong: #3d3d4e;
+  --color-border: #282a35;
+  --color-border-strong: #393c4a;
 
   /* Semantic status palette (WCAG AA on dark) */
-  --color-info-bg: rgba(56, 189, 248, 0.14);
+  --color-info-bg: rgba(56, 189, 248, 0.12);
   --color-info-fg: #7dd3fc;
-  --color-warning-bg: rgba(245, 158, 11, 0.16);
+  --color-warning-bg: rgba(245, 158, 11, 0.14);
   --color-warning-fg: #fcd34d;
-  --color-success-bg: rgba(34, 197, 94, 0.16);
+  --color-success-bg: rgba(34, 197, 94, 0.14);
   --color-success-fg: #86efac;
-  --color-danger-bg: rgba(239, 68, 68, 0.18);
+  --color-danger-bg: rgba(239, 68, 68, 0.16);
   --color-danger-fg: #fca5a5;
-  --color-danger-border: rgba(239, 68, 68, 0.42);
-  --color-muted-bg: #242430;
-  --color-muted-fg: #b6b6c4;
+  --color-danger-border: rgba(239, 68, 68, 0.4);
+  --color-muted-bg: #242630;
+  --color-muted-fg: #a8acb8;
 
   /* Radii, elevation & motion */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
   --radius-pill: 999px;
 
-  --shadow-xs: 0 2px 6px rgba(0, 0, 0, 0.32);
-  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.42);
-  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.54);
-  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.72);
-  --shadow-crimson: 0 8px 24px rgba(229, 9, 20, 0.34);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.55);
+  --shadow-crimson: none;
 
-  --focus-ring: 0 0 0 3px rgba(229, 9, 20, 0.35);
+  --focus-ring: 0 0 0 2px rgba(229, 9, 20, 0.45);
   --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
-  --header-height: 82px;
+  --header-height: 68px;
 
   color-scheme: dark;
   accent-color: var(--color-primary);
-  scrollbar-color: #48485a var(--color-bg);
+  scrollbar-color: #424554 var(--color-bg);
   scroll-padding-top: calc(var(--header-height) + 16px);
 
   font-family:
@@ -74,14 +74,12 @@
   box-sizing: border-box;
 }
 ::selection {
-  background: rgba(229, 9, 20, 0.38);
+  background: rgba(229, 9, 20, 0.32);
   color: #ffffff;
 }
 body {
   margin: 0;
-  background:
-    radial-gradient(ellipse 85% 420px at 50% -120px, rgba(229, 9, 20, 0.16), transparent 72%),
-    var(--color-bg);
+  background: var(--color-bg);
   color: var(--color-text);
 }
 a {
@@ -121,18 +119,17 @@ main {
   top: 0;
   z-index: 40;
   border-bottom: 1px solid var(--color-border);
-  background: rgba(11, 11, 15, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-xs);
+  background: rgba(15, 16, 20, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 .header-inner {
   max-width: 1200px;
-  min-height: 78px;
-  padding: 16px 32px;
+  min-height: 66px;
+  padding: 12px 32px;
   display: flex;
   align-items: center;
-  gap: 40px;
+  gap: 36px;
   margin: auto;
 }
 .brand {
@@ -4434,20 +4431,51 @@ footer {
 /* Movies & Showtimes */
 .movie-poster-fallback,
 .detail-poster-fallback {
-  background:
-    radial-gradient(circle at 30% 25%, rgba(229, 9, 20, 0.28), transparent 55%),
-    linear-gradient(155deg, #21151a 0%, #14141d 100%);
+  background: #1c1d26;
   color: var(--color-text-secondary);
 }
+/* Official Vietnamese Cinema Age-Rating Badge Colors (MoMo / CGV / Galaxy) */
 .movie-age-badge,
 .movie-age-pill {
-  background: rgba(11, 11, 15, 0.85);
-  color: var(--color-accent);
-  border: 1px solid rgba(245, 197, 24, 0.45);
+  background: #272935;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.movie-age-badge[data-age="P"],
+.movie-age-pill[data-age="P"] {
+  background: #15803d;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+.movie-age-badge[data-age="K"],
+.movie-age-pill[data-age="K"] {
+  background: #1d4ed8;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.movie-age-badge[data-age="T13"],
+.movie-age-pill[data-age="T13"] {
+  background: #ca8a04;
+  border-color: #eab308;
+  color: #111114;
+}
+.movie-age-badge[data-age="T16"],
+.movie-age-pill[data-age="T16"] {
+  background: #c2410c;
+  border-color: #f97316;
+  color: #ffffff;
+}
+.movie-age-badge[data-age="T18"],
+.movie-age-pill[data-age="T18"] {
+  background: #b91c1c;
+  border-color: #ef4444;
+  color: #ffffff;
 }
 .movie-status-pill.status-now_showing {
-  background: rgba(229, 9, 20, 0.18);
-  color: #ff6b72;
+  background: rgba(22, 163, 74, 0.16);
+  color: #86efac;
 }
 .movie-status-pill.status-coming_soon {
   background: rgba(245, 197, 24, 0.16);
@@ -4545,7 +4573,8 @@ footer {
   border-color: rgba(229, 9, 20, 0.5);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
 }
-.showtime-format-badge {
+.showtime-format-badge,
+.showtime-format-badge.format-2d {
   background: var(--color-surface-muted);
   color: #e4e4ec;
   border: 1px solid var(--color-border-strong);
@@ -4656,8 +4685,8 @@ footer {
   color: #ffffff;
 }
 .seat-screen-arc {
-  background: linear-gradient(90deg, transparent, rgba(229, 9, 20, 0.85), #ffffff, rgba(229, 9, 20, 0.85), transparent);
-  box-shadow: 0 8px 34px rgba(229, 9, 20, 0.55);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), #ffffff, rgba(255, 255, 255, 0.55), transparent);
+  box-shadow: 0 10px 28px rgba(255, 255, 255, 0.18);
 }
 .seat-screen-title {
   color: #f5f5f7;
@@ -4691,9 +4720,9 @@ footer {
 .seat-btn.seat-type-vip.seat-state-selected,
 .seat-btn.seat-type-couple.seat-state-selected {
   background: var(--color-primary);
-  border-color: #ff4d57;
+  border-color: #f87171;
   color: #ffffff;
-  box-shadow: 0 0 14px rgba(229, 9, 20, 0.6);
+  box-shadow: none;
 }
 .seat-btn.seat-state-selected:hover:not(:disabled),
 .seat-btn.seat-type-vip.seat-state-selected:hover:not(:disabled),
@@ -5164,4 +5193,516 @@ footer {
 .workspace table td {
   border-bottom-color: var(--color-border);
   color: #f5f5f7;
+}
+
+/* ===== Authentic Cinema Portal (MoMo Cinema + CGV / Galaxy Style) ===== */
+.cinema-button {
+  border-radius: var(--radius-md);
+}
+.btn-auth {
+  border-radius: var(--radius-md) !important;
+}
+
+.home-portal {
+  padding-top: 24px;
+  padding-bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+/* Compact Hero + Quick Ticket Bar */
+.home-hero-bar {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.home-hero-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.home-hero-top h1 {
+  font-size: clamp(1.55rem, 2.6vw, 2.05rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  line-height: 1.2;
+}
+.home-hero-sub {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+.home-hero-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.home-shortcut-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-subtle);
+  color: #e5e7eb;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.home-shortcut-link:hover {
+  background: var(--color-surface-muted);
+  border-color: #525669;
+  color: #ffffff;
+}
+
+.quick-book-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) auto;
+  gap: 12px;
+  align-items: end;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border);
+}
+.quick-book-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.quick-book-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.quick-book-field select {
+  width: 100%;
+  height: 42px;
+  padding: 0 34px 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-subtle);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%23a8acb8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 15px;
+  appearance: none;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.quick-book-field select:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring);
+}
+.quick-book-field select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.quick-book-submit {
+  height: 42px;
+  padding: 0 20px;
+  white-space: nowrap;
+}
+
+/* Section Headers (CGV / Galaxy / MoMo vertical red bar) */
+.home-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.home-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.home-section-title-group {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.cinema-heading-bar {
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+  border-left: 4px solid var(--color-primary);
+  padding-left: 12px;
+  line-height: 1.25;
+}
+.home-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.home-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.home-tab-btn:hover {
+  color: #ffffff;
+}
+.home-tab-btn.is-active {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+.home-tab-count {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+}
+.home-more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #e5e7eb;
+  transition: color 140ms ease;
+}
+.home-more-link:hover {
+  color: var(--color-primary);
+}
+.home-empty-box {
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  text-align: center;
+  color: var(--color-text-secondary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* MoMo-style Horizontal Date Strip (used on Home & Showtimes) */
+.date-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 2px 0 6px;
+  scrollbar-width: thin;
+}
+.date-strip-btn {
+  flex: 0 0 auto;
+  min-width: 74px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.date-strip-btn:hover {
+  background: var(--color-surface-subtle);
+  border-color: #525669;
+  color: #ffffff;
+}
+.date-strip-btn.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+.date-strip-top {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.date-strip-bottom {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* MoMo Cinema 2-Column Showtime Schedule Widget */
+.momo-schedule-shell {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.momo-cinema-list {
+  border-right: 1px solid var(--color-border);
+  background: #14151b;
+  display: flex;
+  flex-direction: column;
+}
+.momo-cinema-list-header {
+  padding: 14px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+.momo-cinema-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.momo-cinema-item:hover {
+  background: var(--color-surface-subtle);
+  color: #ffffff;
+}
+.momo-cinema-item.is-active {
+  background: rgba(229, 9, 20, 0.1);
+  border-left-color: var(--color-primary);
+  color: #ffffff;
+}
+.momo-cinema-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.momo-cinema-item.is-active .momo-cinema-icon {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+.momo-cinema-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.momo-cinema-text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: inherit;
+  line-height: 1.3;
+}
+.momo-cinema-text span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.35;
+}
+
+.momo-schedule-content {
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.momo-date-strip {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+.momo-schedule-loading,
+.momo-schedule-empty {
+  padding: 36px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+.momo-movie-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.momo-movie-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+.momo-movie-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.momo-row-poster {
+  width: 82px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+}
+.momo-row-poster .movie-poster-fallback {
+  font-size: 10px;
+  padding: 6px;
+  text-align: center;
+}
+.momo-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.momo-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.momo-row-head h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.momo-row-head h3 a:hover {
+  color: var(--color-primary);
+}
+.momo-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+.momo-format-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+.momo-format-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.momo-slot-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.momo-slot-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-subtle);
+  color: #ffffff;
+  min-width: 122px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.momo-slot-btn:hover {
+  border-color: var(--color-primary);
+  background: rgba(229, 9, 20, 0.12);
+}
+.momo-slot-time {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.momo-slot-time strong {
+  font-weight: 800;
+  color: #ffffff;
+}
+.momo-slot-time span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.momo-slot-sub {
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 960px) {
+  .quick-book-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .momo-schedule-shell {
+    grid-template-columns: 1fr;
+  }
+  .momo-cinema-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+}
+
+@media (max-width: 640px) {
+  .home-hero-bar {
+    padding: 18px 16px;
+  }
+  .quick-book-bar {
+    grid-template-columns: 1fr;
+  }
+  .momo-schedule-content {
+    padding: 14px;
+  }
+  .momo-movie-row {
+    gap: 12px;
+  }
+  .momo-row-poster {
+    width: 68px;
+  }
+  .momo-slot-btn {
+    min-width: 108px;
+    padding: 7px 10px;
+  }
 }

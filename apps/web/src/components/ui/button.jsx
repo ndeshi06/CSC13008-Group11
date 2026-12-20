@@ -3,22 +3,22 @@ import { cva } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const variants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f6121d] disabled:pointer-events-none disabled:opacity-45",
+  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e50914] disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
-        default: "bg-[#e50914] text-white hover:bg-[#f6121d]",
+        default: "bg-[#e50914] text-white hover:bg-[#c80812]",
         outline:
-          "border border-[#3b3b4a] bg-[#1b1b22] text-[#f5f5f7] hover:bg-[#262632] hover:border-[#525266]",
-        ghost: "bg-transparent text-[#e4e4ec] hover:bg-[#22222d]",
+          "border border-[#343642] bg-[#1c1d24] text-[#f3f4f6] hover:bg-[#252732] hover:border-[#4b4e5f]",
+        ghost: "bg-transparent text-[#d8dae3] hover:bg-[#22242e]",
         danger: "bg-[#dc2626] text-white hover:bg-[#b91c1c]",
         "danger-outline":
-          "border border-[#7f1d1d] bg-[#2a1215] text-[#fca5a5] hover:bg-[#3f151b] hover:border-[#dc2626]",
+          "border border-[#7f1d1d] bg-[#261315] text-[#fca5a5] hover:bg-[#38171b] hover:border-[#dc2626]",
       },
       size: {
-        sm: "px-3.5 py-2 text-xs",
-        default: "px-5 py-3 text-sm",
-        lg: "px-6 py-3.5 text-base",
+        sm: "px-3 py-1.5 text-xs",
+        default: "px-4 py-2.5 text-sm",
+        lg: "px-5 py-3 text-base",
       },
     },
     defaultVariants: { variant: "default", size: "default" },
