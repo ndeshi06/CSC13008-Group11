@@ -104,7 +104,30 @@ test('full demo dataset is complete and preserves changes made through the API',
   const retryManifest = await seedDemo(db, { env, now });
   await seedDemoPayments(paymentDb, JSON.parse(JSON.stringify(retryManifest)), env);
   await seedDemoPayments(paymentDb, manifest, env);
-  assert.deepEqual(await paymentDb('payment_sessions').orderBy('id'), manifest);
+  const expectedPaymentRows = manifest.map(({
+    id,
+    booking_id,
+    status,
+    amount,
+    currency,
+    expires_at,
+    created_at,
+    updated_at,
+  }) => ({
+    id,
+    booking_id,
+    status,
+    amount,
+    currency,
+    expires_at,
+    created_at,
+    updated_at,
+  }));
+
+  assert.deepEqual(
+    await paymentDb('payment_sessions').orderBy('id'),
+    expectedPaymentRows
+  );
   await counts(paymentDb, { payment_webhook_outbox: 0 });
 
   const app = createApp({ jwtSecret, ticketQrSecret: env.TICKET_QR_SECRET });

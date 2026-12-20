@@ -1119,10 +1119,7 @@ test("cancelling a confirmed booking clears active hold so user can book again w
   await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) =>
     jsonResponse(route, 201, paymentSession),
   );
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
-    jsonResponse(route, 200, paymentSession),
-  );
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) => {
     paymentSession = { ...paymentSession, status: "succeeded" };
     booking1 = { ...booking1, status: "confirmed", expiresAt: null, canCancel: true };
     return jsonResponse(route, 200, paymentSession);
@@ -1137,7 +1134,6 @@ test("cancelling a confirmed booking clears active hold so user can book again w
 
   await advanceToPaymentStep(page, { guest: true });
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
-  await page.getByRole("button", { name: "Mô phỏng thanh toán thành công" }).click();
   await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`);
   await expect(page.getByText("Đặt vé thành công")).toBeVisible();
 
@@ -1208,10 +1204,7 @@ test("customer payment reconciliation continues past hold expiry until server co
   await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) =>
     jsonResponse(route, 201, paymentSession),
   );
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
-    jsonResponse(route, 200, paymentSession),
-  );
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) => {
     paymentSession = { ...paymentSession, status: "succeeded" };
     return jsonResponse(route, 200, paymentSession);
   });
@@ -1221,7 +1214,6 @@ test("customer payment reconciliation continues past hold expiry until server co
 
   await advanceToPaymentStep(page, { guest: false });
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
-  await page.getByRole("button", { name: "Mô phỏng thanh toán thành công" }).click();
 
   await expect(
     page.getByRole("heading", { name: /Thanh toán đã ghi nhận · Đang chờ máy chủ xác nhận đặt vé/i }),
@@ -1269,17 +1261,13 @@ test("guest payment reconciliation past hold expiry stops polling on 404 and gui
   await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) =>
     jsonResponse(route, 201, paymentSession),
   );
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
-    jsonResponse(route, 200, paymentSession),
-  );
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) => {
     paymentSession = { ...paymentSession, status: "succeeded" };
     return jsonResponse(route, 200, paymentSession);
   });
 
   await advanceToPaymentStep(page, { guest: true });
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
-  await page.getByRole("button", { name: "Mô phỏng thanh toán thành công" }).click();
 
   await expect(
     page.getByRole("heading", { name: "Không thể tự động kiểm tra trạng thái xác nhận" }),
@@ -1450,31 +1438,37 @@ test("retrying failed payment session after 503 unknown outcome replays persiste
     }
     return jsonResponse(route, 201, session);
   });
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`, (route) => {
-    activePendingSession = null;
-    return jsonResponse(route, 200, {
-      id: PAYMENT_ID_1,
-      bookingId: BOOKING_ID,
-      status: "failed",
-      amount: 80_000,
-      currency: "VND",
-      expiresAt,
-    });
-  });
   await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/*`, (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
-    const current = [...sessionsByKey.values()].find((s) => s.id === id);
+    const entry = [...sessionsByKey.entries()].find(([, session]) => session.id === id);
+
+    if (id === PAYMENT_ID_1 && entry && entry[1].status === "pending") {
+      const failedSession = { ...entry[1], status: "failed" };
+      sessionsByKey.set(entry[0], failedSession);
+      activePendingSession = null;
+
+      return jsonResponse(route, 200, failedSession);
+    }
+
+    const current = entry?.[1];
+
     return jsonResponse(
       route,
       200,
-      current ?? { id, bookingId: BOOKING_ID, status: "pending", amount: 80_000, currency: "VND", expiresAt },
+      current ?? {
+        id,
+        bookingId: BOOKING_ID,
+        status: "pending",
+        amount: 80_000,
+        currency: "VND",
+        expiresAt,
+      },
     );
   });
 
   await advanceToPaymentStep(page, { guest: true });
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
   await expect(page.getByText(PAYMENT_ID_1)).toBeVisible();
-  await page.getByRole("button", { name: "Mô phỏng thanh toán thất bại" }).click();
   await expect(page.getByRole("heading", { name: "Thanh toán không thành công" })).toBeVisible();
 
   await page.getByRole("button", { name: "Tạo phiên thanh toán mới" }).click();
