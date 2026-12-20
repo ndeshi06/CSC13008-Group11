@@ -24,7 +24,7 @@ export function parseMovieQuery({ page, pageSize, q = '', status, sort = 'releas
 function movieColumns(db) {
   return [
     'movies.id', 'movies.title', 'movies.slug', 'movies.synopsis',
-    'movies.duration_minutes', 'movies.age_rating', 'movies.poster_url', 'movies.status',
+    'movies.duration_minutes', 'movies.age_rating', 'movies.poster_url', 'movies.trailer_url', 'movies.status',
     db.raw("to_char(movies.release_date::timestamp, 'YYYY-MM-DD') as release_date"),
     db.raw(`
       array(
@@ -48,6 +48,7 @@ function toMovie(row) {
     ageRating: row.age_rating,
     genres: row.genres,
     posterUrl: row.poster_url,
+    trailerUrl: row.trailer_url ?? null,
     releaseDate: row.release_date,
     status: row.status,
   };

@@ -5888,6 +5888,11 @@
             "type": "string",
             "format": "uri"
           },
+          "trailerUrl": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "description": "Optional HTTP(S) link to a trailer."
+          },
           "releaseDate": {
             "type": "string",
             "format": "date"
@@ -6917,6 +6922,11 @@
             "type": "string",
             "format": "uri"
           },
+          "trailerUrl": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "description": "Optional HTTP(S) link to a trailer."
+          },
           "releaseDate": {
             "type": "string",
             "format": "date"
@@ -7202,6 +7212,11 @@
           "posterUrl": {
             "type": "string",
             "format": "uri"
+          },
+          "trailerUrl": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "description": "Optional HTTP(S) link to a trailer."
           },
           "releaseDate": {
             "type": "string",
