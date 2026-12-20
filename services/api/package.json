@@ -11,7 +11,9 @@
     "db:check": "node db/cli.js check",
     "db:migrate": "node db/cli.js migrate",
     "db:rollback": "node db/cli.js rollback",
-    "db:seed": "node db/cli.js seed"
+    "db:seed": "node db/cli.js seed",
+    "db:seed:demo": "node db/cli.js seed:demo",
+    "db:init": "node db/cli.js init"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

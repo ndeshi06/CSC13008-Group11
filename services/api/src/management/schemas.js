@@ -24,6 +24,7 @@ const movieFields = {
   durationMinutes: z.number().int().min(1).max(600),
   ageRating: z.enum(['P', 'K', 'T13', 'T16', 'T18', 'C']),
   posterUrl: z.string().url().max(2048),
+  trailerUrl: z.url({ protocol: /^https?$/ }).max(2048).nullable().optional(),
   releaseDate: z.iso.date(),
   status: z.enum(['coming_soon', 'now_showing', 'ended']),
   genreIds: z.array(uuid).min(1).max(50).refine((ids) => new Set(ids).size === ids.length),

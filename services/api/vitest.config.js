@@ -8,6 +8,7 @@ export default defineConfig({
     exclude: [
       ...configDefaults.exclude,
       'test/database.test.js',
+      'test/demo-dataset.test.js',
       'test/seat-rules.test.js',
     ],
     restoreMocks: true,
