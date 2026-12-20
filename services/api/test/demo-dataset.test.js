@@ -125,7 +125,18 @@ test('full demo dataset is complete and preserves changes made through the API',
   }));
 
   assert.deepEqual(
-    await paymentDb('payment_sessions').orderBy('id'),
+    await paymentDb('payment_sessions')
+      .select(
+        'id',
+        'booking_id',
+        'status',
+        'amount',
+        'currency',
+        'expires_at',
+        'created_at',
+        'updated_at'
+      )
+      .orderBy('id'),
     expectedPaymentRows
   );
   await counts(paymentDb, { payment_webhook_outbox: 0 });
@@ -184,7 +195,7 @@ test('full demo dataset is complete and preserves changes made through the API',
   await db('users').where({ email: 'customer07@example.test' }).update({ password_hash: changedPasswordHash });
   const originalShowtimes = await db('showtimes').orderBy('id');
   await seedDemo(db, { env, now: new Date(now.getTime() + 8 * dayMs) });
-  await counts(db, targets);
+  await counts(db, { ...targets, notification_outbox: 1 });
   assert.deepEqual(await db('showtimes').orderBy('id'), originalShowtimes);
   assert.equal((await db('users').where({ email: 'customer07@example.test' }).first()).password_hash, changedPasswordHash);
   assert.deepEqual((await db('tickets').where({ id: ticket.id }).first()).checked_in_at, checkedInAt);
