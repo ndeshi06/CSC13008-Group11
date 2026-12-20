@@ -22,10 +22,13 @@
 1. Guest/customer tìm phim và showtimes.
 2. User chọn showtime và seats.
 3. API kiểm tra availability và tạo temporary booking/seat hold theo policy đã thống nhất.
-4. Payment service xử lý hoặc simulate payment trong phạm vi project đã được course approve.
-5. API chỉ confirm booking sau khi xác minh kết quả payment.
-6. Notification service gửi booking confirmation.
-7. User lấy e-ticket bằng booking code.
+4. Payment service tạo payment session và tích hợp SePay Sandbox để khởi tạo checkout.
+5. SePay gửi IPN; Payment service xác minh notification và cập nhật payment status.
+6. API chỉ confirm booking sau khi nhận và xác minh callback payment hợp lệ.
+7. Notification service gửi booking confirmation.
+8. User lấy e-ticket bằng booking code.
+
+**Lưu ý:** Browser redirect không được xem là bằng chứng thanh toán thành công. Mock Payment simulation đã bị loại bỏ; SePay Sandbox là môi trường tích hợp và kiểm thử hiện tại. Production chưa được xác minh.
 
 ## Các quyết định cần xác nhận
 - Package manager và workspace configuration.
@@ -42,3 +45,15 @@
 - URL frontend và đề xuất prefix core `/api/v1` ở README và OpenAPI. Các protected screens hiện chỉ là preview; auth/backend nằm ở task sau.
 - Contract 0.1-draft mô tả đề xuất hold TTL, state machine, token transport và S2S; nhóm cần review trước triển khai.
 - Chưa có Docker/service runtime hoặc database trong milestone này.
+
+## Payment Session Data Ownership and Synchronization
+
+The Payment Service is responsible for payment processing. It manages payment sessions, SePay invoice information, checkout initialization, and payment status based on verified SePay IPN events.
+
+The Core API maintains a local copy of the checkout URL and checkout fields in `core_payment_sessions` so the frontend can retrieve checkout information through the Core API without directly accessing the Payment Service. These fields are a checkout snapshot used for frontend delivery, not an independent source of payment status.
+
+Payment status is synchronized from the Payment Service to the Core API through authenticated internal payment webhooks. The Core API validates each event, checks the payment session and booking information, and updates the local payment session and related booking data within a database transaction. Duplicate webhook events are handled idempotently using the event ID and payload hash.
+
+Booking cancellation also expires pending payment sessions in the Core API. The frontend only displays checkout information while the payment session is pending; terminal payment states are handled through the synchronized session status.
+
+The `core_payment_sessions` table includes a non-null `updated_at` column, initialized when a session is created. It is updated whenever checkout information or payment session status changes, allowing the latest local modification time to be tracked.

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+  import { randomUUID } from 'node:crypto';
 import { callInternalService, notificationServiceConfig } from './service-client.js';
 import { createTicketQrPayload } from '../management/ticket-security.js';
 
@@ -26,49 +26,105 @@ export function createNotificationOutboxWorker({
   db, fetchImpl = fetch, env = process.env, ticketQrSecret = env.TICKET_QR_SECRET,
 }) {
   let running = false;
+
   return async function processOne() {
     if (running || !db) return false;
     running = true;
+
     try {
       const row = await db.transaction(async (trx) => {
-        const item = await trx('notification_outbox').whereIn('status', ['queued', 'failed'])
-          .where('available_at', '<=', new Date()).orderBy('created_at').forUpdate().skipLocked().first();
+        const item = await trx('notification_outbox')
+          .whereIn('status', ['queued', 'failed'])
+          .where('available_at', '<=', new Date())
+          .orderBy('created_at')
+          .forUpdate()
+          .skipLocked()
+          .first();
+
         if (!item) return null;
+
         const attemptCount = item.attempt_count + 1;
-        await trx('notification_outbox').where({ event_id: item.event_id }).update({
-          status: 'failed', attempt_count: attemptCount, last_attempt_at: new Date(),
-          available_at: retryTime(attemptCount),
-        });
+
+        await trx('notification_outbox')
+          .where({ event_id: item.event_id })
+          .update({
+            status: 'failed',
+            attempt_count: attemptCount,
+            last_attempt_at: new Date(),
+            available_at: retryTime(attemptCount),
+          });
+
         return { ...item, attempt_count: attemptCount };
       });
+
       if (!row) return false;
+
       try {
-        const [booking, tickets] = await Promise.all([
-          db('bookings').where({ id: row.booking_id }).first('booking_code', 'customer_email'),
-          db('tickets').where({ booking_id: row.booking_id }).orderBy('seat_id').select('id', 'seat_id'),
-        ]);
-        const seats = tickets.length ? await db('seats').whereIn('id', tickets.map((ticket) => ticket.seat_id)).select('id', 'row_label', 'seat_number') : [];
-        const seatMap = new Map(seats.map((seat) => [seat.id, seat]));
+        const booking = await db('bookings')
+          .where({ id: row.booking_id })
+          .first('booking_code', 'customer_email');
+
         const config = notificationServiceConfig(env);
-        await callInternalService({ ...config, fetchImpl, path: '/internal/v1/notifications',
-          idempotencyKey: row.event_id, body: {
-            eventId: row.event_id, template: 'booking-confirmed', recipientEmail: booking.customer_email,
-            data: {
-              bookingCode: booking.booking_code,
-              tickets: tickets.map((ticket) => ({
-                qrPayload: createTicketQrPayload(ticket.id, ticketQrSecret),
-                seat: `${seatMap.get(ticket.seat_id)?.row_label ?? ''}${seatMap.get(ticket.seat_id)?.seat_number ?? ''}`,
-              })),
-            },
-          } });
-        await db('notification_outbox').where({ event_id: row.event_id }).update({ status: 'sent', sent_at: new Date() });
+
+        let data;
+
+        if (row.event_type === 'booking-confirmed') {
+          const tickets = await db('tickets')
+            .where({ booking_id: row.booking_id })
+            .orderBy('seat_id')
+            .select('id', 'seat_id');
+
+          const seats = tickets.length
+            ? await db('seats')
+                .whereIn('id', tickets.map((ticket) => ticket.seat_id))
+                .select('id', 'row_label', 'seat_number')
+            : [];
+
+          const seatMap = new Map(
+            seats.map((seat) => [seat.id, seat]),
+          );
+
+          data = {
+            bookingCode: booking.booking_code,
+            tickets: tickets.map((ticket) => ({
+              qrPayload: createTicketQrPayload(ticket.id, ticketQrSecret),
+              seat: `${seatMap.get(ticket.seat_id)?.row_label ?? ''}${seatMap.get(ticket.seat_id)?.seat_number ?? ''}`,
+            })),
+          };
+        } else if (row.event_type === 'booking-cancelled') {
+          data = {
+            bookingCode: booking.booking_code,
+          };
+        } else {
+          throw new Error(`Unsupported notification event: ${row.event_type}`);
+        }
+
+        await callInternalService({
+          ...config,
+          fetchImpl,
+          path: '/internal/v1/notifications',
+          idempotencyKey: row.event_id,
+          body: {
+            eventId: row.event_id,
+            template: row.event_type,
+            recipientEmail: booking.customer_email,
+            data,
+          },
+        });
+
+        await db('notification_outbox')
+          .where({ event_id: row.event_id })
+          .update({
+            status: 'sent',
+            sent_at: new Date(),
+          });
       } catch {
-        // The durable outbox keeps the event and advances available_at for retry.
+        // Keep the event in the durable outbox for retry.
       }
+
       return true;
     } finally {
       running = false;
     }
   };
 }
-

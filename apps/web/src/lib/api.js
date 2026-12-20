@@ -777,13 +777,3 @@ export function createBookingPayment(bookingId, token, idempotencyKey = generate
 export function fetchBookingPayment(bookingId, paymentId, token, options = {}) {
   return fetchPaymentSession(bookingId, paymentId, { guestToken: token, signal: options.signal });
 }
-
-export function simulateBookingPayment(
-  bookingId,
-  paymentId,
-  outcome,
-  token,
-  idempotencyKey = generateIdempotencyKey(),
-) {
-  return simulatePayment(bookingId, paymentId, { outcome, guestToken: token, idempotencyKey });
-}

@@ -12,7 +12,7 @@ bên dưới; browser chỉ gọi Core API. [Đặc tả OpenAPI](api/openapi.js
 - Refresh cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. Cookie dev dùng HTTP chỉ tắt Secure; production phải HTTPS. Khi triển khai, SPA và API phải cùng site (ví dụ app.example.vn và api.example.vn), vì SameSite Strict không gửi cookie qua hai site khác nhau.
 - Guest hold nhận opaque guestToken scope đúng booking; gửi Bearer, không URL/localStorage. Lookup dùng POST code+email và trả lookupToken scope đọc/hủy đúng booking. Backend phải phân biệt loại token, không dùng guest/lookup token cho admin endpoints.
 - CORS allowlist cụ thể; không `*` khi credentials. Response cá nhân dùng Cache-Control: no-store. Hold/check-in/lookup/login có rate limit riêng, giới hạn body/query và timeout.
-- Các lệnh giữ ghế, tạo payment session, simulate, cancel và check-in yêu cầu Idempotency-Key UUID. Retry cùng key/body trả cùng kết quả; dùng lại key khác resource/body trả 409. Key được lưu tối thiểu 24 giờ. GET có thể retry tối đa 2 lần với backoff; POST chỉ retry cùng key khi mạng/5xx. Tôn trọng Retry-After.
+- Các lệnh giữ ghế, tạo payment session, cancel và check-in yêu cầu Idempotency-Key UUID. Retry cùng key/body trả cùng kết quả; dùng lại key khác resource/body trả 409. Key được lưu tối thiểu 24 giờ. GET có thể retry tối đa 2 lần với backoff; POST chỉ retry cùng key khi mạng/5xx. Tôn trọng Retry-After.
 
 ## Màn hình → API
 
@@ -22,7 +22,7 @@ bên dưới; browser chỉ gọi Core API. [Đặc tả OpenAPI](api/openapi.js
 | Rạp và lịch chiếu | GET /cinemas; GET /showtimes?movieId=&cinemaId=&date=&format=&timeFrom=&timeTo= |
 | Chọn ghế | GET /showtimes/{showtimeId}/seats; POST /bookings/holds |
 | Combo/thông tin | GET /combos?cinemaId=; GET/PATCH /bookings/{bookingId} |
-| Thanh toán mô phỏng | POST /bookings/{bookingId}/payment-sessions; GET .../{paymentSessionId}; POST .../{paymentSessionId}/simulate |
+| Thanh toán SePay | POST /bookings/{bookingId}/payment-sessions; GET .../{paymentSessionId} |
 | Kết quả/vé | GET /bookings/{bookingId}; GET /bookings/{bookingId}/tickets |
 | Tra cứu/hủy | POST /bookings/lookup; POST /bookings/{bookingId}/cancel |
 | Auth | POST /auth/register, /verify-email, /set-password, /login, /refresh, /logout, /forgot-password, /reset-password |
@@ -110,13 +110,14 @@ Booking module cung cấp `getSeatMap(db, { showtimeId })` và `createHold(db, {
 
 ## Vòng đời booking và polling
 
-`held → pending_payment → confirmed`. Hold hết hạn → expired; payment failed có thể tạo phiên mới nếu còn thời hạn; cancel hợp lệ → cancelled. Trạng thái payment riêng: pending → succeeded/failed/expired. Chỉ webhook đã xác minh và transaction core mới chuyển confirmed/phát vé; không tin kết quả redirect hoặc client simulate.
+`held → pending_payment → confirmed`. Hold hết hạn → expired; payment failed có thể tạo phiên mới nếu còn thời hạn; cancel hợp lệ → cancelled. Trạng thái payment riêng: pending → succeeded/failed/expired. Chỉ callback từ Payment Service sau khi xác minh SePay IPN và transaction Core API thành công mới chuyển booking sang confirmed và phát vé. Không tin kết quả redirect từ trình duyệt.
 
 - Hold 5 phút, tối đa 8 ghế; ghế đôi phải đủ pair, không để ghế lẻ (xem mục Sơ đồ ghế và giữ ghế).
 - Ghế đọc mỗi 5 giây khi trang đang hiển thị, cleanup khi rời route; 409 thì refresh SeatMap và yêu cầu chọn lại. WebSocket là mở rộng.
 - Payment polling mỗi 2 giây, dừng terminal/hết hạn; sau succeeded tiếp tục xác nhận booking ở API với giới hạn chờ 30 giây, sau đó hiển thị pending và cho tra cứu lại, không tự báo thành công.
 - Booking PATCH không gia hạn TTL; tạo payment session chỉ khi hold còn hạn. Phiên không dài hơn thời hạn giữ ghế.
-- Policy demo đã chốt: hold chưa hết hạn được hủy ngay; booking confirmed được hủy khi còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Refund chỉ mô phỏng. Payment success đến sau khi booking hết hạn/hủy không xác nhận booking, không tạo vé và chuyển payment sang `expired`.
+- Policy demo đã chốt: hold chưa hết hạn được hủy ngay; booking confirmed được hủy khi còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Refund chỉ mô phỏng.
+- Payment success đến sau khi booking hết hạn/hủy không xác nhận booking và không tạo vé. Giao dịch đã được SePay ghi nhận nhưng booking không còn hợp lệ cần được đưa vào quy trình đối soát/thủ công; không được giả định tiền đã tự động hoàn lại.
 - Showtime chiếm phòng trên khoảng nửa mở `[startsAt, endsAt)`; buffer chuyển phòng bằng 0. Draft có thể trùng lịch, các suất `on_sale`, `started`, `completed` không thể chồng lấn.
 - Báo cáo: doanh thu là tổng `total_amount` của booking confirmed; vé bán là số ghế đã xác nhận; occupancy là ghế confirmed chia tổng ghế active của các suất `on_sale`, `started`, `completed` trong khoảng ngày Asia/Ho_Chi_Minh inclusive.
 
@@ -157,10 +158,13 @@ Các danh sách có pagination, input được validate ở server. Xóa resourc
 SPA chỉ gọi core; service payment không public cho browser. Service sở hữu DB payment riêng, không đọc/ghi DB core. Prefix nội bộ `/internal/v1`.
 
 - POST `/internal/v1/payment-sessions`: request `{ id, bookingId, amount, currency: "VND", expiresAt }`, Idempotency-Key; 201 `{ id, bookingId, status: "pending", amount, currency, expiresAt }`. Core tạo UUID `id` trước để giữ khóa ngoại nhất quán khi callback về.
-- POST `/internal/v1/payment-sessions/{id}/simulate`: `{ outcome: "succeeded" | "failed" }`, cùng idempotency; chỉ demo, core đã kiểm tra ownership. GET cùng resource cho reconciliation khi callback lỗi.
 - Request core→payment dùng `X-API-Key` so sánh constant-time **và** Bearer service JWT Ed25519 (`iss=core-api`, `aud=payment`, `scope=payments:write/read`, exp 60 giây). Secret/keypair riêng môi trường, allowlist thuật toán. Timeout 5 giây, tối đa 2 retry exponential backoff cùng idempotency key với lỗi mạng/5xx.
 - Payment callback POST Core `/api/v1/internal/v1/payments/webhook`: `{ eventId, paymentSessionId, bookingId, status, amount, currency, occurredAt }`. Headers `X-Event-Id`, `X-Timestamp` (Unix giây), `X-Signature` HMAC-SHA256 hex của `${timestamp}.${rawBody}`; verify raw bytes constant-time, eventId khớp body, lệch tối đa 5 phút. 401 sai signature/time, 409 nội dung lệch booking/amount, 204 event đã xử lý hoặc được xử lý thành công.
 - Core lưu eventId unique, kiểm tra amount/currency/expiry và booking state trước transaction confirm + tạo đúng một vé mỗi ghế + ghi notification outbox. Callback retry cùng eventId trả 204; payload khác dùng lại eventId trả 409. Booking hủy/hết hạn không được confirm bởi late-success.
+- Payment Service khởi tạo checkout bằng SePay Sandbox và trả checkout fields cho Core API để frontend thực hiện thanh toán. `SEPAY_SUCCESS_URL` cấu hình URL chuyển hướng sau checkout; redirect chỉ phục vụ trải nghiệm người dùng, không xác nhận thanh toán.
+- SePay gửi IPN đến Payment Service. Service xác minh header `X-Secret-Key` trước khi xử lý payload. Chỉ xử lý notification có `notification_type = ORDER_PAID`, `order_status = CAPTURED`, `transaction_status = APPROVED`, `transaction_type = PAYMENT` và currency `VND`.
+- Payment Service đối chiếu `order_invoice_number`, số tiền đơn hàng và số tiền giao dịch với payment session tương ứng. Transaction identifier được lấy từ `transaction.transaction_id` hoặc `transaction.id`, lưu tại `sepay_transaction_id` để chống xử lý trùng. Giao dịch không hợp lệ, sai số tiền, session hết hạn hoặc đã ở trạng thái cuối sẽ không được xác nhận.
+- IPN hợp lệ cập nhật payment session thành `succeeded` và tạo event trong webhook outbox để gửi callback về Core API. IPN trùng transaction đã xử lý cho cùng session được nhận diện là duplicate, không tạo event thanh toán mới.
 
 ### Ví dụ request/response của Payment Service
 
@@ -199,43 +203,12 @@ Response `201 Created`:
 }
 ```
 
-#### 2. Mô phỏng kết quả thanh toán
-
-Request:
-
-```http
-POST /internal/v1/payment-sessions/{id}/simulate
-Content-Type: application/json
-X-API-Key: <service-api-key>
-Authorization: Bearer <service-jwt>
-Idempotency-Key: 8b04a1bc-af8f-4f20-86c4-542c4f910004
-```
-
-```json
-{
-  "outcome": "succeeded"
-}
-```
-
-Response `200 OK`:
-
-```json
-{
-  "id": "8b04a1bc-af8f-4f20-86c4-542c4f910003",
-  "status": "succeeded",
-  "amount": 150000,
-  "currency": "VND"
-}
-```
-
-Endpoint này chỉ phục vụ mục đích demo, không thay thế việc xác minh webhook thanh toán thực tế.
-
-#### 3. Ví dụ webhook thanh toán gửi về Core API
+#### 2. Ví dụ webhook thanh toán gửi về Core API
 
 Payment Service gửi request đến Core API:
 
 ```http
-POST /internal/v1/payments/webhook
+POST /api/v1/internal/v1/payments/webhook
 Content-Type: application/json
 X-Event-Id: event-payment-001
 X-Timestamp: 1797768060
@@ -258,7 +231,7 @@ Request body:
 
 Core API trả về `204 No Content` khi sự kiện được xử lý thành công hoặc đã được xử lý trước đó.
 
-#### 4. Các trường hợp lỗi của Payment Service
+#### 3. Các trường hợp lỗi của Payment Service
 
 | HTTP | Error code | Ý nghĩa |
 | --- | --- | --- |
@@ -283,7 +256,7 @@ Ví dụ response lỗi:
 }
 ```
 
-#### 5. Quy định timeout và retry
+#### 4. Quy định timeout và retry
 
 - Timeout cho mỗi request từ Core API đến Payment Service là 5 giây.
 - Tối đa 2 lần retry sau lần gọi đầu tiên.
