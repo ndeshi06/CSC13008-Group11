@@ -314,54 +314,7 @@ export function Component() {
         </div>
       </article>
 
-      {/* Content Grid: Synopsis + Rating Placeholder */}
-      <div className="movie-detail-sections">
-        <section className="detail-card" aria-labelledby="movie-synopsis-heading">
-          <h2 id="movie-synopsis-heading" className="cinema-heading-bar">
-            Nội dung phim
-          </h2>
-          <p className="detail-synopsis-text">
-            {movie.synopsis || "Nội dung phim đang được cập nhật."}
-          </p>
-        </section>
-
-        <section className="detail-card detail-rating-card" aria-labelledby="movie-rating-heading">
-          <div className="detail-rating-header">
-            <h2 id="movie-rating-heading" className="detail-rating-title">
-              <Star size={18} aria-hidden="true" className="detail-rating-star" />
-              Đánh giá khán giả
-            </h2>
-            <span className="detail-rating-badge">Sắp ra mắt</span>
-          </div>
-
-          <div className="detail-rating-body">
-            <div className="detail-rating-score">
-              <Star size={24} aria-hidden="true" className="detail-rating-star" />
-              <strong>--</strong>
-              <span>/10</span>
-            </div>
-
-            <div className="detail-rating-bars" aria-hidden="true">
-              {RATING_BUCKETS.map((label) => (
-                <div key={label} className="detail-rating-bar-row">
-                  <span>{label}</span>
-                  <div className="detail-rating-track" />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <p className="detail-rating-empty-note">
-            <MessageSquare size={15} aria-hidden="true" />
-            <span>
-              Tính năng đánh giá khán giả đang phát triển — điểm xếp hạng và bình luận sẽ hiển thị
-              khi hệ thống mở API đánh giá.
-            </span>
-          </p>
-        </section>
-      </div>
-
-      {/* Inline Showtimes by Date & Cinema (Screenshot 2 style) */}
+      {/* Inline Showtimes by Date & Cinema (front and center right below movie header) */}
       {!isEnded && (
         <section className="detail-card detail-showtimes-card" aria-labelledby="movie-showtimes-heading">
           <div className="home-section-header">
@@ -492,6 +445,53 @@ export function Component() {
           )}
         </section>
       )}
+
+      {/* Synopsis & Audience Rating Grid (below Showtimes) */}
+      <div className="movie-detail-sections">
+        <section className="detail-card" aria-labelledby="movie-synopsis-heading">
+          <h2 id="movie-synopsis-heading" className="cinema-heading-bar">
+            Nội dung phim
+          </h2>
+          <p className="detail-synopsis-text">
+            {movie.synopsis || "Nội dung phim đang được cập nhật."}
+          </p>
+        </section>
+
+        <section className="detail-card detail-rating-card" aria-labelledby="movie-rating-heading">
+          <div className="detail-rating-header">
+            <h2 id="movie-rating-heading" className="detail-rating-title">
+              <Star size={18} aria-hidden="true" className="detail-rating-star" />
+              Đánh giá khán giả
+            </h2>
+            <span className="detail-rating-badge">Sắp ra mắt</span>
+          </div>
+
+          <div className="detail-rating-body">
+            <div className="detail-rating-score">
+              <Star size={24} aria-hidden="true" className="detail-rating-star" />
+              <strong>--</strong>
+              <span>/10</span>
+            </div>
+
+            <div className="detail-rating-bars" aria-hidden="true">
+              {RATING_BUCKETS.map((label) => (
+                <div key={label} className="detail-rating-bar-row">
+                  <span>{label}</span>
+                  <div className="detail-rating-track" />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="detail-rating-empty-note">
+            <MessageSquare size={15} aria-hidden="true" />
+            <span>
+              Tính năng đánh giá khán giả đang phát triển — điểm xếp hạng và bình luận sẽ hiển thị
+              khi hệ thống mở API đánh giá.
+            </span>
+          </p>
+        </section>
+      </div>
     </div>
   );
 }
