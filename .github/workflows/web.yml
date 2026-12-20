@@ -127,6 +127,7 @@ jobs:
     timeout-minutes: 10
 
     strategy:
+      fail-fast: false
       matrix:
         include:
           - compose-files: compose.yaml
