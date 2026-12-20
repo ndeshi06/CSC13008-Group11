@@ -598,7 +598,7 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     const cinema = await db('cinemas').first('id');
     const [manager] = await db('users').insert({
       full_name: 'Demo Manager',
-      email: 'manager@example.test',
+      email: 'constraint-manager@example.test',
       password_hash: '$2b$12$test-hash-not-used-by-this-database-check',
       role: 'manager',
       cinema_id: cinema.id,

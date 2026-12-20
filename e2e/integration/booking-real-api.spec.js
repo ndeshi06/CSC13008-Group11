@@ -15,6 +15,7 @@ const SEAT_C2 = "5db5b71b-e7bd-4708-a970-000000000071";
 
 const API_HOST = "127.0.0.1";
 const API_PORT = Number.parseInt(process.env.INTEGRATION_API_PORT ?? "3000", 10);
+const WEB_PORT = Number.parseInt(process.env.INTEGRATION_WEB_PORT ?? "5173", 10);
 const API_BASE = `http://${API_HOST}:${API_PORT}/api/v1`;
 
 let adminDb = null;
@@ -34,6 +35,11 @@ async function startRealCoreApi(databaseUrl) {
       PORT: String(API_PORT),
       TZ: "Asia/Ho_Chi_Minh",
       GUEST_TOKEN_SECRET: randomBytes(32).toString("hex"),
+      CORS_ORIGINS: [...new Set([
+        ...(process.env.CORS_ORIGINS ?? "").split(",").map((origin) => origin.trim()).filter(Boolean),
+        `http://${API_HOST}:${WEB_PORT}`,
+        `http://localhost:${WEB_PORT}`,
+      ])].join(","),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

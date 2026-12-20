@@ -454,7 +454,7 @@ test("polls seat status without overwriting user selection and stops polling whe
   const countBeforePoll = requestCount;
   scenario = "c5-held";
   await page.clock.runFor(5_200);
-  expect(requestCount).toBeGreaterThan(countBeforePoll);
+  await expect.poll(() => requestCount).toBeGreaterThan(countBeforePoll);
   await expect(page.getByRole("button", { name: /^Ghế C5,.*Đang được giữ/i })).toBeDisabled();
   await expect(seatA1).toHaveAttribute("aria-pressed", "true");
 
@@ -462,7 +462,7 @@ test("polls seat status without overwriting user selection and stops polling whe
   const countBeforeStalePoll = requestCount;
   scenario = "stale-v1";
   await page.clock.runFor(5_200);
-  expect(requestCount).toBeGreaterThan(countBeforeStalePoll);
+  await expect.poll(() => requestCount).toBeGreaterThan(countBeforeStalePoll);
   await expect(page.getByRole("button", { name: /^Ghế C5,.*Đang được giữ/i })).toBeDisabled();
   await expect(seatA1).toHaveAttribute("aria-pressed", "true");
 
