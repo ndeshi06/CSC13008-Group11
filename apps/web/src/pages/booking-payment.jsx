@@ -50,14 +50,14 @@ function getSafeSePayCheckoutUrl(value) {
     const url = new URL(value);
 
     const allowedOrigins = [
-      "https://sandbox.pay.sepay.vn",
+      "https://pay-sandbox.sepay.vn",
       "https://pay.sepay.vn",
     ];
 
     if (
       url.protocol !== "https:" ||
       !allowedOrigins.includes(url.origin) ||
-      url.pathname !== "/v1/init" ||
+      url.pathname !== "/v1/checkout/init" ||
       url.username ||
       url.password
     ) {
