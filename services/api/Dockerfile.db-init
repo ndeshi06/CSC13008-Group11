@@ -5,7 +5,8 @@ COPY package.json package-lock.json ./
 COPY services/api/package.json ./services/api/
 RUN npm ci --workspace @cinema/api --omit=dev
 
-COPY services/api/src/config.js services/api/src/db.js ./services/api/src/
+COPY services/api/src/ ./services/api/src/
+COPY packages/shared/demo/ ./packages/shared/demo/
 COPY services/api/db/ ./services/api/db/
 
-CMD ["sh", "-ec", "npm run db:migrate --workspace @cinema/api && npm run db:seed --workspace @cinema/api"]
+CMD ["npm", "run", "db:init", "--workspace", "@cinema/api"]

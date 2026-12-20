@@ -98,6 +98,10 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://cinema_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/cinema_core_test
 
+      - run: npm run test:db:demo
+        env:
+          TEST_DATABASE_URL: postgresql://cinema_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/cinema_core_test
+
       - name: Install Playwright Chromium for real API integration E2E
         run: npx playwright install --with-deps chromium
 
@@ -122,9 +126,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
+    strategy:
+      matrix:
+        include:
+          - compose-files: compose.yaml
+            demo-enabled: "false"
+          - compose-files: compose.yaml:compose.demo.yaml
+            demo-enabled: "true"
+
     env:
       COMPOSE_PROJECT_NAME: core-db-ci
       CORE_DB_PORT: "55432"
+      COMPOSE_FILE: ${{ matrix.compose-files }}
+      DEMO_SEED_ENABLED: ${{ matrix.demo-enabled }}
 
     steps:
       - uses: actions/checkout@v4
@@ -148,13 +162,20 @@ jobs:
 
             curl -fsS http://localhost:3000/api/v1/health
             curl -fsS http://localhost:8080/showtimes | grep -F 'id="root"'
-            curl -fsS http://localhost:8080/api/v1/movies | jq -e '[.data[] | select(.slug == "chuyen-tau-dem" and .posterUrl != null)] | length == 1'
+            curl -fsS 'http://localhost:8080/api/v1/movies?pageSize=100' | jq -e '[.data[] | select(.slug == "chuyen-tau-dem" and .posterUrl != null)] | length == 1'
             curl -fsS http://localhost:8080/api/v1/showtimes | jq -e '.data | length > 0'
             curl -fsS -X OPTIONS -o /dev/null -D - -H 'Origin: http://localhost:8080' \
               -H 'Access-Control-Request-Method: POST' http://localhost:8080/api/v1/auth/login \
               | grep -iF 'Access-Control-Allow-Origin: http://localhost:8080'
             curl -fsS http://localhost:8080/docs/openapi.json | jq -e '.openapi == "3.1.0"'
             curl -fsS http://localhost:8025/readyz
+            if [[ "$DEMO_SEED_ENABLED" == "true" ]]; then
+              test "$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$(docker compose ps -aq payment-demo-init)")" = exited:0
+              curl -fsS 'http://localhost:8080/api/v1/movies?pageSize=100' | jq -e '.pagination.total == 30 and ([.data[] | .trailerUrl != null] | all)'
+              curl -fsS 'http://localhost:8080/api/v1/showtimes' | jq -e '.pagination.total == 42'
+              test "$(docker compose exec -T core-db psql -U cinema -d cinema_core -Atc 'select count(*) from showtime_seats')" = 4608
+              test "$(docker compose exec -T payment-db psql -U cinema -d cinema_payment -Atc 'select count(*) from payment_sessions')" = 20
+            fi
           }
 
           docker compose up -d --build --wait --wait-timeout 90
