@@ -34,7 +34,12 @@ function getSePayClient() {
 function getCheckoutData(row) {
   const client = getSePayClient();
 
-  if (!client || Number(row.amount) <= 0 || row.currency !== 'VND') {
+  if (
+    !client ||
+    !row.sepay_order_invoice_number ||
+    Number(row.amount) <= 0 ||
+    row.currency !== 'VND'
+  ) {
     return {
       checkoutUrl: null,
       checkoutFields: null,
@@ -48,6 +53,7 @@ function getCheckoutData(row) {
     order_amount: Number(row.amount),
     currency: 'VND',
     order_description: `Cinema booking ${row.booking_id}`,
+    success_url: config.sepay.successUrl,
   });
 
   // Preserve the exact field order generated and signed by the SePay SDK.
@@ -64,7 +70,10 @@ function getCheckoutData(row) {
 }
 
 function dto(row) {
-  const checkout = getCheckoutData(row);
+  const checkout =
+    row.status === 'pending'
+      ? getCheckoutData(row)
+      : { checkoutUrl: null, checkoutFields: null };
 
   return {
     id: row.id,
@@ -73,43 +82,24 @@ function dto(row) {
     amount: Number(row.amount),
     currency: row.currency,
     expiresAt: row.expires_at.toISOString(),
-    checkoutUrl: row.sepay_checkout_url ?? checkout.checkoutUrl,
+    checkoutUrl: checkout.checkoutUrl,
     checkoutFields: checkout.checkoutFields,
   };
 }
 
 async function ensureSePayCheckout(trx, row) {
-  const invoice =
-    row.sepay_order_invoice_number || createInvoiceNumber(row.id);
-
-  const checkout = getCheckoutData({
-    ...row,
-    sepay_order_invoice_number: invoice,
-  });
-
-  const updates = {};
-
-  if (!row.sepay_order_invoice_number) {
-    updates.sepay_order_invoice_number = invoice;
+  if (row.sepay_order_invoice_number) {
+    return row;
   }
 
-  if (
-    checkout.checkoutUrl &&
-    row.sepay_checkout_url !== checkout.checkoutUrl
-  ) {
-    updates.sepay_checkout_url = checkout.checkoutUrl;
-  }
+  const invoice = createInvoiceNumber(row.id);
 
-  if (Object.keys(updates).length > 0) {
-    const [updated] = await trx('payment_sessions')
-      .where({ id: row.id })
-      .update(updates)
-      .returning('*');
+  const [updated] = await trx('payment_sessions')
+    .where({ id: row.id })
+    .update({ sepay_order_invoice_number: invoice })
+    .returning('*');
 
-    return updated;
-  }
-
-  return row;
+  return updated;
 }
 
 async function makeEvent(trx, session, status, now = new Date()) {
@@ -216,83 +206,6 @@ export async function createPaymentSession(db, input, key) {
     });
 
     return dto(row);
-  });
-}
-
-export async function simulatePayment(db, paymentSessionId, outcome, key) {
-  const keyHash = hash(key.toLowerCase());
-  const requestHash = hash(`${paymentSessionId}:${outcome}`);
-
-  return db.transaction(async (trx) => {
-    await trx.raw(
-      'select pg_advisory_xact_lock(hashtextextended(?, 0))',
-      [key.toLowerCase()]
-    );
-
-    const replay = await trx('payment_idempotency_keys')
-      .where({ key_hash: keyHash })
-      .forUpdate()
-      .first();
-
-    if (replay) {
-      if (
-        replay.operation !== 'simulate' ||
-        replay.payment_session_id !== paymentSessionId ||
-        !replay.request_hash.equals(requestHash)
-      ) {
-        throw new ManagementError(
-          409,
-          'IDEMPOTENCY_CONFLICT',
-          'Idempotency-Key was used for a different request.'
-        );
-      }
-
-      return dto(
-        await trx('payment_sessions')
-          .where({ id: paymentSessionId })
-          .first()
-      );
-    }
-
-    const session = await trx('payment_sessions')
-      .where({ id: paymentSessionId })
-      .forUpdate()
-      .first();
-
-    if (!session) {
-      throw new ManagementError(
-        404,
-        'PAYMENT_SESSION_NOT_FOUND',
-        'Payment session not found.'
-      );
-    }
-
-    if (session.status !== 'pending') {
-      throw new ManagementError(
-        409,
-        'PAYMENT_SESSION_FINAL',
-        'Payment session is already final.'
-      );
-    }
-
-    const now = new Date();
-    const status = session.expires_at <= now ? 'expired' : outcome;
-
-    const [updated] = await trx('payment_sessions')
-      .where({ id: session.id })
-      .update({ status, updated_at: now }, ['*']);
-
-    await trx('payment_idempotency_keys').insert({
-      key_hash: keyHash,
-      request_hash: requestHash,
-      payment_session_id: session.id,
-      operation: 'simulate',
-      expires_at: new Date(Date.now() + 24 * 60 * 60_000),
-    });
-
-    await makeEvent(trx, updated, status, now);
-
-    return dto(updated);
   });
 }
 
@@ -422,11 +335,40 @@ export async function expirePaymentSessions(db) {
   return sessions.length;
 }
 
+function safeIpnLogValue(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  return value.replace(/[\r\n\t]/g, '').slice(0, 100);
+}
+
+function logSePayIpn(result, reason, invoiceNumber, transactionId) {
+  console.info(JSON.stringify({
+    timestamp: new Date().toISOString(),
+    service: 'payment',
+    event: 'sepay_ipn',
+    result,
+    reason,
+    invoiceNumber: safeIpnLogValue(invoiceNumber),
+    transactionId: safeIpnLogValue(transactionId),
+  }));
+}
+
 export async function processSePayIpn(db, payload) {
   const order = payload?.order;
   const transaction = payload?.transaction;
 
+  const invoice = order?.order_invoice_number;
+  const transactionId = transaction?.transaction_id || transaction?.id;
+
+  const logRejected = (status, code, message) => {
+    logSePayIpn('rejected', code, invoice, transactionId);
+    return new ManagementError(status, code, message);
+  };
+
   if (payload?.notification_type !== 'ORDER_PAID') {
+    logSePayIpn('ignored', 'UNSUPPORTED_NOTIFICATION', invoice, transactionId);
     return { ignored: true };
   }
 
@@ -437,15 +379,13 @@ export async function processSePayIpn(db, payload) {
     order?.order_currency !== 'VND' ||
     transaction?.transaction_currency !== 'VND'
   ) {
-    throw new ManagementError(
+    throw logRejected(
       422,
       'INVALID_SEPAY_PAYMENT',
       'SePay payment notification is invalid.'
     );
   }
 
-  const invoice = order.order_invoice_number;
-  const transactionId = transaction.transaction_id || transaction.id;
   const amount = Number(order.order_amount);
   const transactionAmount = Number(transaction.transaction_amount);
 
@@ -458,80 +398,90 @@ export async function processSePayIpn(db, payload) {
     amount <= 0 ||
     amount !== transactionAmount
   ) {
-    throw new ManagementError(
+    throw logRejected(
       422,
       'INVALID_SEPAY_PAYMENT',
       'SePay payment details do not match.'
     );
   }
 
-  return db.transaction(async (trx) => {
-    const session = await trx('payment_sessions')
-      .where({ sepay_order_invoice_number: invoice })
-      .forUpdate()
-      .first();
+  try {
+    return await db.transaction(async (trx) => {
+      const session = await trx('payment_sessions')
+        .where({ sepay_order_invoice_number: invoice })
+        .forUpdate()
+        .first();
 
-    if (!session) {
-      throw new ManagementError(
-        404,
-        'PAYMENT_SESSION_NOT_FOUND',
-        'Payment session not found.'
-      );
-    }
-
-    if (Number(session.amount) !== amount) {
-      throw new ManagementError(
-        422,
-        'PAYMENT_AMOUNT_MISMATCH',
-        'Payment amount does not match.'
-      );
-    }
-
-    const existing = await trx('payment_sessions')
-      .where({ sepay_transaction_id: transactionId })
-      .first();
-
-    if (existing) {
-      if (existing.id !== session.id) {
-        throw new ManagementError(
-          409,
-          'SEPAY_TRANSACTION_CONFLICT',
-          'Transaction is already assigned to another payment.'
+      if (!session) {
+        throw logRejected(
+          404,
+          'PAYMENT_SESSION_NOT_FOUND',
+          'Payment session not found.'
         );
       }
 
-      return { duplicate: true };
+      if (Number(session.amount) !== amount) {
+        throw logRejected(
+          422,
+          'PAYMENT_AMOUNT_MISMATCH',
+          'Payment amount does not match.'
+        );
+      }
+
+      const existing = await trx('payment_sessions')
+        .where({ sepay_transaction_id: transactionId })
+        .first();
+
+      if (existing) {
+        if (existing.id !== session.id) {
+          throw logRejected(
+            409,
+            'SEPAY_TRANSACTION_CONFLICT',
+            'Transaction is already assigned to another payment.'
+          );
+        }
+
+        logSePayIpn('duplicate', 'TRANSACTION_ALREADY_PROCESSED', invoice, transactionId);
+        return { duplicate: true };
+      }
+
+      if (session.status !== 'pending') {
+        throw logRejected(
+          409,
+          'PAYMENT_SESSION_FINAL',
+          'Payment session is already final.'
+        );
+      }
+
+      const now = new Date();
+
+      if (session.expires_at <= now) {
+        throw logRejected(
+          409,
+          'PAYMENT_SESSION_EXPIRED',
+          'Payment session has expired.'
+        );
+      }
+
+      const [updated] = await trx('payment_sessions')
+        .where({ id: session.id })
+        .update({
+          status: 'succeeded',
+          sepay_transaction_id: transactionId,
+          updated_at: now,
+        })
+        .returning('*');
+
+      await makeEvent(trx, updated, 'succeeded', now);
+
+      logSePayIpn('success', 'PAYMENT_PROCESSED', invoice, transactionId);
+      return { received: true };
+    });
+  } catch (error) {
+    if (!(error instanceof ManagementError)) {
+      logSePayIpn('failed', 'INTERNAL_ERROR', invoice, transactionId);
     }
 
-    if (session.status !== 'pending') {
-      throw new ManagementError(
-        409,
-        'PAYMENT_SESSION_FINAL',
-        'Payment session is already final.'
-      );
-    }
-
-    const now = new Date();
-
-    if (session.expires_at <= now) {
-      throw new ManagementError(
-        409,
-        'PAYMENT_SESSION_EXPIRED',
-        'Payment session has expired.'
-      );
-    }
-
-    const [updated] = await trx('payment_sessions')
-      .where({ id: session.id })
-      .update({
-        status: 'succeeded',
-        sepay_transaction_id: transactionId,
-        updated_at: now,
-      })
-      .returning('*');
-
-    await makeEvent(trx, updated, 'succeeded', now);
-
-    return { received: true };
-  });
+    throw error;
+  }
 }

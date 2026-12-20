@@ -1,12 +1,11 @@
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual  } from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
 import { z } from 'zod';
 import { authenticateCore } from './security.js';
 import {
   createPaymentSession,
-  simulatePayment,
   processSePayIpn,
 } from './payment-service.js';
 import { ManagementError } from './shared-errors.js';
@@ -18,10 +17,6 @@ const createSchema = z.object({
   amount: z.number().int().nonnegative(),
   currency: z.literal('VND'),
   expiresAt: z.string().datetime({ offset: true }),
-}).strict();
-
-const simulateSchema = z.object({
-  outcome: z.enum(['succeeded', 'failed']),
 }).strict();
 
 const idempotencyUuid =
@@ -59,8 +54,25 @@ app.get('/health', (_req, res) =>
 // SePay Gateway IPN
 app.post('/webhooks/sepay', async (req, res, next) => {
   const secret = config.sepay.ipnSecret;
+  const providedSecret = req.get('x-secret-key');
 
-  if (!secret || req.get('x-secret-key') !== secret) {
+  const expectedBuffer = Buffer.from(secret ?? '', 'utf8');
+  const providedBuffer = Buffer.from(providedSecret ?? '', 'utf8');
+
+  if (
+    !secret ||
+    typeof providedSecret !== 'string' ||
+    expectedBuffer.length !== providedBuffer.length ||
+    !timingSafeEqual(expectedBuffer, providedBuffer)
+  ) {
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      service: 'payment',
+      event: 'sepay_ipn',
+      result: 'rejected',
+      reason: 'INVALID_IPN_SECRET',
+    }));
+
     return res.status(401).json({
       error: 'INVALID_IPN_SECRET',
     });
@@ -122,58 +134,6 @@ app.post('/internal/v1/payment-sessions', async (req, res, next) => {
   try {
     return res.status(201).json(
       await createPaymentSession(req.app.locals.db, parsed.data, key)
-    );
-  } catch (error) {
-    return next(error);
-  }
-});
-
-// Mock payment fallback
-app.post('/internal/v1/payment-sessions/:paymentSessionId/simulate', async (req, res, next) => {
-  if (!await authenticateCore(req, 'payments:write')) {
-    return next(new ManagementError(
-      401,
-      'INVALID_SERVICE_CREDENTIALS',
-      'Service credentials are invalid.'
-    ));
-  }
-
-  if (!z.string().uuid().safeParse(req.params.paymentSessionId).success) {
-    return next(new ManagementError(
-      400,
-      'INVALID_REQUEST',
-      'Payment session ID must be a UUID.'
-    ));
-  }
-
-  const parsed = simulateSchema.safeParse(req.body);
-
-  if (!parsed.success) {
-    return next(new ManagementError(
-      400,
-      'INVALID_REQUEST',
-      'Payment outcome is invalid.'
-    ));
-  }
-
-  const key = req.get('idempotency-key');
-
-  if (!idempotencyUuid.test(key ?? '')) {
-    return next(new ManagementError(
-      400,
-      'INVALID_REQUEST',
-      'Idempotency-Key must be a UUID.'
-    ));
-  }
-
-  try {
-    return res.json(
-      await simulatePayment(
-        req.app.locals.db,
-        req.params.paymentSessionId.toLowerCase(),
-        parsed.data.outcome,
-        key
-      )
     );
   } catch (error) {
     return next(error);

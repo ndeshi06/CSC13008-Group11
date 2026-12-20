@@ -269,11 +269,8 @@ test("complete guest booking flow from showtimes to server-confirmed e-tickets w
       });
     }
 
-    // GET /bookings/:id — lần poll đầu vẫn trả pending_payment để kiểm chứng UI KHÔNG báo thành công giả
+    // Booking vẫn pending_payment khi chưa nhận được xác nhận thanh toán từ server.
     bookingConfirmPolls += 1;
-    if (paymentSessionState?.status === "succeeded" && bookingConfirmPolls >= 2) {
-      bookingState = { ...bookingState, status: "confirmed" };
-    }
     return route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -307,22 +304,6 @@ test("complete guest booking flow from showtimes to server-confirmed e-tickets w
       contentType: "application/json",
       body: JSON.stringify(paymentSessionState),
     }),
-  );
-
-  await page.route(
-    `**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`,
-    (route) => {
-      const headers = route.request().headers();
-      observedAuthHeaders.push(headers.authorization);
-      observedIdempotencyKeys.push(headers["idempotency-key"]);
-      const body = JSON.parse(route.request().postData() || "{}");
-      paymentSessionState = { ...paymentSessionState, status: body.outcome };
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(paymentSessionState),
-      });
-    },
   );
 
   await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) => {
@@ -372,29 +353,21 @@ test("complete guest booking flow from showtimes to server-confirmed e-tickets w
   await page.getByLabel(/Số điện thoại/i).fill("0901234567");
   await page.getByRole("button", { name: /Xác nhận thông tin & sang thanh toán/i }).click();
 
-  // 5. Bước 4: Tạo phiên thanh toán & mô phỏng thành công
+  // 5. Tạo payment session
   await expect(page).toHaveURL(`/booking/${SHOWTIME_IMAX}/payment`);
   await expect(page.getByText(/250\.000/).first()).toBeVisible();
+
   await page.getByRole("button", { name: /Tạo phiên thanh toán/i }).click();
   await expect(page.getByText(PAYMENT_ID_1)).toBeVisible();
 
-  await page.getByRole("button", { name: /Mô phỏng thanh toán thành công/i }).click();
-
-  // UI phải chờ máy chủ chuyển booking sang confirmed trước khi sang trang kết quả
-  await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`, { timeout: 10_000 });
-  await expect(page.getByRole("heading", { level: 2, name: "Đặt vé thành công" })).toBeVisible();
-  await expect(page.getByText("cinema.v1.signed-opaque-ticket-payload-a1")).toBeVisible();
-  await expect(page.getByText("Ghế A1")).toBeVisible();
-
-  // Xác minh QR chuẩn ISO (version >= 1, moduleCount >= 21, không còn ma trận hash 11x11)
-  const qrBox = page.getByRole("img", { name: "Mã QR vé điện tử cho ghế A1" });
-  await expect(qrBox).toBeVisible();
-  const qrModules = Number(await qrBox.getAttribute("data-qr-modules"));
-  expect(qrModules).toBeGreaterThanOrEqual(21);
+  // Chưa có IPN xác nhận nên booking không được tự chuyển sang confirmed.
+  expect(paymentSessionState.status).toBe("pending");
+  expect(bookingState.status).toBe("pending_payment");
 
   // Xác minh bảo mật: mọi request booking dùng Bearer guestToken trong bộ nhớ, không lưu URL/storage
   expect(observedAuthHeaders.every((h) => h === `Bearer ${GUEST_TOKEN}`)).toBe(true);
-  expect(observedIdempotencyKeys).toHaveLength(2);
+  expect(observedIdempotencyKeys).toHaveLength(1);
+  expect(observedIdempotencyKeys[0]).toBeTruthy();
   expect(page.url()).not.toContain(GUEST_TOKEN);
   const storage = await page.evaluate(() => ({
     local: JSON.stringify(window.localStorage),
@@ -404,7 +377,7 @@ test("complete guest booking flow from showtimes to server-confirmed e-tickets w
   expect(storage.session).not.toContain(GUEST_TOKEN);
 });
 
-test("handles payment failure retry and 30s server confirmation timeout without fake success", async ({
+test("keeps pending payment session without creating duplicate sessions", async ({
   page,
 }) => {
   await page.clock.install({ time: new Date("2026-12-20T12:00:00Z") });
@@ -493,23 +466,6 @@ test("handles payment failure retry and 30s server confirmation timeout without 
     });
   });
 
-  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/*/simulate`, (route) => {
-    const body = JSON.parse(route.request().postData() || "{}");
-    const id = route.request().url().split("/").slice(-2)[0];
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        id,
-        bookingId: BOOKING_ID,
-        status: body.outcome,
-        amount: 80_000,
-        currency: "VND",
-        expiresAt,
-      }),
-    });
-  });
-
   await page.goto(`/booking/${SHOWTIME_IMAX}/seats`);
   await page.getByRole("button", { name: /^Ghế A1,/i }).click();
   await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
@@ -520,28 +476,17 @@ test("handles payment failure retry and 30s server confirmation timeout without 
   await page.getByLabel(/Số điện thoại/i).fill("0912345678");
   await page.getByRole("button", { name: /Xác nhận thông tin & sang thanh toán/i }).click();
 
-  // Tạo phiên 1 -> mô phỏng thất bại -> tạo phiên 2 với Idempotency-Key mới
+  // Tạo phiên thanh toán đầu tiên.
   await page.getByRole("button", { name: /Tạo phiên thanh toán/i }).click();
-  await page.getByRole("button", { name: /Mô phỏng thanh toán thất bại/i }).click();
-  await expect(page.getByText("Thanh toán không thành công")).toBeVisible();
+  await expect(page.getByText(PAYMENT_ID_1)).toBeVisible();
 
-  await page.getByRole("button", { name: /Tạo phiên thanh toán mới/i }).click();
-  await expect(page.getByText(PAYMENT_ID_2)).toBeVisible();
-  expect(createKeys).toHaveLength(2);
-  expect(createKeys[0]).not.toEqual(createKeys[1]);
-
-  // Mô phỏng thành công trên phiên 2 nhưng booking vẫn pending_payment sau 30 giây
-  await page.getByRole("button", { name: /Mô phỏng thanh toán thành công/i }).click();
+  // Khi phiên còn pending, không được tạo phiên thanh toán thứ hai.
   await expect(
-    page.getByText(/Đang chờ máy chủ xác nhận đặt vé/i),
-  ).toBeVisible();
+    page.getByRole("button", { name: /Tạo phiên thanh toán mới/i }),
+  ).toHaveCount(0);
 
-  await page.clock.runFor(31_000);
-  await expect(
-    page.getByRole("heading", { level: 3, name: "Đang chờ hệ thống hoàn tất xác nhận" }),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: /Đi tới Tra cứu vé/i })).toBeVisible();
-  await expect(page.getByText("Đặt vé thành công")).toHaveCount(0);
+  expect(createKeys).toHaveLength(1);
+  expect(createKeys[0]).toBeTruthy();
 });
 
 test("validates checkout form, handles 422 field errors and 409 HOLD_EXPIRED without fake success", async ({
@@ -819,7 +764,6 @@ test("authenticated customer booking flow sends Bearer accessToken across hold, 
       });
     }
     authHeadersByEndpoint.getBooking = req.headers().authorization;
-    booking = { ...booking, status: "confirmed" };
     return route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -857,25 +801,6 @@ test("authenticated customer booking flow sends Bearer accessToken across hold, 
         expiresAt: booking.expiresAt,
       }),
     }),
-  );
-
-  await page.route(
-    `**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}/simulate`,
-    (route) => {
-      authHeadersByEndpoint.simulate = route.request().headers().authorization;
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: PAYMENT_ID_1,
-          bookingId: BOOKING_ID,
-          status: "succeeded",
-          amount: 80_000,
-          currency: "VND",
-          expiresAt: booking.expiresAt,
-        }),
-      });
-    },
   );
 
   await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) => {
@@ -916,19 +841,19 @@ test("authenticated customer booking flow sends Bearer accessToken across hold, 
   await page.getByRole("button", { name: /Xác nhận thông tin & sang thanh toán/i }).click();
 
   await page.getByRole("button", { name: /Tạo phiên thanh toán/i }).click();
-  await page.getByRole("button", { name: /Mô phỏng thanh toán thành công/i }).click();
 
-  await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`, { timeout: 10_000 });
-  await expect(page.getByText("cinema.v1.customer-ticket-qr")).toBeVisible();
+  await expect(page).toHaveURL(`/booking/${SHOWTIME_IMAX}/payment`);
+  await expect(
+    page.getByRole("heading", { name: "Theo dõi & xác nhận thanh toán" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Đang chờ thanh toán", { exact: true }).first(),
+  ).toBeVisible();
 
-  expect(authHeadersByEndpoint).toEqual({
-    hold: `Bearer ${CUSTOMER_TOKEN}`,
-    patch: `Bearer ${CUSTOMER_TOKEN}`,
-    createPayment: `Bearer ${CUSTOMER_TOKEN}`,
-    simulate: `Bearer ${CUSTOMER_TOKEN}`,
-    getBooking: `Bearer ${CUSTOMER_TOKEN}`,
-    tickets: `Bearer ${CUSTOMER_TOKEN}`,
-  });
+  expect(authHeadersByEndpoint.hold).toBe(`Bearer ${CUSTOMER_TOKEN}`);
+  expect(authHeadersByEndpoint.patch).toBe(`Bearer ${CUSTOMER_TOKEN}`);
+  expect(authHeadersByEndpoint.createPayment).toBe(`Bearer ${CUSTOMER_TOKEN}`);
+  expect(authHeadersByEndpoint.tickets).toBeUndefined();
 });
 
 test("customer booking history sends Bearer token, refreshes expired 401 token once, and prompts login when anonymous", async ({

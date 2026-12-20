@@ -541,26 +541,6 @@ export function fetchPaymentSession(
   );
 }
 
-export function simulatePayment(
-  bookingId,
-  paymentSessionId,
-  { outcome, idempotencyKey, accessToken, guestToken } = {},
-  options = {},
-) {
-  const auth = resolveBookingAuthOptions({ accessToken, guestToken });
-  return postWithIdempotencyRetry(
-    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/simulate`,
-    {
-      body: { outcome },
-      ...auth,
-      idempotencyKey,
-      signal: options.signal,
-      maxRetries: options.maxRetries ?? 2,
-      retryDelayMs: options.retryDelayMs ?? 250,
-    },
-  );
-}
-
 export function fetchBookingTickets(
   bookingId,
   options = {},
@@ -729,14 +709,4 @@ export function createBookingPayment(bookingId, token, idempotencyKey = generate
 
 export function fetchBookingPayment(bookingId, paymentId, token, options = {}) {
   return fetchPaymentSession(bookingId, paymentId, { guestToken: token, signal: options.signal });
-}
-
-export function simulateBookingPayment(
-  bookingId,
-  paymentId,
-  outcome,
-  token,
-  idempotencyKey = generateIdempotencyKey(),
-) {
-  return simulatePayment(bookingId, paymentId, { outcome, guestToken: token, idempotencyKey });
 }

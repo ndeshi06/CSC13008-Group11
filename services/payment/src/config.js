@@ -1,4 +1,3 @@
-
 import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 
@@ -27,5 +26,7 @@ export const config = {
     merchantId: process.env.SEPAY_MERCHANT_ID ?? "",
     secretKey: process.env.SEPAY_SECRET_KEY ?? "",
     ipnSecret: process.env.SEPAY_IPN_SECRET ?? "",
+    successUrl:
+      process.env.SEPAY_SUCCESS_URL ?? "http://localhost:5173/",
   },
 };

@@ -152,7 +152,7 @@ services:
       SEPAY_MERCHANT_ID: ${SEPAY_MERCHANT_ID:-}
       SEPAY_SECRET_KEY: ${SEPAY_SECRET_KEY:-}
       SEPAY_IPN_SECRET: ${SEPAY_IPN_SECRET:-}
-      SEPAY_SUCCESS_URL: ${SEPAY_SUCCESS_URL}
+      SEPAY_SUCCESS_URL: ${SEPAY_SUCCESS_URL:-http://localhost:5173/}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s

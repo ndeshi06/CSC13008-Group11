@@ -16,7 +16,6 @@ const checkoutSchema = z.object({
     phone: z.string().regex(/^\+?[0-9]{9,15}$/),
   }).strict(),
 }).strict();
-const outcomeSchema = z.object({ outcome: z.enum(['succeeded', 'failed']) }).strict();
 const lookupSchema = z.object({ bookingCode: z.string().trim().min(8).max(32), email: z.string().trim().email().max(254) }).strict();
 
 function fail(status, code, message, details) {
@@ -226,24 +225,6 @@ export function registerBookingRoutes(api, {
     return res.json(dtoPayment(session));
   });
 
-  router.post('/:bookingId/payment-sessions/:paymentSessionId/simulate', async (req, res) => {
-    const db = req.app.locals.db;
-    const booking = await ownedBooking(db, req, req.params.bookingId, jwtSecret);
-    if (!isUuid(req.params.paymentSessionId)) fail(400, 'BAD_REQUEST', 'paymentSessionId must be a UUID.');
-    const parsed = outcomeSchema.safeParse(req.body);
-    if (!parsed.success) fail(422, 'VALIDATION_ERROR', 'Invalid payment outcome.', bodyDetails(parsed.error));
-    const key = req.get('idempotency-key');
-    if (!isUuid(key)) fail(400, 'BAD_REQUEST', 'Idempotency-Key must be a UUID.');
-    const session = await db('core_payment_sessions').where({ id: req.params.paymentSessionId.toLowerCase(), booking_id: booking.id }).first();
-    if (!session) fail(404, 'NOT_FOUND', 'Payment session not found.');
-    await paymentCall({
-      path: `/internal/v1/payment-sessions/${session.id}/simulate`, method: 'POST', idempotencyKey: key,
-      body: parsed.data, audience: 'payment', scope: 'payments:write',
-      apiKey: process.env.PAYMENT_SERVICE_API_KEY, privateKey: process.env.CORE_SERVICE_PRIVATE_KEY,
-    }, { paymentClient });
-    return res.json(dtoPayment(await db('core_payment_sessions').where({ id: session.id }).first()));
-  });
-
   router.get('/:bookingId/tickets', async (req, res) => {
     const db = req.app.locals.db;
     const booking = await ownedBooking(db, req, req.params.bookingId, jwtSecret);
@@ -315,6 +296,13 @@ export function registerBookingRoutes(api, {
         if (checkedIn || showtime.starts_at <= new Date(Date.now() + 60 * 60_000)) fail(409, 'CANCELLATION_NOT_ALLOWED', 'Booking can no longer be cancelled.');
       } else fail(409, 'CANCELLATION_NOT_ALLOWED', 'Booking can no longer be cancelled.');
       await trx('bookings').where({ id: current.id }).update({ status: 'cancelled' });
+
+      await trx('notification_outbox').insert({
+        event_id: randomUUID(),
+        booking_id: current.id,
+        event_type: 'booking-cancelled',
+      }).onConflict(['booking_id', 'event_type']).ignore();
+
       await trx('showtime_seats').where({ booking_id: current.id }).update({ booking_id: null });
       await trx('core_payment_sessions').where({ booking_id: current.id, status: 'pending' }).update({ status: 'expired', updated_at: new Date() });
       await trx('booking_cancel_idempotency').insert({ key_hash: keyHash, request_hash: requestHash, booking_id: current.id, expires_at: new Date(Date.now() + 24 * 60 * 60_000) });
