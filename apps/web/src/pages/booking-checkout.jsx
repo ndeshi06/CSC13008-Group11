@@ -266,6 +266,7 @@ export function Component() {
                       name="fullName"
                       type="text"
                       autoComplete="name"
+                      enterKeyHint="next"
                       required
                       maxLength={100}
                       placeholder="Ví dụ: Nguyễn Minh Anh"
@@ -295,6 +296,10 @@ export function Component() {
                       name="email"
                       type="email"
                       autoComplete="email"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="next"
                       required
                       maxLength={254}
                       placeholder="khachhang@example.com"
@@ -326,7 +331,11 @@ export function Component() {
                       id="checkout-phone"
                       name="phone"
                       type="tel"
+                      inputMode="tel"
                       autoComplete="tel"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="done"
                       required
                       maxLength={16}
                       placeholder="0901234567 hoặc +84901234567"

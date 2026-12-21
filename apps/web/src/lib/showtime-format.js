@@ -94,3 +94,33 @@ export function formatFallbackCinemaLabel(cinemaId) {
   if (typeof cinemaId !== "string" || !cinemaId) return "Rạp chiếu";
   return `Rạp · ${cinemaId.slice(-8)}`;
 }
+
+const VN_SHORT_WEEKDAYS = ["CN", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
+
+export function formatDateTabMeta(dateKey, todayKey = getVietnamDateKey(new Date().toISOString())) {
+  if (!dateKey) return { top: "Tất cả", bottom: "Mọi ngày" };
+  const [, month = "", day = ""] = dateKey.split("-");
+  const date = new Date(`${dateKey}T12:00:00Z`);
+  let top = Number.isNaN(date.getTime()) ? dateKey : VN_SHORT_WEEKDAYS[date.getUTCDay()];
+  if (dateKey === todayKey) {
+    top = "Hôm nay";
+  }
+  return {
+    top,
+    bottom: day && month ? `${day}/${month}` : dateKey,
+  };
+}
+
+export function buildUpcomingVietnamDates(count = 7) {
+  const now = Date.now();
+  const keys = [];
+  const seen = new Set();
+  for (let i = 0; i < count; i += 1) {
+    const key = getVietnamDateKey(new Date(now + i * 86_400_000).toISOString());
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  return keys;
+}

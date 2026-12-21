@@ -27,6 +27,8 @@ import {
   readShowtimeUrlState,
 } from "../lib/showtime-query";
 import {
+  buildUpcomingVietnamDates,
+  formatDateTabMeta,
   formatFallbackCinemaLabel,
   formatShowDateHeading,
   formatShowTimeRange,
@@ -77,7 +79,11 @@ function ShowtimeCard({ showtime, movie, cinema, showtimesUrl }) {
             <Link to={`/movies/${showtime.movieId}`}>{movieTitle}</Link>
           </h3>
           {movie?.ageRating && (
-            <span className="movie-age-pill" aria-label={`Phân loại độ tuổi ${movie.ageRating}`}>
+            <span
+              className="movie-age-pill"
+              data-age={movie.ageRating}
+              aria-label={`Phân loại độ tuổi ${movie.ageRating}`}
+            >
               {movie.ageRating}
             </span>
           )}
@@ -295,6 +301,34 @@ export function Component() {
         onApply={handleApplyFilters}
         onReset={handleResetFilters}
       />
+
+      <div className="date-strip" role="group" aria-label="Chọn nhanh ngày chiếu">
+        <button
+          type="button"
+          className={`date-strip-btn${!filters.date ? " is-active" : ""}`}
+          aria-pressed={!filters.date}
+          onClick={() => handleApplyFilters({ ...filters, date: "", page: 1 })}
+        >
+          <span className="date-strip-top">Tất cả</span>
+          <strong className="date-strip-bottom">Mọi ngày</strong>
+        </button>
+        {buildUpcomingVietnamDates(7).map((dateKey) => {
+          const meta = formatDateTabMeta(dateKey);
+          const isActive = filters.date === dateKey;
+          return (
+            <button
+              key={dateKey}
+              type="button"
+              className={`date-strip-btn${isActive ? " is-active" : ""}`}
+              aria-pressed={isActive}
+              onClick={() => handleApplyFilters({ ...filters, date: dateKey, page: 1 })}
+            >
+              <span className="date-strip-top">{meta.top}</span>
+              <strong className="date-strip-bottom">{meta.bottom}</strong>
+            </button>
+          );
+        })}
+      </div>
 
       {hasUrlErrors ? (
         <section className="state-panel" role="alert">

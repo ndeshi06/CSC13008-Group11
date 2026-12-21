@@ -14,6 +14,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { StatePanel } from "../components/ui/state-panel";
+import { StatusBadge } from "../components/ui/status-badge";
 import { TicketList } from "../components/booking/ticket-list";
 import {
   cancelBooking,
@@ -194,26 +196,25 @@ export function Component() {
       </div>
 
       {!validBookingId ? (
-        <section className="state-panel" role="alert">
-          <span className="empty-icon">
-            <AlertCircle size={28} aria-hidden="true" />
-          </span>
-          <h2>Mã đơn đặt vé không hợp lệ</h2>
-          <p>
-            Đường dẫn không chứa mã đơn đặt vé hợp lệ. Hãy dùng mục Tra cứu vé bằng mã đặt chỗ và
-            email để xem lại vé của bạn.
-          </p>
-          <div className="state-actions">
-            <Button asChild>
-              <Link to="/booking-lookup">
-                <Search size={16} aria-hidden="true" /> Tra cứu vé
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/movies">Khám phá phim</Link>
-            </Button>
-          </div>
-        </section>
+        <StatePanel
+          role="alert"
+          tone="danger"
+          icon={<AlertCircle size={28} aria-hidden="true" />}
+          title="Mã đơn đặt vé không hợp lệ"
+          description="Đường dẫn không chứa mã đơn đặt vé hợp lệ. Hãy dùng mục Tra cứu vé bằng mã đặt chỗ và email để xem lại vé của bạn."
+          actions={
+            <>
+              <Button asChild>
+                <Link to="/booking-lookup">
+                  <Search size={16} aria-hidden="true" /> Tra cứu vé
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/movies">Khám phá phim</Link>
+              </Button>
+            </>
+          }
+        />
       ) : isCheckingAuth || (canFetchWithCredentials && bookingQuery.isPending) ? (
         <section className="booking-card" role="status" aria-label="Đang tải kết quả đặt vé">
           <p className="sr-only">Đang tải trạng thái đơn đặt vé từ máy chủ...</p>
@@ -223,46 +224,44 @@ export function Component() {
           <div className="skeleton-line" aria-hidden="true" />
         </section>
       ) : !canFetchWithCredentials ? (
-        <section className="state-panel" role="status">
-          <span className="empty-icon">
-            <ShieldAlert size={28} aria-hidden="true" />
-          </span>
-          <h2>Cần xác minh để xem chi tiết đơn đặt vé</h2>
-          <p>
-            Vì lý do bảo mật, mã truy cập khách (guest token) chỉ được lưu trong bộ nhớ phiên trình
-            duyệt và không lưu trên đường dẫn hay bộ nhớ trình duyệt lâu dài. Hãy tra cứu lại bằng
-            mã đặt chỗ và email hoặc đăng nhập để xem lịch sử đặt vé.
-          </p>
-          <div className="state-actions">
-            <Button asChild>
-              <Link to="/booking-lookup">
-                <Search size={16} aria-hidden="true" /> Tra cứu vé bằng mã &amp; email
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/account/bookings">Lịch sử đặt vé tài khoản</Link>
-            </Button>
-          </div>
-        </section>
+        <StatePanel
+          role="status"
+          tone="neutral"
+          icon={<ShieldAlert size={28} aria-hidden="true" />}
+          title="Cần xác minh để xem chi tiết đơn đặt vé"
+          description="Vì lý do bảo mật, mã truy cập khách (guest token) chỉ được lưu trong bộ nhớ phiên trình duyệt và không lưu trên đường dẫn hay bộ nhớ trình duyệt lâu dài. Hãy tra cứu lại bằng mã đặt chỗ và email hoặc đăng nhập để xem lịch sử đặt vé."
+          actions={
+            <>
+              <Button asChild>
+                <Link to="/booking-lookup">
+                  <Search size={16} aria-hidden="true" /> Tra cứu vé bằng mã &amp; email
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/account/bookings">Lịch sử đặt vé tài khoản</Link>
+              </Button>
+            </>
+          }
+        />
       ) : bookingQuery.isError || !booking ? (
-        <section className="state-panel" role="alert">
-          <span className="empty-icon">
-            <AlertCircle size={28} aria-hidden="true" />
-          </span>
-          <h2>{describeFlowApiError(bookingQuery.error, "booking").title}</h2>
-          <p>{describeFlowApiError(bookingQuery.error, "booking").message}</p>
-          {bookingQuery.error?.requestId && (
-            <p className="muted">Mã tra cứu lỗi: {bookingQuery.error.requestId}</p>
-          )}
-          <div className="state-actions">
-            <Button type="button" onClick={() => bookingQuery.refetch()}>
-              <RotateCcw size={16} aria-hidden="true" /> Thử lại
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/booking-lookup">Tra cứu vé</Link>
-            </Button>
-          </div>
-        </section>
+        <StatePanel
+          role="alert"
+          tone="danger"
+          icon={<AlertCircle size={28} aria-hidden="true" />}
+          title={describeFlowApiError(bookingQuery.error, "booking").title}
+          description={describeFlowApiError(bookingQuery.error, "booking").message}
+          requestId={bookingQuery.error?.requestId}
+          actions={
+            <>
+              <Button type="button" onClick={() => bookingQuery.refetch()}>
+                <RotateCcw size={16} aria-hidden="true" /> Thử lại
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/booking-lookup">Tra cứu vé</Link>
+              </Button>
+            </>
+          }
+        />
       ) : (
         <div className="result-layout">
           <section className="booking-card">
@@ -342,9 +341,7 @@ export function Component() {
               <div>
                 <dt>Trạng thái (Core API)</dt>
                 <dd>
-                  <span className={`booking-status-pill tone-${statusMeta.tone}`}>
-                    {statusMeta.label}
-                  </span>
+                  <StatusBadge tone={statusMeta.tone}>{statusMeta.label}</StatusBadge>
                 </dd>
               </div>
               <div>
@@ -420,7 +417,7 @@ export function Component() {
               {booking.canCancel && !showCancelConfirm && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="danger-outline"
                   onClick={() => {
                     setCancelError(null);
                     setShowCancelConfirm(true);
@@ -459,6 +456,7 @@ export function Component() {
                   </Button>
                   <Button
                     type="button"
+                    variant="danger"
                     disabled={cancelMutation.isPending}
                     onClick={() => cancelMutation.mutate()}
                   >
