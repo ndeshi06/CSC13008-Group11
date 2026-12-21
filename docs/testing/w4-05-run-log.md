@@ -148,6 +148,10 @@ The automated real-service E2E suite covers failed payment, successful payment a
 npm.cmd run test:e2e:compose-integration
 ```
 
+The latest run in the isolated W4-05 Compose project used
+`npm run test:e2e:compose-integration` and completed with **3 passed, 0 failed
+(6.6s)**.
+
 **Environment:**
 
 - Docker Compose integration stack `csc13008-w405-integration`.

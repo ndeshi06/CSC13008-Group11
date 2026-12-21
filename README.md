@@ -272,11 +272,28 @@ sau khi hold hết hạn và key vẫn còn được lưu, API trả `409 HOLD_E
 
 ### Kiểm thử PostgreSQL
 
-Tạo database test riêng trên PostgreSQL 17, rồi chạy từ thư mục gốc:
+`test:db` và `test:e2e:integration` tự tạo/xóa schema test, nhưng không tự tạo
+database PostgreSQL. Với PostgreSQL do Docker Compose quản lý, khởi động database
+Core và tạo database kiểm thử một lần:
 
 ```bash
-TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/cinema_core_test npm run test:db
+CORE_DB_PORT=15432 docker compose -p csc13008-w405-integration up -d core-db
+CORE_DB_PORT=15432 docker compose -p csc13008-w405-integration \
+  exec -T core-db createdb -U cinema cinema_core_test
 ```
+
+Nếu báo `database "cinema_core_test" already exists`, database đã được tạo và
+có thể bỏ qua bước `createdb`. Không dùng database production. Đặt
+`TEST_DATABASE_URL` trỏ tới database `cinema_core_test`, dùng user/mật khẩu
+PostgreSQL local trong `.env` và cổng `15432`, rồi chạy từ thư mục gốc:
+
+```bash
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:15432/cinema_core_test npm run test:db
+```
+
+Thông báo `database "cinema_core_test" does not exist` nghĩa là database chưa
+được tạo; lỗi `ECONNREFUSED` nghĩa là PostgreSQL chưa chạy hoặc host port chưa
+đúng. Không chia sẻ giá trị `TEST_DATABASE_URL` vì nó chứa mật khẩu.
 
 Bộ test tạo schema riêng cho mỗi lần chạy và dọn schema đó khi kết thúc.
 Khi nâng cấp từ migration catalog ban đầu, migration tiếp theo tự bổ sung poster
@@ -287,16 +304,33 @@ trước khi chạy migration.
 Chạy E2E với Core API và PostgreSQL thật (không mock API) bằng cùng database test:
 
 ```bash
-TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/cinema_core_test npm run test:e2e:integration
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:15432/cinema_core_test npm run test:e2e:integration
 ```
 
 Suite cũng tạo rồi xóa schema riêng. Nếu cổng API/web mặc định đang bận, chọn cổng khác:
 
 ```bash
 INTEGRATION_API_PORT=3300 INTEGRATION_WEB_PORT=5176 \
-TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/cinema_core_test \
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:15432/cinema_core_test \
 npm run test:e2e:integration
 ```
+
+### Payment + Notification E2E trên Docker Compose
+
+Suite này dùng Core API, Payment Service, Notification Service, PostgreSQL và
+Mailpit thật. Khởi động stack riêng đúng project name và host port mà test mặc
+định sử dụng; cần bảo đảm cổng `13300` và `18026` đang trống:
+
+```bash
+CORE_DB_PORT=15432 CORE_API_PORT=13300 MAILPIT_PORT=18026 \
+docker compose -p csc13008-w405-integration up -d --build \
+  core-api payment-service notification-service mailpit
+npm run test:e2e:compose-integration
+```
+
+`docker compose` tự khởi động các PostgreSQL và migration/seed dependency của
+các service. Test gửi webhook trực tiếp vào Payment Service trong project
+`csc13008-w405-integration`; không đổi project name nếu chưa cập nhật test.
 
 ## Kiểm tra route bằng trình duyệt
 

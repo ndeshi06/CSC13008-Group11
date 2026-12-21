@@ -17,7 +17,7 @@ Các bộ test hiện có đã được chạy. Core API, PostgreSQL integration
 | PostgreSQL integration | **47/47** | Migration, constraint, auth, booking hold, concurrency, rollback, API routes |
 | Core API + PostgreSQL Playwright E2E | **3/3** | Tìm phim → suất chiếu → giữ ghế; tranh chấp 409; lựa chọn ghế sai 422 |
 | Playwright UI regression | **74/74** | `E2E_PORT=5177 npm run test:e2e` |
-| Payment + Notification real-service Playwright E2E | **3/3** | Thanh toán thành công, thất bại và signed webhook replay |
+| Payment + Notification real-service Playwright E2E | **3/3 passed, 0 failed (6.6s)** | `npm run test:e2e:compose-integration`; thanh toán thất bại, thành công + QR email và signed webhook replay |
 | Lint toàn workspace | **Pass** | `npm run lint` |
 
 `docker compose ps -a` cho thấy Web, Core API, Payment Service, Notification Service, ba PostgreSQL và Mailpit ở trạng thái healthy; `core-db-init` hoàn tất với exit code 0.
@@ -90,15 +90,31 @@ E2E_PORT=5177 npm run test:e2e
 
 ### PostgreSQL integration
 
+`test:db` chỉ tạo/xóa schema riêng; database `cinema_core_test` phải tồn tại
+trước. Với PostgreSQL của Docker Compose, tạo database một lần bằng:
+
 ```bash
-TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/cinema_core_test npm run test:db
+CORE_DB_PORT=15432 docker compose -p csc13008-w405-integration up -d core-db
+CORE_DB_PORT=15432 docker compose -p csc13008-w405-integration \
+  exec -T core-db createdb -U cinema cinema_core_test
 ```
+
+Sau đó đặt `TEST_DATABASE_URL` dùng thông tin PostgreSQL local trong `.env` và
+cổng `15432`, rồi chạy lệnh dưới đây. Nếu database đã tồn tại thì bỏ qua bước
+`createdb`. Không chia sẻ URL vì giá trị này chứa mật khẩu.
+
+```bash
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:15432/cinema_core_test npm run test:db
+```
+
+Lỗi `database "cinema_core_test" does not exist` nghĩa là cần tạo database;
+`ECONNREFUSED` nghĩa là PostgreSQL chưa chạy hoặc host port chưa đúng.
 
 ### Core API + PostgreSQL Playwright integration
 
 ```bash
 INTEGRATION_API_PORT=3300 INTEGRATION_WEB_PORT=5176 \
-TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/cinema_core_test \
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:15432/cinema_core_test \
 npm run test:e2e:integration
 ```
 
@@ -106,11 +122,26 @@ Không sử dụng production database. Các bộ PostgreSQL integration tạo s
 
 ### Payment + Notification real-service Playwright E2E
 
+Khởi chạy stack kiểm thử riêng với tên project/cổng mà suite đang dùng. Cần
+đảm bảo host port `13300` và `18026` còn trống:
+
+```bash
+CORE_DB_PORT=15432 CORE_API_PORT=13300 MAILPIT_PORT=18026 \
+docker compose -p csc13008-w405-integration up -d --build \
+  core-api payment-service notification-service mailpit
+```
+
+Compose tự khởi động database và init dependency của các service. Sau đó chạy:
+
 ```bash
 npm run test:e2e:compose-integration
 ```
 
 Bộ test sử dụng Docker Compose project `csc13008-w405-integration`, với Core API tại `http://127.0.0.1:13300` và Mailpit tại `http://127.0.0.1:18026` theo cấu hình mặc định.
+
+**Lượt chạy gần nhất:** `npm run test:e2e:compose-integration` — **3 passed,
+0 failed trong 6.6 giây**. Cả ba scenario được chạy trên stack riêng; không mock
+các service nghiệp vụ.
 
 Cần khởi động các service thuộc project tích hợp trước khi chạy test. Không chạy nhầm sang Compose project khác vì test gửi signed webhook trực tiếp tới Payment Service container thuộc project tích hợp.
 
