@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { FeaturedMoviesCarousel } from "../components/movies/featured-movies-carousel";
+import { MoviePosterArt } from "../components/movies/movie-poster";
 import { fetchAllCinemas, fetchAllMovies, fetchShowtimes } from "../lib/api";
 import {
   filterCustomerMovies,
@@ -32,31 +33,6 @@ const MOVIE_TABS = [
   { id: "now_showing", label: "Đang chiếu" },
   { id: "coming_soon", label: "Sắp chiếu (7 ngày tới)" },
 ];
-
-function HomePoster({ src, title }) {
-  const [failed, setFailed] = useState(false);
-
-  if (!src || failed) {
-    return (
-      <div className="movie-poster-fallback" role="img" aria-label={`Poster phim ${title}`}>
-        <Film size={28} aria-hidden="true" />
-        <span>{title}</span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={`Poster phim ${title}`}
-      width={600}
-      height={900}
-      className="movie-poster-img"
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
-  );
-}
 
 export function Component() {
   const navigate = useNavigate();
@@ -406,7 +382,11 @@ export function Component() {
                   aria-hidden="true"
                 >
                   <div className="movie-poster-frame">
-                    <HomePoster src={movie.posterUrl} title={movie.title} />
+                    <MoviePosterArt
+                      src={movie.posterUrl}
+                      title={movie.title}
+                      genres={movie.genres}
+                    />
                     <span
                       className="movie-age-badge"
                       data-age={movie.ageRating}
@@ -557,7 +537,12 @@ export function Component() {
                   return (
                     <article key={group.movieId} className="momo-movie-row">
                       <Link to={`/movies/${group.movieId}`} className="momo-row-poster">
-                        <HomePoster src={movie?.posterUrl} title={movieTitle} />
+                        <MoviePosterArt
+                          src={movie?.posterUrl}
+                          title={movieTitle}
+                          genres={movie?.genres}
+                          compact
+                        />
                       </Link>
                       <div className="momo-row-body">
                         <div className="momo-row-head">

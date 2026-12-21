@@ -1,34 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { ChevronLeft, ChevronRight, Clock, Film, Pause, Play, Ticket } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Pause, Play, Ticket } from "lucide-react";
 import { formatDuration, getMovieStatusLabel } from "../../lib/movie-format";
+import { MoviePosterArt } from "./movie-poster";
 
 const BUFFER = 2;
-
-function CarouselPoster({ src, title }) {
-  const [failed, setFailed] = useState(false);
-
-  if (!src || failed) {
-    return (
-      <div className="featured-poster-fallback" aria-hidden="true">
-        <Film size={32} aria-hidden="true" />
-        <span>{title}</span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt=""
-      width={600}
-      height={900}
-      className="featured-poster-img"
-      draggable={false}
-      onError={() => setFailed(true)}
-    />
-  );
-}
 
 function FeaturedCarouselInner({ movies, heading, intervalMs }) {
   const count = movies.length;
@@ -235,7 +211,7 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
           onTransitionEnd={handleTransitionEnd}
         >
           {slides.map((slide, slotIndex) => {
-            const { movie, realIndex } = slide;
+            const { movie } = slide;
             const isActive = slotIndex === trackIndex;
             const distance = Math.abs(slotIndex - trackIndex);
 
@@ -252,12 +228,16 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
                     aria-label={`Đặt vé phim nổi bật ${movie.title}`}
                   >
                     <div className="featured-poster-wrap">
-                      <CarouselPoster src={movie.posterUrl} title={movie.title} />
+                      <MoviePosterArt
+                        src={movie.posterUrl}
+                        title={movie.title}
+                        genres={movie.genres}
+                        className="featured-poster-img"
+                        decorative
+                        loading="eager"
+                      />
                       <span className="movie-age-badge" data-age={movie.ageRating}>
                         {movie.ageRating}
-                      </span>
-                      <span className="featured-rank" aria-hidden="true">
-                        {realIndex + 1}
                       </span>
                       <span className="featured-book-cta">
                         <Ticket size={14} aria-hidden="true" /> Đặt vé ngay
@@ -288,12 +268,16 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
                     aria-label={`Xem phim ${movie.title}`}
                   >
                     <div className="featured-poster-wrap">
-                      <CarouselPoster src={movie.posterUrl} title={movie.title} />
+                      <MoviePosterArt
+                        src={movie.posterUrl}
+                        title={movie.title}
+                        genres={movie.genres}
+                        className="featured-poster-img"
+                        decorative
+                        loading="eager"
+                      />
                       <span className="movie-age-badge" data-age={movie.ageRating}>
                         {movie.ageRating}
-                      </span>
-                      <span className="featured-rank" aria-hidden="true">
-                        {realIndex + 1}
                       </span>
                     </div>
                     <div className="featured-center-info">

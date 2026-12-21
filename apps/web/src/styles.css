@@ -4578,9 +4578,15 @@ footer {
   color: #ffffff;
 }
 .seat-btn.seat-state-held {
-  background: #fef3c7;
-  border: 1.5px dashed #f59e0b;
-  color: #b45309;
+  background: repeating-linear-gradient(
+    -45deg,
+    #e0f2fe,
+    #e0f2fe 4px,
+    #bae6fd 4px,
+    #bae6fd 8px
+  );
+  border: 1.5px dashed #0284c7;
+  color: #0369a1;
 }
 .seat-btn.seat-state-booked {
   background: #e2e8f0;
@@ -4611,8 +4617,14 @@ footer {
   border: 1.5px solid #047857;
 }
 .swatch-held {
-  background: #fef3c7;
-  border: 1.5px dashed #f59e0b;
+  background: repeating-linear-gradient(
+    -45deg,
+    #e0f2fe,
+    #e0f2fe 3px,
+    #bae6fd 3px,
+    #bae6fd 6px
+  );
+  border: 1.5px dashed #0284c7;
 }
 .swatch-booked {
   background: #e2e8f0;
@@ -5812,4 +5824,115 @@ footer {
   .featured-slide {
     transition: none;
   }
+}
+
+/* ===== Cinematic Typography Poster Fallbacks (Distinct Palette per Genre/Movie) ===== */
+.cinema-typo-poster {
+  width: 100%;
+  height: 100%;
+  padding: 20px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: left;
+  position: relative;
+  overflow: hidden;
+  color: #ffffff;
+}
+.cinema-typo-poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 82% 18%, rgba(255, 255, 255, 0.22), transparent 46%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.06) 0%, rgba(0, 0, 0, 0.48) 100%);
+  pointer-events: none;
+}
+.cinema-typo-poster > * {
+  position: relative;
+  z-index: 1;
+}
+.cinema-poster-ocean {
+  background: linear-gradient(155deg, #0f294a 0%, #1d4ed8 58%, #0c4a6e 100%);
+}
+.cinema-poster-crimson {
+  background: linear-gradient(155deg, #3b0a1a 0%, #be123c 55%, #1e1b4b 100%);
+}
+.cinema-poster-violet {
+  background: linear-gradient(155deg, #1e1b4b 0%, #6d28d9 56%, #312e81 100%);
+}
+.cinema-poster-emerald {
+  background: linear-gradient(155deg, #064e3b 0%, #0f766e 56%, #0f172a 100%);
+}
+.cinema-poster-amber {
+  background: linear-gradient(155deg, #451a03 0%, #b45309 55%, #1e293b 100%);
+}
+.cinema-typo-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 28px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+}
+.cinema-typo-title {
+  margin-top: auto;
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-weight: 900;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cinema-typo-genres {
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.84);
+  letter-spacing: 0.02em;
+}
+.cinema-typo-poster.is-compact {
+  padding: 10px 8px;
+}
+.cinema-typo-poster.is-compact .cinema-typo-kicker {
+  margin-top: 0;
+  font-size: 8px;
+}
+.cinema-typo-poster.is-compact .cinema-typo-title {
+  font-size: 11px;
+  line-height: 1.2;
+}
+.featured-poster-wrap .cinema-typo-poster {
+  padding-bottom: 54px;
+}
+
+/* Balanced Inline Synopsis inside Movie Detail Header */
+.movie-inline-synopsis {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+}
+.movie-inline-synopsis h2 {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+.movie-inline-synopsis p {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
 }

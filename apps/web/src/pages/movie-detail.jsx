@@ -6,13 +6,13 @@ import {
   ArrowLeft,
   CalendarDays,
   Clock,
-  Film,
   MapPin,
   MessageSquare,
   RotateCcw,
   Star,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { MoviePosterArt } from "../components/movies/movie-poster";
 import { fetchAllCinemas, fetchMovie, fetchShowtimes } from "../lib/api";
 import { isUuid } from "../lib/validation";
 import {
@@ -31,34 +31,6 @@ import {
 } from "../lib/showtime-format";
 
 const RATING_BUCKETS = ["9-10", "7-8", "5-6", "3-4", "1-2"];
-
-function DetailPoster({ src, title }) {
-  const [failed, setFailed] = useState(false);
-
-  if (!src || failed) {
-    return (
-      <div
-        className="movie-poster-fallback detail-poster-fallback"
-        role="img"
-        aria-label={`Poster phim ${title}`}
-      >
-        <Film size={40} aria-hidden="true" />
-        <span>Chưa có ảnh poster</span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={`Poster phim ${title}`}
-      width={600}
-      height={900}
-      className="movie-detail-poster-img"
-      onError={() => setFailed(true)}
-    />
-  );
-}
 
 export function Component() {
   const { movieId = "" } = useParams();
@@ -251,10 +223,16 @@ export function Component() {
         <ArrowLeft size={16} aria-hidden="true" /> Quay lại danh sách phim
       </Link>
 
-      {/* Main MoMo-inspired Movie Header Card */}
+      {/* Main MoMo-inspired Movie Header Card (with inline synopsis to balance poster height on desktop) */}
       <article className="movie-detail-layout">
         <div className="movie-detail-poster">
-          <DetailPoster src={movie.posterUrl} title={movie.title} />
+          <MoviePosterArt
+            src={movie.posterUrl}
+            title={movie.title}
+            genres={movie.genres}
+            className="movie-detail-poster-img"
+            loading="eager"
+          />
         </div>
 
         <div className="movie-detail-copy">
@@ -296,6 +274,11 @@ export function Component() {
               <dd>{getMovieStatusLabel(movie.status)}</dd>
             </div>
           </dl>
+
+          <section className="movie-inline-synopsis" aria-labelledby="movie-synopsis-heading">
+            <h2 id="movie-synopsis-heading">Nội dung phim</h2>
+            <p>{movie.synopsis || "Nội dung phim đang được cập nhật."}</p>
+          </section>
 
           <div className="movie-detail-actions">
             {isEnded ? (
@@ -446,52 +429,41 @@ export function Component() {
         </section>
       )}
 
-      {/* Synopsis & Audience Rating Grid (below Showtimes) */}
-      <div className="movie-detail-sections">
-        <section className="detail-card" aria-labelledby="movie-synopsis-heading">
-          <h2 id="movie-synopsis-heading" className="cinema-heading-bar">
-            Nội dung phim
+      {/* Audience Rating Card (below Showtimes) */}
+      <section className="detail-card detail-rating-card" aria-labelledby="movie-rating-heading">
+        <div className="detail-rating-header">
+          <h2 id="movie-rating-heading" className="detail-rating-title">
+            <Star size={18} aria-hidden="true" className="detail-rating-star" />
+            Đánh giá khán giả
           </h2>
-          <p className="detail-synopsis-text">
-            {movie.synopsis || "Nội dung phim đang được cập nhật."}
-          </p>
-        </section>
+          <span className="detail-rating-badge">Sắp ra mắt</span>
+        </div>
 
-        <section className="detail-card detail-rating-card" aria-labelledby="movie-rating-heading">
-          <div className="detail-rating-header">
-            <h2 id="movie-rating-heading" className="detail-rating-title">
-              <Star size={18} aria-hidden="true" className="detail-rating-star" />
-              Đánh giá khán giả
-            </h2>
-            <span className="detail-rating-badge">Sắp ra mắt</span>
+        <div className="detail-rating-body">
+          <div className="detail-rating-score">
+            <Star size={24} aria-hidden="true" className="detail-rating-star" />
+            <strong>--</strong>
+            <span>/10</span>
           </div>
 
-          <div className="detail-rating-body">
-            <div className="detail-rating-score">
-              <Star size={24} aria-hidden="true" className="detail-rating-star" />
-              <strong>--</strong>
-              <span>/10</span>
-            </div>
-
-            <div className="detail-rating-bars" aria-hidden="true">
-              {RATING_BUCKETS.map((label) => (
-                <div key={label} className="detail-rating-bar-row">
-                  <span>{label}</span>
-                  <div className="detail-rating-track" />
-                </div>
-              ))}
-            </div>
+          <div className="detail-rating-bars" aria-hidden="true">
+            {RATING_BUCKETS.map((label) => (
+              <div key={label} className="detail-rating-bar-row">
+                <span>{label}</span>
+                <div className="detail-rating-track" />
+              </div>
+            ))}
           </div>
+        </div>
 
-          <p className="detail-rating-empty-note">
-            <MessageSquare size={15} aria-hidden="true" />
-            <span>
-              Tính năng đánh giá khán giả đang phát triển — điểm xếp hạng và bình luận sẽ hiển thị
-              khi hệ thống mở API đánh giá.
-            </span>
-          </p>
-        </section>
-      </div>
+        <p className="detail-rating-empty-note">
+          <MessageSquare size={15} aria-hidden="true" />
+          <span>
+            Tính năng đánh giá khán giả đang phát triển — điểm xếp hạng và bình luận sẽ hiển thị
+            khi hệ thống mở API đánh giá.
+          </span>
+        </p>
+      </section>
     </div>
   );
 }
