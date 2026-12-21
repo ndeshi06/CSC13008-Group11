@@ -284,7 +284,7 @@ export function Component() {
           {/* 3-Column Quick Facts Bar (Screenshot 1 style) */}
           <dl className="movie-facts-strip">
             <div>
-              <dt>Ngày khởi chiếu</dt>
+              <dt>Khởi chiếu</dt>
               <dd>{formatReleaseDate(movie.releaseDate)}</dd>
             </div>
             <div>

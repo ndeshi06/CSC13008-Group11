@@ -4721,6 +4721,41 @@ footer {
   border-color: #bfdbfe;
   color: #1e3a8a;
 }
+.auth-links a {
+  color: var(--color-primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+.auth-links a:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+.seat-sync-pill,
+.seat-count-badge {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+.seat-sync-pill.is-paused {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+.seat-availability-pill {
+  color: var(--color-text-secondary);
+}
+.seat-availability-pill strong {
+  color: var(--color-text);
+}
+.catalog-page > .date-strip {
+  margin-bottom: 14px;
+}
+.movie-status-pill,
+.booking-status-pill,
+.showtime-format-badge,
+.home-tab-btn {
+  white-space: nowrap;
+}
 
 /* ===== Home Portal & MoMo 2-Column Schedule (Bright Cinema Royal Blue) ===== */
 .home-portal {
@@ -5507,8 +5542,8 @@ footer {
   gap: 8px;
 }
 .featured-nav-btn {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 1px solid var(--color-border-strong);
   background: #ffffff;
@@ -5518,6 +5553,11 @@ footer {
   justify-content: center;
   cursor: pointer;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.featured-nav-btn[aria-pressed="true"] {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 .featured-nav-btn:hover {
   background: var(--color-primary-soft);

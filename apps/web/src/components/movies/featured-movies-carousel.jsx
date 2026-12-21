@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { ChevronLeft, ChevronRight, Clock, Film, Ticket } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Film, Pause, Play, Ticket } from "lucide-react";
 import { formatDuration, getMovieStatusLabel } from "../../lib/movie-format";
 
 const BUFFER = 2;
@@ -35,7 +35,9 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
   const isLoopable = count > 1;
   const [trackIndex, setTrackIndex] = useState(isLoopable ? BUFFER : 0);
   const [animated, setAnimated] = useState(true);
-  const [paused, setPaused] = useState(false);
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const paused = hoverPaused || userPaused;
   const rafRef = useRef(0);
   const touchStartX = useRef(null);
 
@@ -132,13 +134,13 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
 
   function handleTouchStart(event) {
     touchStartX.current = event.touches[0]?.clientX ?? null;
-    setPaused(true);
+    setHoverPaused(true);
   }
 
   function handleTouchEnd(event) {
     const startX = touchStartX.current;
     touchStartX.current = null;
-    setPaused(false);
+    setHoverPaused(false);
     if (startX === null) return;
     const endX = event.changedTouches[0]?.clientX ?? startX;
     const diff = startX - endX;
@@ -152,12 +154,12 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
       className="featured-carousel-section"
       aria-roledescription="carousel"
       aria-label={heading}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
+      onMouseEnter={() => setHoverPaused(true)}
+      onMouseLeave={() => setHoverPaused(false)}
+      onFocusCapture={() => setHoverPaused(true)}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
-          setPaused(false);
+          setHoverPaused(false);
         }
       }}
     >
@@ -165,6 +167,15 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
         <h2 className="cinema-heading-bar">{heading}</h2>
         {isLoopable && (
           <div className="featured-carousel-controls">
+            <button
+              type="button"
+              className="featured-nav-btn"
+              onClick={() => setUserPaused((prev) => !prev)}
+              aria-pressed={userPaused}
+              aria-label={userPaused ? "Tiếp tục tự chuyển phim" : "Tạm dừng tự chuyển phim"}
+            >
+              {userPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+            </button>
             <button
               type="button"
               className="featured-nav-btn"

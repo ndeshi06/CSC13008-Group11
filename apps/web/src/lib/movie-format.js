@@ -1,7 +1,7 @@
 export const MOVIE_STATUS_OPTIONS = [
-  { value: "", label: "Đang chiếu & sắp chiếu (7 ngày)" },
+  { value: "", label: "Đang & sắp chiếu" },
   { value: "now_showing", label: "Đang chiếu" },
-  { value: "coming_soon", label: "Sắp chiếu (7 ngày tới)" },
+  { value: "coming_soon", label: "Sắp chiếu (7 ngày)" },
 ];
 
 export const MOVIE_SORT_OPTIONS = [
