@@ -31,7 +31,7 @@ import {
 
 const MOVIE_TABS = [
   { id: "now_showing", label: "Đang chiếu" },
-  { id: "coming_soon", label: "Sắp chiếu (7 ngày tới)" },
+  { id: "coming_soon", label: "Sắp chiếu" },
 ];
 
 export function Component() {

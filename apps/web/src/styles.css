@@ -4902,8 +4902,10 @@ footer {
 .home-section-title-group {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .cinema-heading-bar {
   font-size: 20px;
@@ -4917,7 +4919,9 @@ footer {
 .home-tabs {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
+  max-width: 100%;
   padding: 4px;
   border-radius: var(--radius-md);
   background: #ffffff;
