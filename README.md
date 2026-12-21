@@ -134,6 +134,9 @@ chúng. Chạy lại seed để bổ sung các bản ghi demo còn thiếu và d
 
 ## Môi trường demo bằng Docker Compose
 
+Xem [runbook demo W4-06](docs/demo-runbook.md) để làm theo kịch bản trình diễn,
+kiểm tra trước buổi demo và xem kết quả smoke check gần nhất.
+
 Yêu cầu Docker Compose v2, Bash và OpenSSL. Từ thư mục gốc repo, tạo `.env` khi
 chưa có file rồi chạy stack:
 
