@@ -166,6 +166,10 @@ bằng địa chỉ frontend mà trình duyệt mở, ví dụ `http://127.0.0.1
 Dùng `CORS_ORIGINS` để thêm các origin khác và `SEPAY_SUCCESS_URL` nếu cần
 chỉ định riêng URL trở về từ SePay. Nếu `.env` cũ đặt một trong hai URL về cổng
 `5173`, cập nhật giá trị hoặc để trống để dùng cổng web của Compose.
+Khi test thanh toán qua SePay trong Docker Compose, khai báo `SEPAY_ENV`,
+`SEPAY_MERCHANT_ID`, `SEPAY_SECRET_KEY` và `SEPAY_IPN_SECRET` trực tiếp trong
+`.env` ở thư mục gốc (không chỉ trong `services/payment/.env`), và **bọc trong dấu
+nháy đơn `'...'`** nếu khóa chứa ký tự `$` để tránh Docker Compose nội suy mất biến.
 Sau khi sửa `.env`, chạy lại `docker compose up -d --build` để áp dụng cấu hình.
 
 Payment và Notification chạy nội bộ trong Compose. Xem contract tại

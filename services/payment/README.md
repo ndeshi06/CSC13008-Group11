@@ -38,6 +38,8 @@ Copy `services/payment/.env.example` to `services/payment/.env` and configure th
 
 **Important:** `SEPAY_SECRET_KEY` and `SEPAY_IPN_SECRET` are two different credentials. Do not use one in place of the other.
 
+For local standalone development (`npm run dev --workspace @cinema/payment-service`), configure these variables in `services/payment/.env`. When running the stack with **Docker Compose**, define `SEPAY_ENV`, `SEPAY_MERCHANT_ID`, `SEPAY_SECRET_KEY`, and `SEPAY_IPN_SECRET` in the repository root `.env` instead, and wrap any secret containing `$` in single quotes (`'...'`) so Docker Compose does not expand `$...` as a variable.
+
 For local development, use the Sandbox Merchant ID and Merchant Secret Key from the SePay Sandbox dashboard. Configure an IPN Secret Key in the dashboard and set the same value in `SEPAY_IPN_SECRET`.
 
 Never commit `.env` files or share credential values.

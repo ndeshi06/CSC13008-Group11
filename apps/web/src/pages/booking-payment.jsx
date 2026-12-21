@@ -1013,42 +1013,56 @@ export function Component() {
                 {paymentSession.status === "pending" && (
                   <>
                     {safeCheckoutUrl &&
-                      Array.isArray(paymentSession.checkoutFields) &&
-                      paymentSession.checkoutFields.length > 0 && (
-                        <div className="payment-sim-panel">
-                          <h3>Thanh toán qua SePay Sandbox</h3>
+                    Array.isArray(paymentSession.checkoutFields) &&
+                    paymentSession.checkoutFields.length > 0 ? (
+                      <div className="payment-sim-panel">
+                        <h3>Thanh toán qua SePay Sandbox</h3>
+                        <p>
+                          Số tiền thanh toán được lấy từ Core API. Cổng SePay
+                          Sandbox sẽ mở ở tab mới — hãy giữ nguyên tab này và
+                          quay lại sau khi hoàn tất để tự động nhận hoá đơn và
+                          vé điện tử.
+                        </p>
+
+                        <form
+                          action={safeCheckoutUrl}
+                          method="POST"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="payment-sim-actions"
+                        >
+                          {paymentSession.checkoutFields.map(
+                            ({ name, value }) => (
+                              <input
+                                key={name}
+                                type="hidden"
+                                name={name}
+                                value={value}
+                              />
+                            ),
+                          )}
+
+                          <Button type="submit" disabled={countdown?.expired}>
+                            <CreditCard size={16} aria-hidden="true" />
+                            Thanh toán qua SePay Sandbox
+                          </Button>
+                        </form>
+                      </div>
+                    ) : (
+                      <div className="payment-state-banner is-warning">
+                        <AlertCircle size={22} aria-hidden="true" />
+                        <div>
+                          <h3>Cổng thanh toán chưa được cấu hình đầy đủ</h3>
                           <p>
-                            Số tiền thanh toán được lấy từ Core API. Cổng SePay
-                            Sandbox sẽ mở ở tab mới — hãy giữ nguyên tab này và
-                            quay lại sau khi hoàn tất để tự động nhận hoá đơn và
-                            vé điện tử.
+                            Phiên thanh toán đã được tạo nhưng dịch vụ thanh
+                            toán chưa trả về thông tin biểu mẫu SePay. Hãy kiểm
+                            tra cấu hình <code>SEPAY_MERCHANT_ID</code> và{" "}
+                            <code>SEPAY_SECRET_KEY</code> trong môi trường chạy
+                            Payment Service.
                           </p>
-
-                          <form
-                            action={safeCheckoutUrl}
-                            method="POST"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="payment-sim-actions"
-                          >
-                            {paymentSession.checkoutFields.map(
-                              ({ name, value }) => (
-                                <input
-                                  key={name}
-                                  type="hidden"
-                                  name={name}
-                                  value={value}
-                                />
-                              ),
-                            )}
-
-                            <Button type="submit" disabled={countdown?.expired}>
-                              <CreditCard size={16} aria-hidden="true" />
-                              Thanh toán qua SePay Sandbox
-                            </Button>
-                          </form>
                         </div>
-                      )}
+                      </div>
+                    )}
                   </>
                 )}
 
