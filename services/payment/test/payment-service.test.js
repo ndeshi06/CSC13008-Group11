@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { paymentWebhookSchema } from '../../api/src/internal/payment-webhook.js';
 import { expirePaymentSessions } from '../src/payment-service.js';
 import { processSePayIpn } from '../src/payment-service.js';
+
+test('SePay returns to the public app URL unless an override is provided', () => {
+  const publicAppUrl = 'http://127.0.0.1:5174';
+  const readSuccessUrl = (successUrl) => execFileSync(process.execPath, [
+    '--input-type=module',
+    '--eval',
+    "import { config } from './src/config.js'; process.stdout.write(config.sepay.successUrl);",
+  ], {
+    cwd: new URL('../', import.meta.url),
+    encoding: 'utf8',
+    env: { ...process.env, PUBLIC_APP_URL: publicAppUrl, SEPAY_SUCCESS_URL: successUrl },
+  });
+
+  assert.equal(readSuccessUrl(''), `${publicAppUrl}/`);
+  assert.equal(readSuccessUrl(`${publicAppUrl}/checkout/return`), `${publicAppUrl}/checkout/return`);
+});
 
 function expiredSessionDatabase() {
   const session = {

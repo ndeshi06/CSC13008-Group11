@@ -33,7 +33,8 @@ Copy `services/payment/.env.example` to `services/payment/.env` and configure th
 | `SEPAY_MERCHANT_ID` | Merchant ID provided by SePay. |
 | `SEPAY_SECRET_KEY` | Merchant Secret Key used by the SDK to initialize and sign checkout data. |
 | `SEPAY_IPN_SECRET` | IPN Secret Key used to authenticate incoming IPN requests through the `X-Secret-Key` header. |
-| `SEPAY_SUCCESS_URL` | Browser redirect URL after checkout. This URL is not used to confirm payment. |
+| `PUBLIC_APP_URL` | The frontend URL used by Core API for CORS. Compose defaults to `http://localhost:${WEB_PORT}`, with `WEB_PORT=8080` by default. |
+| `SEPAY_SUCCESS_URL` | Optional browser redirect after checkout. Defaults to the root of `PUBLIC_APP_URL`, or `http://localhost:5173/` when running directly without a configured frontend URL. |
 
 **Important:** `SEPAY_SECRET_KEY` and `SEPAY_IPN_SECRET` are two different credentials. Do not use one in place of the other.
 
@@ -109,7 +110,7 @@ SePay sends the IPN request with the `X-Secret-Key` header when `SECRET_KEY` aut
 
 ## Run and verify Sandbox payment
 
-1. Configure the five `SEPAY_*` variables in `services/payment/.env`.
+1. Configure the Sandbox credentials in `services/payment/.env` and set `PUBLIC_APP_URL` to the frontend URL, including its port.
 2. Start the required PostgreSQL database and Core API services.
 3. Start the Payment Service:
 

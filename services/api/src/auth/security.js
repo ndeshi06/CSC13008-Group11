@@ -60,12 +60,19 @@ export function refreshCookieOptions() {
 
 export function configuredOrigins(env = process.env) {
   const configured = (env.CORS_ORIGINS ?? '').split(',').map((value) => value.trim()).filter(Boolean);
-  if (configured.length) return new Set(configured);
-  if (env.NODE_ENV === 'production') return new Set();
-  return new Set([
+  const developmentOrigins = [
     'http://localhost:5173', 'http://127.0.0.1:5173',
     'http://localhost:4173', 'http://127.0.0.1:4173',
-  ]);
+  ];
+  const allowedOrigins = new Set(configured.length || env.NODE_ENV === 'production'
+    ? configured
+    : developmentOrigins);
+
+  const publicAppUrl = URL.parse(env.PUBLIC_APP_URL ?? '');
+  if (publicAppUrl && ['http:', 'https:'].includes(publicAppUrl.protocol)) {
+    allowedOrigins.add(publicAppUrl.origin);
+  }
+  return allowedOrigins;
 }
 
 export function isAllowedOrigin(origin, allowedOrigins = configuredOrigins()) {

@@ -26,7 +26,7 @@ export const config = {
     merchantId: process.env.SEPAY_MERCHANT_ID ?? "",
     secretKey: process.env.SEPAY_SECRET_KEY ?? "",
     ipnSecret: process.env.SEPAY_IPN_SECRET ?? "",
-    successUrl:
-      process.env.SEPAY_SUCCESS_URL ?? "http://localhost:5173/",
+    successUrl: process.env.SEPAY_SUCCESS_URL?.trim()
+      || new URL("/", process.env.PUBLIC_APP_URL?.trim() || "http://localhost:5173").href,
   },
 };

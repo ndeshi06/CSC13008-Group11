@@ -72,6 +72,22 @@ describe('refresh token utilities', () => {
     expect(Buffer.from(createOpaqueToken(), 'base64url')).toHaveLength(32);
   });
 
+  it('allows the public app origin alongside explicit origins in production', () => {
+    expect(configuredOrigins({
+      NODE_ENV: 'production',
+      PUBLIC_APP_URL: 'https://cinema.example.test/',
+      CORS_ORIGINS: ' https://preview.example.test, https://admin.example.test ',
+    })).toEqual(new Set([
+      'https://cinema.example.test',
+      'https://preview.example.test',
+      'https://admin.example.test',
+    ]));
+  });
+
+  it('requires an explicit HTTP(S) origin in production', () => {
+    expect(configuredOrigins({ NODE_ENV: 'production', PUBLIC_APP_URL: 'file:///tmp/app' })).toEqual(new Set());
+  });
+
   it('hashes tokens to a fixed SHA-256 digest', () => {
     expect(hashOpaqueToken('refresh-token')).toHaveLength(32);
     expect(hashOpaqueToken('refresh-token')).toEqual(hashOpaqueToken('refresh-token'));

@@ -11,6 +11,6 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { proxy },
-  preview: { proxy },
+  server: { proxy, strictPort: true },
+  preview: { proxy, strictPort: true },
 });
