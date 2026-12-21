@@ -162,6 +162,67 @@ Payment và Notification chạy nội bộ trong Compose. Xem contract tại
 [Notification OpenAPI](docs/api/notification-openapi.json) và
 [service contracts](docs/service-contracts.md).
 
+### Bộ dữ liệu demo mở rộng cho Issue #41
+
+Chế độ `minimal` là mặc định của Compose và dùng fixture nhỏ cho các test hiện tại.
+Đặt `SEED_PROFILE=none` để chỉ chạy migration Core. Dùng cấu hình mở rộng bên dưới
+trên một project Compose riêng khi cần dữ liệu demo đầy đủ.
+
+1. Tạo `.env` bằng `bash scripts/create-demo-env.sh` nếu chưa có file.
+   Với `.env` cũ, bổ sung `DEMO_CUSTOMER_PASSWORD` bằng giá trị sinh từ
+   `openssl rand -hex 32` và giữ lại các mật khẩu admin, manager, staff cùng
+   `TICKET_QR_SECRET`.
+2. Khởi tạo hoặc chạy lại cả hai bước seed.
+
+   ```bash
+   DEMO_SEED_ENABLED=true docker compose -p cinema-dataset -f compose.yaml -f compose.demo.yaml up -d --build --wait
+   docker compose -p cinema-dataset -f compose.yaml -f compose.demo.yaml logs core-db-init payment-demo-init
+   ```
+
+Trên database mới, dataset có 30 phim (15 đang chiếu, 8 sắp chiếu, 7 đã kết thúc),
+8 thể loại, 2 rạp với 6 phòng và 576 ghế, 48 suất (42 đang mở bán khi vừa seed),
+4.608 bản ghi inventory, 10 combo, 24 booking và 15 tài khoản. Phim dùng poster
+minh họa và trailer mẫu từ [Big Buck Bunny](https://peach.blender.org/trailer-page/)
+và [Sintel](https://www.youtube.com/watch?v=HOfdboHvshg).
+
+| Luồng demo | Dữ liệu để thử |
+| --- | --- |
+| Lịch sử đặt vé | `customer01@example.test` đến `customer12@example.test` dùng `DEMO_CUSTOMER_PASSWORD`. |
+| Tra cứu vé khách | Mã `CNMDEMO015` và email `guest1@example.test`. |
+| QR và check-in | Mở vé `CNMDEMO007` của `customer07@example.test`, rồi check-in bằng tài khoản staff của TP.HCM trong `.env`. |
+| Báo cáo | Dùng manager hoặc admin trong `.env`. Chọn khoảng ngày từ hôm qua đến năm ngày sau lúc khởi tạo dataset. |
+| Giữ ghế và thanh toán | Chọn suất đang mở bán. Tạo booking và mô phỏng thanh toán qua UI. Booking mẫu có thể xem ngay và seed không gửi email. |
+
+Core ghi dữ liệu trong một transaction rồi xuất manifest payment để Payment Service
+kiểm tra và ghi vào database riêng. Nếu bước Payment lỗi sau khi Core thành công,
+sửa nguyên nhân và chạy lại lệnh `up` dùng cùng project và cùng `.env`.
+Các bước seed giữ lịch của suất đã đặt vé, trạng thái booking, mật khẩu và kết quả check-in.
+Giữ nguyên `TICKET_QR_SECRET` giữa các lần chạy để vé đã phát hành còn hiệu lực.
+Lịch mở bán được tạo theo giờ Việt Nam lúc seed lần đầu. Dùng reset nếu cần lịch
+demo mới sau khi các suất hết hạn.
+
+Khi chạy ngoài Compose, đặt cấu hình Core và Payment cho hai database dev riêng,
+bật `DEMO_SEED_ENABLED=true` và đặt cùng một đường dẫn tuyệt đối vào
+`DEMO_PAYMENT_MANIFEST` cho hai lệnh seed.
+
+```bash
+npm run db:migrate --workspace @cinema/api
+npm run db:seed:demo --workspace @cinema/api
+npm run db:seed:demo --workspace @cinema/payment-service
+```
+
+Chạy `npm run test:db:demo` với `TEST_DATABASE_URL` trỏ đến PostgreSQL 17 dùng cho
+kiểm thử để xác minh API, inventory, payment và khả năng chạy lại seed trên các
+schema cách ly.
+
+**Reset project demo** sẽ xóa toàn bộ dữ liệu trong các volume của project
+`cinema-dataset`. Chỉ chạy khi project này có thể xóa.
+
+```bash
+docker compose -p cinema-dataset -f compose.yaml -f compose.demo.yaml down --volumes
+DEMO_SEED_ENABLED=true docker compose -p cinema-dataset -f compose.yaml -f compose.demo.yaml up -d --build --wait
+```
+
 ### Kiểm tra môi trường demo
 
 `core-db-init` phải ở trạng thái `Exited (0)`. Các service còn lại phải `healthy`.

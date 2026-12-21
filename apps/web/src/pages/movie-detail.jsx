@@ -216,6 +216,8 @@ export function Component() {
 
   const isEnded = movie.status === "ended";
   const detailShowtimesUrl = `/showtimes?movieId=${encodeURIComponent(movie.id)}`;
+  const trailerUrl = movie.trailerUrl ?? "";
+  const trailer = URL.canParse(trailerUrl) ? new URL(trailerUrl) : null;
 
   return (
     <div className="container catalog-page movie-detail-page">
@@ -288,6 +290,11 @@ export function Component() {
                 <Link to={detailShowtimesUrl}>
                   <CalendarDays size={17} aria-hidden="true" /> Xem lịch chiếu phim này
                 </Link>
+              </Button>
+            )}
+            {trailer && ["https:", "http:"].includes(trailer.protocol) && (
+              <Button asChild variant="outline">
+                <a href={trailer.href} target="_blank" rel="noopener noreferrer">Xem trailer</a>
               </Button>
             )}
             <Button asChild variant={isEnded ? "default" : "outline"}>

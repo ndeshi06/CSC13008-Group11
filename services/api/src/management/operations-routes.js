@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID  } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { authorize, scopeToCinema } from '../auth/authorization.js';
@@ -248,6 +248,13 @@ export function registerOperationsRoutes(api, {
       }
 
       await trx('bookings').where({ id: bookingId }).update({ status: 'cancelled' });
+
+      await trx('notification_outbox').insert({
+        event_id: randomUUID(),
+        booking_id: bookingId,
+        event_type: 'booking-cancelled',
+      }).onConflict(['booking_id', 'event_type']).ignore();
+
       await trx('showtime_seats').where({ booking_id: bookingId }).update({ booking_id: null });
       await trx('core_payment_sessions').where({ booking_id: bookingId, status: 'pending' })
         .update({ status: 'expired', updated_at: now });

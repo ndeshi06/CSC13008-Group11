@@ -118,17 +118,8 @@ test("scopes combos to the screening cinema and reuses the payment idempotency k
     paymentStatus = "pending";
     return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: currentSessionId, status: "pending", amount: 80_000, currency: "VND" }) });
   });
-  await page.route(`**/api/v1/bookings/${bookingId}/payment-sessions/${sessionId}/simulate`, (route) => {
-    paymentStatus = "failed";
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: sessionId, status: "failed", amount: 80_000, currency: "VND" }) });
-  });
   await page.route(`**/api/v1/bookings/${bookingId}/payment-sessions/*`, (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/simulate")) {
-      paymentStatus = "failed";
-      const id = path.split("/").at(-2);
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id, status: "failed", amount: 80_000, currency: "VND" }) });
-    }
     const id = path.split("/").at(-1);
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id, status: paymentStatus, amount: 80_000, currency: "VND" }) });
   });
@@ -156,18 +147,23 @@ test("scopes combos to the screening cinema and reuses the payment idempotency k
   });
   expect(storedPaymentAttempt).toContain(paymentKeys[0]);
   expect(storedPaymentAttempt).not.toContain("e2e-guest-token");
+
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
   await expect(page.getByRole("heading", { name: "Theo dõi & xác nhận thanh toán" })).toBeVisible();
   await expect(page.getByText("Đang chờ thanh toán", { exact: true }).first()).toBeVisible();
+
   expect(paymentKeys).toHaveLength(2);
   expect(paymentKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);
   expect(paymentKeys[1]).toBe(paymentKeys[0]);
-  await page.getByRole("button", { name: "Mô phỏng thanh toán thất bại" }).click();
-  await expect(page.getByRole("heading", { name: "Thanh toán không thành công" })).toBeVisible();
-  await page.getByRole("button", { name: "Tạo phiên thanh toán mới" }).click();
-  await expect(page.getByText("Đang chờ thanh toán", { exact: true }).first()).toBeVisible();
-  expect(paymentKeys).toHaveLength(3);
-  expect(paymentKeys[2]).not.toBe(paymentKeys[1]);
+
+  // Phiên vẫn pending nên không được tạo thêm phiên thanh toán.
+  await expect(
+    page.getByRole("button", { name: "Tạo phiên thanh toán mới" }),
+  ).toHaveCount(0);
+
+  expect(paymentKeys).toHaveLength(2);
+  expect(paymentKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(paymentKeys[1]).toBe(paymentKeys[0]);
 });
 
 test("renders API seat statuses, toggles multiple & couple seats, blocks unavailable seats and holds with Idempotency-Key", async ({

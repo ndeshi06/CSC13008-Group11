@@ -21,8 +21,9 @@
     "test:web": "npm run test --workspace @cinema/web",
     "test:e2e": "playwright test",
     "contract:lint": "redocly lint docs/api/openapi.json docs/api/payment-openapi.json docs/api/notification-openapi.json",
-    "test:api": "npm run test:api --workspace @cinema/api && node --test services/api/test/seat-rules.test.js services/payment/test/health.test.js services/payment/test/payment-service.test.js services/notification/test/health.test.js",
+    "test:api": "npm run test:api --workspace @cinema/api && node --test services/api/test/seat-rules.test.js services/payment/test/health.test.js services/payment/test/payment-service.test.js services/payment/test/sepay-ipn-route.test.js services/notification/test/health.test.js",
     "test:db": "node --test services/api/test/database.test.js",
+    "test:db:demo": "node --test services/api/test/demo-dataset.test.js",
     "test:e2e:integration": "playwright test --config=playwright.integration.config.js"
   },
   "devDependencies": {

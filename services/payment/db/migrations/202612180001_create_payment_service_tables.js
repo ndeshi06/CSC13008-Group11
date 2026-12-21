@@ -20,7 +20,7 @@ export async function up(db) {
     table.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
     table.timestamp('expires_at', { useTz: true }).notNullable();
     table.check('octet_length(key_hash) = 32 and octet_length(request_hash) = 32');
-    table.check("operation in ('create', 'simulate')");
+    table.check("operation = 'create'");
     table.index('expires_at');
   });
   await db.schema.createTable('payment_webhook_outbox', (table) => {

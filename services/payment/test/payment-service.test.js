@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { paymentWebhookSchema } from '../../api/src/internal/payment-webhook.js';
 import { expirePaymentSessions } from '../src/payment-service.js';
+import { processSePayIpn } from '../src/payment-service.js';
 
 function expiredSessionDatabase() {
   const session = {
@@ -45,4 +46,253 @@ test('expirePaymentSessions enqueues a Core-compatible expired webhook event', a
   assert.equal(outbox[0].payload.status, 'expired');
   assert.equal(outbox[0].payload.paymentSessionId, session.id);
   assert.equal(outbox[0].payload.bookingId, session.booking_id);
+});
+
+function sepayPayload(overrides = {}) {
+  return {
+    notification_type: 'ORDER_PAID',
+    order: {
+      order_invoice_number: 'INV-TEST-001',
+      order_status: 'CAPTURED',
+      order_amount: 125000,
+      order_currency: 'VND',
+      ...overrides.order,
+    },
+    transaction: {
+      transaction_id: 'TX-TEST-001',
+      transaction_status: 'APPROVED',
+      transaction_type: 'PAYMENT',
+      transaction_amount: 125000,
+      transaction_currency: 'VND',
+      ...overrides.transaction,
+    },
+  };
+}
+
+function ipnDatabase({
+  sessions,
+  initialOutbox = [],
+} = {}) {
+  const rows = sessions ?? [{
+    id: randomUUID(),
+    booking_id: randomUUID(),
+    status: 'pending',
+    amount: 125000,
+    currency: 'VND',
+    expires_at: new Date(Date.now() + 60_000),
+    sepay_order_invoice_number: 'INV-TEST-001',
+    sepay_transaction_id: null,
+  }];
+
+  const outbox = [...initialOutbox];
+
+  const trx = (table) => {
+    const filters = [];
+    let updateValues = null;
+
+    const query = {
+      where(condition, operator, value) {
+        if (typeof condition === 'object') {
+          for (const [key, expected] of Object.entries(condition)) {
+            filters.push((row) => row[key] === expected);
+          }
+        } else {
+          filters.push((row) => {
+            if (operator === '<=') return row[condition] <= value;
+            return row[condition] === operator;
+          });
+        }
+        return query;
+      },
+
+      forUpdate() {
+        return query;
+      },
+
+      first() {
+        return Promise.resolve(
+          (table === 'payment_sessions' ? rows : outbox)
+            .find((row) => filters.every((filter) => filter(row))) ?? undefined
+        );
+      },
+
+      update(values) {
+        updateValues = values;
+        return query;
+      },
+
+      returning() {
+        const target = table === 'payment_sessions' ? rows : outbox;
+        const matched = target.filter((row) =>
+          filters.every((filter) => filter(row))
+        );
+
+        for (const row of matched) {
+          Object.assign(row, updateValues);
+        }
+
+        return Promise.resolve(matched.map((row) => ({ ...row })));
+      },
+
+      insert(row) {
+        outbox.push(row);
+        return Promise.resolve([row]);
+      },
+    };
+
+    return query;
+  };
+
+  return {
+    db: {
+      transaction: (callback) => callback(trx),
+    },
+    sessions: rows,
+    outbox,
+  };
+}
+
+test('processSePayIpn rejects unsupported order status', async () => {
+  const { db } = ipnDatabase();
+
+  await assert.rejects(
+    processSePayIpn(db, sepayPayload({
+      order: { order_status: 'PENDING' },
+    })),
+    { code: 'INVALID_SEPAY_PAYMENT' }
+  );
+});
+
+test('processSePayIpn rejects unsupported transaction status', async () => {
+  const { db } = ipnDatabase();
+
+  await assert.rejects(
+    processSePayIpn(db, sepayPayload({
+      transaction: { transaction_status: 'PENDING' },
+    })),
+    { code: 'INVALID_SEPAY_PAYMENT' }
+  );
+});
+
+test('processSePayIpn rejects mismatched transaction amount', async () => {
+  const { db } = ipnDatabase();
+
+  await assert.rejects(
+    processSePayIpn(db, sepayPayload({
+      transaction: { transaction_amount: 100000 },
+    })),
+    { code: 'INVALID_SEPAY_PAYMENT' }
+  );
+});
+
+test('processSePayIpn rejects payment session amount mismatch', async () => {
+  const { db } = ipnDatabase({
+    sessions: [{
+      id: randomUUID(),
+      booking_id: randomUUID(),
+      status: 'pending',
+      amount: 100000,
+      currency: 'VND',
+      expires_at: new Date(Date.now() + 60_000),
+      sepay_order_invoice_number: 'INV-TEST-001',
+      sepay_transaction_id: null,
+    }],
+  });
+
+  await assert.rejects(
+    processSePayIpn(db, sepayPayload()),
+    { code: 'PAYMENT_AMOUNT_MISMATCH' }
+  );
+});
+
+test('processSePayIpn recognizes duplicate transaction for same session', async () => {
+  const session = {
+    id: randomUUID(),
+    booking_id: randomUUID(),
+    status: 'succeeded',
+    amount: 125000,
+    currency: 'VND',
+    expires_at: new Date(Date.now() + 60_000),
+    sepay_order_invoice_number: 'INV-TEST-001',
+    sepay_transaction_id: 'TX-TEST-001',
+  };
+
+  const { db, outbox } = ipnDatabase({ sessions: [session] });
+
+  const result = await processSePayIpn(db, sepayPayload());
+
+  assert.deepEqual(result, { duplicate: true });
+  assert.equal(outbox.length, 0);
+});
+
+test('processSePayIpn rejects transaction assigned to another session', async () => {
+  const sessions = [
+    {
+      id: randomUUID(),
+      booking_id: randomUUID(),
+      status: 'pending',
+      amount: 125000,
+      currency: 'VND',
+      expires_at: new Date(Date.now() + 60_000),
+      sepay_order_invoice_number: 'INV-TEST-001',
+      sepay_transaction_id: null,
+    },
+    {
+      id: randomUUID(),
+      booking_id: randomUUID(),
+      status: 'succeeded',
+      amount: 125000,
+      currency: 'VND',
+      expires_at: new Date(Date.now() + 60_000),
+      sepay_order_invoice_number: 'INV-TEST-002',
+      sepay_transaction_id: 'TX-TEST-001',
+    },
+  ];
+
+  const { db } = ipnDatabase({ sessions });
+
+  await assert.rejects(
+    processSePayIpn(db, sepayPayload()),
+    { code: 'SEPAY_TRANSACTION_CONFLICT' }
+  );
+});
+
+test('processSePayIpn rejects expired payment session', async () => {
+  const { db } = ipnDatabase({
+    sessions: [{
+      id: randomUUID(),
+      booking_id: randomUUID(),
+      status: 'pending',
+      amount: 125000,
+      currency: 'VND',
+      expires_at: new Date(Date.now() - 60_000),
+      sepay_order_invoice_number: 'INV-TEST-001',
+      sepay_transaction_id: null,
+    }],
+  });
+
+  await assert.rejects(
+    processSePayIpn(db, sepayPayload()),
+    { code: 'PAYMENT_SESSION_EXPIRED' }
+  );
+});
+
+test('processSePayIpn updates session and enqueues Core-compatible webhook', async () => {
+  const { db, sessions, outbox } = ipnDatabase();
+
+  const result = await processSePayIpn(db, sepayPayload());
+
+  assert.deepEqual(result, { received: true });
+  assert.equal(sessions[0].status, 'succeeded');
+  assert.equal(sessions[0].sepay_transaction_id, 'TX-TEST-001');
+
+  assert.equal(outbox.length, 1);
+  assert.deepEqual(
+    paymentWebhookSchema.parse(outbox[0].payload),
+    outbox[0].payload
+  );
+
+  assert.equal(outbox[0].payload.status, 'succeeded');
+  assert.equal(outbox[0].payload.paymentSessionId, sessions[0].id);
+  assert.equal(outbox[0].payload.bookingId, sessions[0].booking_id);
 });

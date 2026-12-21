@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button } from "../components/ui/button";
-import { createBookingPayment, fetchBooking, fetchBookingPayment, fetchBookingTickets, fetchCombos, fetchSeatMap, getPaymentIdempotencyKey, getPaymentSucceededAt, simulateBookingPayment, storePaymentSucceededAt, updateBooking } from "../lib/api";
+import { createBookingPayment, fetchBooking, fetchBookingPayment, fetchBookingTickets, fetchCombos, fetchSeatMap, getPaymentIdempotencyKey, getPaymentSucceededAt, storePaymentSucceededAt, updateBooking } from "../lib/api";
 import { getPaymentPollingPlan, isUnrecoverableBookingAccessError } from "../lib/payment-flow";
 import { useAuth } from "../state/auth-context";
 import { useBooking } from "../state/booking-store";
@@ -105,11 +105,6 @@ export function PaymentPage() {
     setError("");
     create.mutate(key);
   }
-  const simulate = useMutation({
-    mutationFn: (outcome) => simulateBookingPayment(booking.id, payment.id, outcome, guestToken),
-    onSuccess: recordPaymentResult,
-    onError: (e) => setError(e.message),
-  });
   const initialPlan = getPaymentPollingPlan({
     booking: cachedBookingQuery?.data ?? booking,
     payment: cachedPaymentQuery?.data ?? payment,
@@ -195,7 +190,6 @@ export function PaymentPage() {
     {pollPlan.bookingExpired && <p role="alert" className="form-alert">Phiên giữ ghế đã hết hạn. Hãy chọn ghế và tạo lượt đặt mới.</p>}
     {pollPlan.accessLost && <p role="alert" className="form-alert">Không còn quyền truy cập booking hoặc phiên thanh toán này. Hãy đăng nhập lại hoặc tra cứu booking bằng mã đặt chỗ.</p>}
     {!currentPayment ? <><Button disabled={create.isPending || !canStartPayment} onClick={() => startPayment()}>{create.isPending ? "Đang tạo phiên…" : create.isError ? "Thử tạo phiên lại" : "Tạo phiên thanh toán"}</Button>{authStatus === "checking" && !guestToken && <p role="status">Đang khôi phục phiên đăng nhập…</p>}{!guestToken && authStatus === "anonymous" && <p role="alert" className="form-alert">Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục thanh toán.</p>}{create.isError && <p role="alert" className="form-alert">{error || create.error.message}</p>}</> : <div className="auth-form"><p>Trạng thái thanh toán: <strong>{currentPayment.status}</strong></p><p>Trạng thái booking: <strong>{currentBooking?.status ?? booking.status}</strong></p>
-      {currentPayment.status === "pending" && pollPlan.canContinuePayment && <div className="workspace-actions"><Button disabled={simulate.isPending} onClick={() => simulate.mutate("succeeded")}>Mô phỏng thanh toán thành công</Button><Button variant="outline" disabled={simulate.isPending} onClick={() => simulate.mutate("failed")}>Mô phỏng thất bại</Button></div>}
       {currentPayment.status === "succeeded" && currentBooking?.status !== "confirmed" && !pollPlan.confirmationTimedOut && <p role="status">Đang chờ Core API xác minh webhook và tạo vé…</p>}
       {pollPlan.confirmationTimedOut && <><p role="status">Thanh toán đã được ghi nhận và đang chờ Core API xác minh. Bạn có thể tra cứu lại trạng thái.</p><Button disabled={bookingQuery.isFetching || paymentQuery.isFetching} onClick={lookupStatusAgain}>Tra cứu lại trạng thái</Button></>}
       {currentPayment.status === "failed" && !pollPlan.bookingExpired && !pollPlan.terminalBooking && !pollPlan.accessLost && <Button disabled={create.isPending} onClick={() => { setPayment(null); startPayment({ rotate: true }); }}>{create.isPending ? "Đang tạo phiên…" : "Thử thanh toán lại"}</Button>}
