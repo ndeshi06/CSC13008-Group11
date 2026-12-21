@@ -11,8 +11,10 @@ import {
   Ticket,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { FeaturedMoviesCarousel } from "../components/movies/featured-movies-carousel";
 import { fetchAllCinemas, fetchAllMovies, fetchShowtimes } from "../lib/api";
 import {
+  filterCustomerMovies,
   formatDuration,
   formatReleaseDate,
   getMovieStatusLabel,
@@ -28,8 +30,7 @@ import {
 
 const MOVIE_TABS = [
   { id: "now_showing", label: "Đang chiếu" },
-  { id: "coming_soon", label: "Sắp chiếu" },
-  { id: "all", label: "Tất cả phim" },
+  { id: "coming_soon", label: "Sắp chiếu (7 ngày tới)" },
 ];
 
 function HomePoster({ src, title }) {
@@ -60,7 +61,7 @@ function HomePoster({ src, title }) {
 export function Component() {
   const navigate = useNavigate();
 
-  // Quick booking bar state (CGV / Galaxy style)
+  // Quick booking bar state
   const [quickMovieId, setQuickMovieId] = useState("");
   const [quickCinemaId, setQuickCinemaId] = useState("");
   const [quickShowtimeId, setQuickShowtimeId] = useState("");
@@ -100,7 +101,11 @@ export function Component() {
     retry: false,
   });
 
-  const movies = useMemo(() => moviesQuery.data ?? [], [moviesQuery.data]);
+  const allMovies = useMemo(() => moviesQuery.data ?? [], [moviesQuery.data]);
+  const customerMovies = useMemo(
+    () => filterCustomerMovies(allMovies, { days: 7 }),
+    [allMovies],
+  );
   const cinemas = useMemo(
     () => (Array.isArray(cinemasQuery.data) ? cinemasQuery.data : []),
     [cinemasQuery.data],
@@ -111,33 +116,31 @@ export function Component() {
   );
 
   const moviesById = useMemo(
-    () => new Map(movies.map((movie) => [movie.id, movie])),
-    [movies],
+    () => new Map(allMovies.map((movie) => [movie.id, movie])),
+    [allMovies],
   );
   const cinemasById = useMemo(
     () => new Map(cinemas.map((cinema) => [cinema.id, cinema])),
     [cinemas],
   );
 
-  const activeMovies = useMemo(
-    () => movies.filter((movie) => movie.status !== "ended"),
-    [movies],
-  );
+  const featuredMovies = useMemo(() => {
+    const nowShowing = customerMovies.filter((m) => m.status === "now_showing");
+    const comingSoon = customerMovies.filter((m) => m.status === "coming_soon");
+    return [...nowShowing, ...comingSoon].slice(0, 6);
+  }, [customerMovies]);
 
   const tabCounts = useMemo(
     () => ({
-      now_showing: movies.filter((m) => m.status === "now_showing").length,
-      coming_soon: movies.filter((m) => m.status === "coming_soon").length,
-      all: movies.length,
+      now_showing: customerMovies.filter((m) => m.status === "now_showing").length,
+      coming_soon: customerMovies.filter((m) => m.status === "coming_soon").length,
     }),
-    [movies],
+    [customerMovies],
   );
 
   const displayedMovies = useMemo(() => {
-    if (movieTab === "all") return movies.slice(0, 8);
-    const filtered = movies.filter((movie) => movie.status === movieTab);
-    return filtered.slice(0, 8);
-  }, [movies, movieTab]);
+    return customerMovies.filter((movie) => movie.status === movieTab).slice(0, 8);
+  }, [customerMovies, movieTab]);
 
   // Quick booking dropdown options
   const quickShowtimeOptions = useMemo(() => {
@@ -276,7 +279,7 @@ export function Component() {
               }}
             >
               <option value="">Tất cả phim đang mở bán</option>
-              {activeMovies.map((movie) => (
+              {customerMovies.map((movie) => (
                 <option key={movie.id} value={movie.id}>
                   {movie.title} ({movie.ageRating})
                 </option>
@@ -334,12 +337,17 @@ export function Component() {
         </form>
       </section>
 
-      {/* Section 1: Phim Đang Chiếu / Sắp Chiếu (MoMo & CGV Movie Shelf) */}
+      {/* Section 1: Phim nổi bật (Auto-sliding every 3.5s, click to jump straight to booking) */}
+      {!moviesQuery.isPending && featuredMovies.length > 0 && (
+        <FeaturedMoviesCarousel movies={featuredMovies} heading="Phim nổi bật" />
+      )}
+
+      {/* Section 2: Phim hay đang chiếu & Sắp chiếu 7 ngày tới */}
       <section className="home-section" aria-labelledby="home-movies-heading">
         <div className="home-section-header">
           <div className="home-section-title-group">
             <h2 id="home-movies-heading" className="cinema-heading-bar">
-              Phim tại rạp
+              Phim hay đang chiếu
             </h2>
             <div className="home-tabs" role="tablist" aria-label="Phân loại phim">
               {MOVIE_TABS.map((tab) => {
@@ -354,7 +362,7 @@ export function Component() {
                     onClick={() => setMovieTab(tab.id)}
                   >
                     {tab.label}
-                    {movies.length > 0 && (
+                    {customerMovies.length > 0 && (
                       <span className="home-tab-count">{tabCounts[tab.id]}</span>
                     )}
                   </button>
@@ -363,7 +371,7 @@ export function Component() {
             </div>
           </div>
           <Link to="/movies" className="home-more-link">
-            Xem tất cả phim <ArrowRight size={15} aria-hidden="true" />
+            Xem tất cả <ArrowRight size={15} aria-hidden="true" />
           </Link>
         </div>
 
@@ -389,71 +397,66 @@ export function Component() {
           </div>
         ) : (
           <div className="movie-grid">
-            {displayedMovies.map((movie) => {
-              const isEnded = movie.status === "ended";
-              return (
-                <article key={movie.id} className="movie-card">
-                  <Link
-                    to={`/movies/${movie.id}`}
-                    className="movie-card-poster-link"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                  >
-                    <div className="movie-poster-frame">
-                      <HomePoster src={movie.posterUrl} title={movie.title} />
-                      <span
-                        className="movie-age-badge"
-                        data-age={movie.ageRating}
-                        aria-label={`Phân loại độ tuổi ${movie.ageRating}`}
-                      >
-                        {movie.ageRating}
-                      </span>
-                    </div>
-                  </Link>
-                  <div className="movie-card-body">
-                    <div className="movie-meta-row">
-                      <span className={`movie-status-pill status-${movie.status}`}>
-                        {getMovieStatusLabel(movie.status)}
-                      </span>
-                      <span className="movie-duration">
-                        <Clock size={13} aria-hidden="true" />
-                        {formatDuration(movie.durationMinutes)}
-                      </span>
-                    </div>
-
-                    <h3 className="movie-card-title">
-                      <Link to={`/movies/${movie.id}`}>{movie.title}</Link>
-                    </h3>
-
-                    {movie.genres?.length > 0 && (
-                      <p className="movie-genres">{movie.genres.join(" · ")}</p>
-                    )}
-
-                    <p className="movie-release">
-                      Khởi chiếu: {formatReleaseDate(movie.releaseDate)}
-                    </p>
-
-                    <div className={`movie-card-actions${isEnded ? " is-single" : ""}`}>
-                      <Button asChild variant="outline" size="sm" className="movie-card-btn">
-                        <Link to={`/movies/${movie.id}`}>Chi tiết</Link>
-                      </Button>
-                      {!isEnded && (
-                        <Button asChild size="sm" className="movie-card-btn">
-                          <Link to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}>
-                            <Ticket size={14} aria-hidden="true" /> Đặt vé
-                          </Link>
-                        </Button>
-                      )}
-                    </div>
+            {displayedMovies.map((movie) => (
+              <article key={movie.id} className="movie-card">
+                <Link
+                  to={`/movies/${movie.id}`}
+                  className="movie-card-poster-link"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                >
+                  <div className="movie-poster-frame">
+                    <HomePoster src={movie.posterUrl} title={movie.title} />
+                    <span
+                      className="movie-age-badge"
+                      data-age={movie.ageRating}
+                      aria-label={`Phân loại độ tuổi ${movie.ageRating}`}
+                    >
+                      {movie.ageRating}
+                    </span>
                   </div>
-                </article>
-              );
-            })}
+                </Link>
+                <div className="movie-card-body">
+                  <div className="movie-meta-row">
+                    <span className={`movie-status-pill status-${movie.status}`}>
+                      {getMovieStatusLabel(movie.status)}
+                    </span>
+                    <span className="movie-duration">
+                      <Clock size={13} aria-hidden="true" />
+                      {formatDuration(movie.durationMinutes)}
+                    </span>
+                  </div>
+
+                  <h3 className="movie-card-title">
+                    <Link to={`/movies/${movie.id}`}>{movie.title}</Link>
+                  </h3>
+
+                  {movie.genres?.length > 0 && (
+                    <p className="movie-genres">{movie.genres.join(" · ")}</p>
+                  )}
+
+                  <p className="movie-release">
+                    Khởi chiếu: {formatReleaseDate(movie.releaseDate)}
+                  </p>
+
+                  <div className="movie-card-actions">
+                    <Button asChild variant="outline" size="sm" className="movie-card-btn">
+                      <Link to={`/movies/${movie.id}`}>Chi tiết</Link>
+                    </Button>
+                    <Button asChild size="sm" className="movie-card-btn">
+                      <Link to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}>
+                        <Ticket size={14} aria-hidden="true" /> Đặt vé
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </section>
 
-      {/* Section 2: MoMo Cinema-style 2-Column Showtime Schedule */}
+      {/* Section 3: MoMo Cinema-style 2-Column Showtime Schedule */}
       <section className="home-section" aria-labelledby="home-schedule-heading">
         <div className="home-section-header">
           <h2 id="home-schedule-heading" className="cinema-heading-bar">
@@ -465,7 +468,6 @@ export function Component() {
         </div>
 
         <div className="momo-schedule-shell">
-          {/* Left: Cinema selector */}
           <aside className="momo-cinema-list" aria-label="Chọn cụm rạp">
             <div className="momo-cinema-list-header">Hệ thống rạp ({cinemas.length})</div>
             <button
@@ -504,7 +506,6 @@ export function Component() {
             })}
           </aside>
 
-          {/* Right: Date tabs + Showtimes grouped by movie & format */}
           <div className="momo-schedule-content">
             <div className="date-strip momo-date-strip" role="group" aria-label="Chọn ngày chiếu">
               <button

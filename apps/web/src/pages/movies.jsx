@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,32 +11,33 @@ import {
   Film,
   RotateCcw,
   Search,
+  Ticket,
   X,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
-import { fetchMovies } from "../lib/api";
-import { limitCodePoints, parsePositivePage } from "../lib/validation";
+import { FeaturedMoviesCarousel } from "../components/movies/featured-movies-carousel";
+import { fetchMovies, fetchShowtimes } from "../lib/api";
+import { isLocalDate, limitCodePoints, parsePositivePage } from "../lib/validation";
 import {
-  MOVIE_SORT_OPTIONS,
   MOVIE_STATUS_OPTIONS,
+  filterCustomerMovies,
   formatDuration,
   formatReleaseDate,
   getMovieStatusLabel,
 } from "../lib/movie-format";
 
 const PAGE_SIZE = 12;
-const ALLOWED_STATUSES = new Set(["now_showing", "coming_soon", "ended"]);
-const ALLOWED_SORTS = new Set(["releaseDate", "title"]);
+const ALLOWED_STATUSES = new Set(["now_showing", "coming_soon"]);
 
 function readMovieFilters(searchParams) {
   const rawQuery = limitCodePoints((searchParams.get("q") ?? "").trim(), 100);
   const rawStatus = searchParams.get("status") ?? "";
-  const rawSort = searchParams.get("sort") ?? "releaseDate";
+  const rawDate = (searchParams.get("date") ?? "").trim();
 
   return {
     q: rawQuery,
     status: ALLOWED_STATUSES.has(rawStatus) ? rawStatus : "",
-    sort: ALLOWED_SORTS.has(rawSort) ? rawSort : "releaseDate",
+    date: isLocalDate(rawDate) ? rawDate : "",
     page: parsePositivePage(searchParams.get("page") ?? "1"),
   };
 }
@@ -75,9 +76,12 @@ function MoviePoster({ src, title }) {
   );
 }
 
-function MovieCard({ movie, catalogUrl }) {
+function MovieCard({ movie, catalogUrl, selectedDate }) {
   const detailState = { fromCatalog: catalogUrl };
   const isEnded = movie.status === "ended";
+  const showtimesHref = selectedDate
+    ? `/showtimes?movieId=${encodeURIComponent(movie.id)}&date=${encodeURIComponent(selectedDate)}`
+    : `/showtimes?movieId=${encodeURIComponent(movie.id)}`;
 
   return (
     <article className="movie-card">
@@ -126,22 +130,22 @@ function MovieCard({ movie, catalogUrl }) {
         </p>
 
         <div className={`movie-card-actions${isEnded ? " is-single" : ""}`}>
-          <Button asChild variant="outline" className="movie-card-btn">
+          <Button asChild variant="outline" size="sm" className="movie-card-btn">
             <Link
               to={`/movies/${movie.id}`}
               state={detailState}
               aria-label={`Xem chi tiết phim ${movie.title}`}
             >
-              Chi tiết <ArrowRight size={15} aria-hidden="true" />
+              Chi tiết <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </Button>
           {!isEnded && (
-            <Button asChild className="movie-card-btn">
+            <Button asChild size="sm" className="movie-card-btn">
               <Link
-                to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}
+                to={showtimesHref}
                 aria-label={`Xem lịch chiếu phim ${movie.title}`}
               >
-                <CalendarDays size={15} aria-hidden="true" /> Lịch chiếu
+                <Ticket size={14} aria-hidden="true" /> Đặt vé
               </Link>
             </Button>
           )}
@@ -175,7 +179,7 @@ export function Component() {
   const queryParams = {
     q: filters.q || undefined,
     status: filters.status || undefined,
-    sort: filters.sort,
+    sort: "releaseDate",
     page: filters.page,
     pageSize: PAGE_SIZE,
   };
@@ -183,6 +187,16 @@ export function Component() {
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["movies", queryParams],
     queryFn: ({ signal }) => fetchMovies(queryParams, { signal }),
+  });
+
+  // When user filters by screening date, fetch showtimes on that date to find screening movie IDs.
+  const dateShowtimesQuery = useQuery({
+    queryKey: ["showtimes", "movies-by-date", filters.date],
+    queryFn: ({ signal }) =>
+      fetchShowtimes({ date: filters.date, page: 1, pageSize: 100 }, { signal }),
+    enabled: Boolean(filters.date),
+    staleTime: 60_000,
+    retry: false,
   });
 
   const autocompleteParams = {
@@ -198,7 +212,11 @@ export function Component() {
     enabled: suggestionsOpen && isDebounceSettled && debouncedInput.length >= 2,
   });
 
-  const suggestions = isDebounceSettled ? (autocompleteQuery.data?.data ?? []) : [];
+  const suggestions = useMemo(() => {
+    if (!isDebounceSettled) return [];
+    return filterCustomerMovies(autocompleteQuery.data?.data ?? [], { days: 7 });
+  }, [autocompleteQuery.data, isDebounceSettled]);
+
   const showSuggestions =
     suggestionsOpen &&
     isDebounceSettled &&
@@ -216,7 +234,7 @@ export function Component() {
   function updateUrlParams(updates) {
     const next = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(updates)) {
-      if (value === undefined || value === null || value === "" || (key === "page" && value <= 1) || (key === "sort" && value === "releaseDate")) {
+      if (value === undefined || value === null || value === "" || (key === "page" && value <= 1)) {
         next.delete(key);
       } else {
         next.set(key, String(value));
@@ -245,7 +263,29 @@ export function Component() {
     setSearchParams(new URLSearchParams());
   }
 
-  const movies = data?.data ?? [];
+  const rawMovies = useMemo(() => data?.data ?? [], [data]);
+  const customerMovies = useMemo(
+    () => filterCustomerMovies(rawMovies, { days: 7 }),
+    [rawMovies],
+  );
+
+  const screeningMovieIdsOnDate = useMemo(() => {
+    if (!filters.date || !dateShowtimesQuery.data?.data) return null;
+    return new Set(dateShowtimesQuery.data.data.map((st) => st.movieId));
+  }, [filters.date, dateShowtimesQuery.data]);
+
+  const visibleMovies = useMemo(() => {
+    if (!filters.date) return customerMovies;
+    if (!screeningMovieIdsOnDate) return [];
+    return customerMovies.filter((movie) => screeningMovieIdsOnDate.has(movie.id));
+  }, [customerMovies, filters.date, screeningMovieIdsOnDate]);
+
+  const featuredMovies = useMemo(() => {
+    const nowShowing = customerMovies.filter((m) => m.status === "now_showing");
+    const comingSoon = customerMovies.filter((m) => m.status === "coming_soon");
+    return [...nowShowing, ...comingSoon].slice(0, 6);
+  }, [customerMovies]);
+
   const pagination = data?.pagination ?? {
     page: filters.page,
     pageSize: PAGE_SIZE,
@@ -253,7 +293,9 @@ export function Component() {
   };
   const totalPages = Math.max(1, Math.ceil(pagination.total / (pagination.pageSize || PAGE_SIZE)));
   const isOutOfRangePage = !isPending && !isError && pagination.total > 0 && filters.page > totalPages;
-  const hasActiveFilters = Boolean(filters.q || filters.status || filters.sort !== "releaseDate");
+  const hasActiveFilters = Boolean(filters.q || filters.status || filters.date);
+  const isLoadingResults =
+    isPending || isOutOfRangePage || (Boolean(filters.date) && dateShowtimesQuery.isPending);
 
   useEffect(() => {
     if (!isOutOfRangePage) return;
@@ -266,12 +308,19 @@ export function Component() {
     setSearchParams(next, { replace: true });
   }, [isOutOfRangePage, searchParams, setSearchParams, totalPages]);
 
+  const showFeaturedCarousel =
+    !isLoadingResults &&
+    !isError &&
+    !hasActiveFilters &&
+    filters.page === 1 &&
+    featuredMovies.length > 0;
+
   return (
     <div className="container catalog-page">
       <div className="page-heading">
         <p className="eyebrow">CINEMA / PHIM</p>
         <h1>Khám phá phim</h1>
-        <p>Tìm bộ phim yêu thích, lọc theo trạng thái chiếu và chọn ngay suất chiếu phù hợp.</p>
+        <p>Tìm nhanh theo tên phim hoặc ngày chiếu — chỉ hiển thị phim đang chiếu và sắp chiếu trong 7 ngày tới.</p>
       </div>
 
       <section className="filter-bar" aria-label="Tìm kiếm và lọc phim">
@@ -382,6 +431,17 @@ export function Component() {
           </div>
 
           <div className="filter-field">
+            <label htmlFor="movie-date">Ngày chiếu</label>
+            <input
+              id="movie-date"
+              name="date"
+              type="date"
+              value={filters.date}
+              onChange={(e) => updateUrlParams({ date: e.target.value, page: 1 })}
+            />
+          </div>
+
+          <div className="filter-field">
             <label htmlFor="movie-status">Trạng thái</label>
             <select
               id="movie-status"
@@ -390,22 +450,6 @@ export function Component() {
               onChange={(e) => updateUrlParams({ status: e.target.value, page: 1 })}
             >
               {MOVIE_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="filter-field">
-            <label htmlFor="movie-sort">Sắp xếp</label>
-            <select
-              id="movie-sort"
-              name="sort"
-              value={filters.sort}
-              onChange={(e) => updateUrlParams({ sort: e.target.value, page: 1 })}
-            >
-              {MOVIE_SORT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -424,11 +468,15 @@ export function Component() {
         </form>
       </section>
 
-      {isPending || isOutOfRangePage ? (
+      {showFeaturedCarousel && (
+        <FeaturedMoviesCarousel movies={featuredMovies} heading="Phim nổi bật" />
+      )}
+
+      {isLoadingResults ? (
         <section aria-label="Đang tải danh sách phim" role="status">
           <p className="sr-only">Đang tải danh sách phim...</p>
           <div className="movie-grid">
-            {Array.from({ length: 6 }).map((_, index) => (
+            {Array.from({ length: 8 }).map((_, index) => (
               <div key={index} className="movie-card movie-card-skeleton" aria-hidden="true">
                 <div className="skeleton-poster" />
                 <div className="movie-card-body">
@@ -447,51 +495,64 @@ export function Component() {
           </span>
           <h2>Không thể tải danh sách phim</h2>
           <p>{error?.message || "Đã xảy ra lỗi khi kết nối tới máy chủ."}</p>
-          {error?.requestId && (
-            <p className="muted">Mã tra cứu lỗi: {error.requestId}</p>
-          )}
+          {error?.requestId && <p className="muted">Mã tra cứu lỗi: {error.requestId}</p>}
           <div className="state-actions">
             <Button type="button" onClick={() => refetch()}>
               <RotateCcw size={16} aria-hidden="true" /> Thử lại
             </Button>
           </div>
         </section>
-      ) : movies.length === 0 ? (
+      ) : visibleMovies.length === 0 ? (
         <section className="state-panel" role="status">
           <span className="empty-icon">
             <Film size={28} aria-hidden="true" />
           </span>
           <h2>Không tìm thấy bộ phim phù hợp</h2>
           <p>
-            {filters.q || filters.status
-              ? "Thử đổi từ khóa hoặc xóa bộ lọc hiện tại để xem thêm phim."
-              : "Hiện chưa có bộ phim nào trong danh mục."}
+            {filters.date
+              ? `Chưa có phim nào có suất chiếu mở bán vào ngày ${formatReleaseDate(filters.date)}.`
+              : hasActiveFilters
+                ? "Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc để xem các phim đang chiếu."
+                : "Hiện chưa có phim đang chiếu hoặc sắp chiếu trong 7 ngày tới."}
           </p>
           {hasActiveFilters && (
             <div className="state-actions">
               <Button type="button" variant="outline" onClick={handleResetFilters}>
-                Xem tất cả phim
+                Xem tất cả phim đang chiếu
               </Button>
             </div>
           )}
         </section>
       ) : (
         <>
-          <div className="catalog-summary" aria-live="polite">
-            <span>
-              Hiển thị <strong>{movies.length}</strong> / <strong>{pagination.total}</strong> phim
-              {filters.q ? ` cho “${filters.q}”` : ""}
-            </span>
-            {isFetching && <span className="muted">Đang cập nhật…</span>}
+          <div className="movies-list-header">
+            <h2 className="cinema-heading-bar">
+              {filters.date
+                ? `Phim có suất chiếu ngày ${formatReleaseDate(filters.date)}`
+                : filters.status === "coming_soon"
+                  ? "Phim sắp chiếu trong 7 ngày tới"
+                  : "Phim hay đang chiếu"}
+            </h2>
+            <div className="catalog-summary" aria-live="polite">
+              <span>
+                Hiển thị <strong>{visibleMovies.length}</strong> phim
+              </span>
+              {isFetching && <span className="muted">Đang cập nhật…</span>}
+            </div>
           </div>
 
-          <section aria-label="Danh sách phim" className="movie-grid">
-            {movies.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} catalogUrl={catalogUrl} />
+          <section className="movie-grid" aria-label="Danh sách phim">
+            {visibleMovies.map((movie) => (
+              <MovieCard
+                key={movie.id}
+                movie={movie}
+                catalogUrl={catalogUrl}
+                selectedDate={filters.date}
+              />
             ))}
           </section>
 
-          {totalPages > 1 && (
+          {!filters.date && totalPages > 1 && (
             <nav className="pagination-bar" aria-label="Phân trang danh sách phim">
               <Button
                 type="button"

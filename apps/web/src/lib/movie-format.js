@@ -1,8 +1,7 @@
 export const MOVIE_STATUS_OPTIONS = [
-  { value: "", label: "Tất cả trạng thái" },
+  { value: "", label: "Đang chiếu & sắp chiếu (7 ngày)" },
   { value: "now_showing", label: "Đang chiếu" },
-  { value: "coming_soon", label: "Sắp chiếu" },
-  { value: "ended", label: "Đã kết thúc" },
+  { value: "coming_soon", label: "Sắp chiếu (7 ngày tới)" },
 ];
 
 export const MOVIE_SORT_OPTIONS = [
@@ -51,4 +50,36 @@ export function formatReleaseDate(dateString) {
 export function formatDuration(minutes) {
   if (!Number.isFinite(minutes) || minutes <= 0) return "Đang cập nhật";
   return `${minutes} phút`;
+}
+
+const vnIsoDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+
+export function getTodayVietnamDateKey() {
+  return vnIsoDateFormatter.format(new Date());
+}
+
+export function isComingSoonWithinDays(releaseDate, days = 7, todayKey = getTodayVietnamDateKey()) {
+  if (!releaseDate) return true;
+  const releaseMs = Date.parse(`${releaseDate}T12:00:00Z`);
+  const todayMs = Date.parse(`${todayKey}T12:00:00Z`);
+  if (Number.isNaN(releaseMs) || Number.isNaN(todayMs)) return true;
+  const diffDays = (releaseMs - todayMs) / 86_400_000;
+  return diffDays <= days;
+}
+
+export function filterCustomerMovies(movies, { days = 7, todayKey = getTodayVietnamDateKey() } = {}) {
+  if (!Array.isArray(movies)) return [];
+  return movies.filter((movie) => {
+    if (!movie || movie.status === "ended") return false;
+    if (movie.status === "now_showing") return true;
+    if (movie.status === "coming_soon") {
+      return isComingSoonWithinDays(movie.releaseDate, days, todayKey);
+    }
+    return false;
+  });
 }
