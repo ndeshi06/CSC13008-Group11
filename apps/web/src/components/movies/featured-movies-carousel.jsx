@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ChevronLeft, ChevronRight, Clock, Film, Ticket } from "lucide-react";
 import { formatDuration, getMovieStatusLabel } from "../../lib/movie-format";
+
+const BUFFER = 2;
 
 function CarouselPoster({ src, title }) {
   const [failed, setFailed] = useState(false);
@@ -9,7 +11,7 @@ function CarouselPoster({ src, title }) {
   if (!src || failed) {
     return (
       <div className="featured-poster-fallback" aria-hidden="true">
-        <Film size={34} aria-hidden="true" />
+        <Film size={32} aria-hidden="true" />
         <span>{title}</span>
       </div>
     );
@@ -22,24 +24,55 @@ function CarouselPoster({ src, title }) {
       width={600}
       height={900}
       className="featured-poster-img"
+      draggable={false}
       onError={() => setFailed(true)}
     />
   );
 }
 
-export function FeaturedMoviesCarousel({
-  movies = [],
-  heading = "Phim nổi bật",
-  intervalMs = 3500,
-}) {
-  const [rawIndex, setRawIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-
+function FeaturedCarouselInner({ movies, heading, intervalMs }) {
   const count = movies.length;
-  const activeIndex = count > 0 ? ((rawIndex % count) + count) % count : 0;
+  const isLoopable = count > 1;
+  const [trackIndex, setTrackIndex] = useState(isLoopable ? BUFFER : 0);
+  const [animated, setAnimated] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const rafRef = useRef(0);
+  const touchStartX = useRef(null);
+
+  // Build circular slide strip with 2 clones on each side so left/right neighbors always peek smoothly.
+  const slides = useMemo(() => {
+    if (!isLoopable) {
+      return movies.map((movie, realIndex) => ({
+        key: `real-${movie.id}`,
+        movie,
+        realIndex,
+      }));
+    }
+    const list = [];
+    for (let i = -BUFFER; i < count + BUFFER; i += 1) {
+      const realIndex = ((i % count) + count) % count;
+      const movie = movies[realIndex];
+      list.push({
+        key: `slot-${i}-${movie.id}`,
+        movie,
+        realIndex,
+      });
+    }
+    return list;
+  }, [movies, count, isLoopable]);
+
+  const activeRealIndex = isLoopable
+    ? (((trackIndex - BUFFER) % count) + count) % count
+    : 0;
 
   useEffect(() => {
-    if (count <= 1 || paused) return undefined;
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isLoopable || paused) return undefined;
     if (
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -47,25 +80,71 @@ export function FeaturedMoviesCarousel({
       return undefined;
     }
     const timer = setInterval(() => {
-      setRawIndex((prev) => (prev + 1) % count);
+      setAnimated(true);
+      setTrackIndex((prev) => {
+        if (prev >= BUFFER + count) return BUFFER + 1;
+        return prev + 1;
+      });
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [count, paused, intervalMs]);
+  }, [isLoopable, paused, intervalMs, count]);
 
-  if (count === 0) return null;
-
-  const prevIndex = (activeIndex - 1 + count) % count;
-  const nextIndex = (activeIndex + 1) % count;
-  const activeMovie = movies[activeIndex];
-  const prevMovie = count > 1 ? movies[prevIndex] : null;
-  const nextMovie = count > 1 ? movies[nextIndex] : null;
-
-  function handlePrev() {
-    setRawIndex((prev) => (prev - 1 + count) % count);
+  function reenableAnimationNextFrame() {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = requestAnimationFrame(() => {
+        setAnimated(true);
+      });
+    });
   }
 
-  function handleNext() {
-    setRawIndex((prev) => (prev + 1) % count);
+  function handleTransitionEnd(event) {
+    if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+    if (!isLoopable) return;
+
+    if (trackIndex >= BUFFER + count) {
+      setAnimated(false);
+      setTrackIndex(BUFFER + ((trackIndex - BUFFER) % count));
+      reenableAnimationNextFrame();
+    } else if (trackIndex < BUFFER) {
+      setAnimated(false);
+      setTrackIndex(BUFFER + (((trackIndex - BUFFER) % count) + count) % count);
+      reenableAnimationNextFrame();
+    }
+  }
+
+  function stepBy(delta) {
+    if (!isLoopable) return;
+    setAnimated(true);
+    setTrackIndex((prev) => {
+      const next = prev + delta;
+      const minBound = 0;
+      const maxBound = slides.length - 1;
+      return Math.min(maxBound, Math.max(minBound, next));
+    });
+  }
+
+  function jumpToRealIndex(targetRealIndex) {
+    if (!isLoopable) return;
+    setAnimated(true);
+    setTrackIndex(BUFFER + targetRealIndex);
+  }
+
+  function handleTouchStart(event) {
+    touchStartX.current = event.touches[0]?.clientX ?? null;
+    setPaused(true);
+  }
+
+  function handleTouchEnd(event) {
+    const startX = touchStartX.current;
+    touchStartX.current = null;
+    setPaused(false);
+    if (startX === null) return;
+    const endX = event.changedTouches[0]?.clientX ?? startX;
+    const diff = startX - endX;
+    if (Math.abs(diff) > 36) {
+      stepBy(diff > 0 ? 1 : -1);
+    }
   }
 
   return (
@@ -84,12 +163,12 @@ export function FeaturedMoviesCarousel({
     >
       <div className="featured-carousel-header">
         <h2 className="cinema-heading-bar">{heading}</h2>
-        {count > 1 && (
+        {isLoopable && (
           <div className="featured-carousel-controls">
             <button
               type="button"
               className="featured-nav-btn"
-              onClick={handlePrev}
+              onClick={() => stepBy(-1)}
               aria-label="Phim nổi bật trước"
             >
               <ChevronLeft size={18} aria-hidden="true" />
@@ -97,7 +176,7 @@ export function FeaturedMoviesCarousel({
             <button
               type="button"
               className="featured-nav-btn"
-              onClick={handleNext}
+              onClick={() => stepBy(1)}
               aria-label="Phim nổi bật kế tiếp"
             >
               <ChevronRight size={18} aria-hidden="true" />
@@ -106,94 +185,96 @@ export function FeaturedMoviesCarousel({
         )}
       </div>
 
-      <div className="featured-stage">
-        {prevMovie && (
-          <button
-            type="button"
-            className="featured-side-card is-prev"
-            onClick={handlePrev}
-            aria-label={`Chuyển sang phim ${prevMovie.title}`}
-          >
-            <div className="featured-poster-wrap">
-              <CarouselPoster src={prevMovie.posterUrl} title={prevMovie.title} />
-              <span className="movie-age-badge" data-age={prevMovie.ageRating}>
-                {prevMovie.ageRating}
-              </span>
-              <span className="featured-rank" aria-hidden="true">
-                {prevIndex + 1}
-              </span>
-            </div>
-            <div className="featured-side-caption">
-              <strong>{prevMovie.title}</strong>
-              {prevMovie.genres?.length > 0 && <span>{prevMovie.genres.join(", ")}</span>}
-            </div>
-          </button>
-        )}
-
-        <Link
-          key={activeMovie.id}
-          to={`/showtimes?movieId=${encodeURIComponent(activeMovie.id)}`}
-          className="featured-center-card"
-          aria-label={`Đặt vé phim nổi bật ${activeMovie.title}`}
+      <div
+        className="featured-viewport"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        <div
+          className={`featured-track${animated ? " is-animated" : ""}`}
+          style={{ "--track-index": trackIndex }}
+          onTransitionEnd={handleTransitionEnd}
         >
-          <div className="featured-poster-wrap">
-            <CarouselPoster src={activeMovie.posterUrl} title={activeMovie.title} />
-            <span className="movie-age-badge" data-age={activeMovie.ageRating}>
-              {activeMovie.ageRating}
-            </span>
-            <span className="featured-rank" aria-hidden="true">
-              {activeIndex + 1}
-            </span>
-            <span className="featured-book-cta">
-              <Ticket size={15} aria-hidden="true" /> Đặt vé ngay
-            </span>
-          </div>
+          {slides.map((slide, slotIndex) => {
+            const { movie, realIndex } = slide;
+            const isActive = slotIndex === trackIndex;
+            const distance = Math.abs(slotIndex - trackIndex);
 
-          <div className="featured-center-info">
-            <div className="featured-center-meta">
-              <span className={`movie-status-pill status-${activeMovie.status}`}>
-                {getMovieStatusLabel(activeMovie.status)}
-              </span>
-              <span className="movie-duration">
-                <Clock size={13} aria-hidden="true" />
-                {formatDuration(activeMovie.durationMinutes)}
-              </span>
-            </div>
-            <strong className="featured-center-title">{activeMovie.title}</strong>
-            {activeMovie.genres?.length > 0 && (
-              <span className="featured-center-genres">{activeMovie.genres.join(", ")}</span>
-            )}
-          </div>
-        </Link>
-
-        {nextMovie && (
-          <button
-            type="button"
-            className="featured-side-card is-next"
-            onClick={handleNext}
-            aria-label={`Chuyển sang phim ${nextMovie.title}`}
-          >
-            <div className="featured-poster-wrap">
-              <CarouselPoster src={nextMovie.posterUrl} title={nextMovie.title} />
-              <span className="movie-age-badge" data-age={nextMovie.ageRating}>
-                {nextMovie.ageRating}
-              </span>
-              <span className="featured-rank" aria-hidden="true">
-                {nextIndex + 1}
-              </span>
-            </div>
-            <div className="featured-side-caption">
-              <strong>{nextMovie.title}</strong>
-              {nextMovie.genres?.length > 0 && <span>{nextMovie.genres.join(", ")}</span>}
-            </div>
-          </button>
-        )}
+            return (
+              <div
+                key={slide.key}
+                className={`featured-slide${isActive ? " is-active" : ""}${distance === 1 ? " is-neighbor" : ""}`}
+                aria-hidden={!isActive}
+              >
+                {isActive ? (
+                  <Link
+                    to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}
+                    className="featured-slide-card"
+                    aria-label={`Đặt vé phim nổi bật ${movie.title}`}
+                  >
+                    <div className="featured-poster-wrap">
+                      <CarouselPoster src={movie.posterUrl} title={movie.title} />
+                      <span className="movie-age-badge" data-age={movie.ageRating}>
+                        {movie.ageRating}
+                      </span>
+                      <span className="featured-rank" aria-hidden="true">
+                        {realIndex + 1}
+                      </span>
+                      <span className="featured-book-cta">
+                        <Ticket size={14} aria-hidden="true" /> Đặt vé ngay
+                      </span>
+                    </div>
+                    <div className="featured-center-info">
+                      <div className="featured-center-meta">
+                        <span className={`movie-status-pill status-${movie.status}`}>
+                          {getMovieStatusLabel(movie.status)}
+                        </span>
+                        <span className="movie-duration">
+                          <Clock size={13} aria-hidden="true" />
+                          {formatDuration(movie.durationMinutes)}
+                        </span>
+                      </div>
+                      <strong className="featured-center-title">{movie.title}</strong>
+                      {movie.genres?.length > 0 && (
+                        <span className="featured-center-genres">{movie.genres.join(", ")}</span>
+                      )}
+                    </div>
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    className="featured-slide-card featured-slide-peek"
+                    onClick={() => stepBy(slotIndex > trackIndex ? 1 : -1)}
+                    aria-label={`Xem phim ${movie.title}`}
+                  >
+                    <div className="featured-poster-wrap">
+                      <CarouselPoster src={movie.posterUrl} title={movie.title} />
+                      <span className="movie-age-badge" data-age={movie.ageRating}>
+                        {movie.ageRating}
+                      </span>
+                      <span className="featured-rank" aria-hidden="true">
+                        {realIndex + 1}
+                      </span>
+                    </div>
+                    <div className="featured-center-info">
+                      <strong className="featured-center-title">{movie.title}</strong>
+                      {movie.genres?.length > 0 && (
+                        <span className="featured-center-genres">{movie.genres.join(", ")}</span>
+                      )}
+                    </div>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {count > 1 && (
+      {isLoopable && (
         <div className="featured-dots" role="tablist" aria-label="Chọn phim nổi bật">
           {movies.map((movie, index) => {
-            const active = index === activeIndex;
+            const active = index === activeRealIndex;
             return (
               <button
                 key={movie.id}
@@ -202,12 +283,29 @@ export function FeaturedMoviesCarousel({
                 aria-selected={active}
                 aria-label={`Xem phim nổi bật ${index + 1}: ${movie.title}`}
                 className={`featured-dot${active ? " is-active" : ""}`}
-                onClick={() => setRawIndex(index)}
+                onClick={() => jumpToRealIndex(index)}
               />
             );
           })}
         </div>
       )}
     </section>
+  );
+}
+
+export function FeaturedMoviesCarousel({
+  movies = [],
+  heading = "Phim nổi bật",
+  intervalMs = 3500,
+}) {
+  if (!movies || movies.length === 0) return null;
+  const moviesKey = movies.map((m) => m.id).join(",");
+  return (
+    <FeaturedCarouselInner
+      key={moviesKey}
+      movies={movies}
+      heading={heading}
+      intervalMs={intervalMs}
+    />
   );
 }
