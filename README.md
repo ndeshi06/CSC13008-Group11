@@ -16,7 +16,7 @@ npm run dev
 ```
 
 Mở http://127.0.0.1:5173. Vite tự proxy `/api/v1` sang Core API ở
-`http://127.0.0.1:3000` (cả `dev` và `preview`) để tránh lỗi CORS ở local.
+`http://127.0.0.1:3000` cho cả `dev` và `preview`.
 `VITE_API_BASE_URL` mặc định là `/api/v1` cho tích hợp cùng origin; có thể đổi sang
 URL công khai khi triển khai. Không đặt secret trong biến `VITE_*`.
 
@@ -28,7 +28,15 @@ npm run preview
 ```
 
 `preview` phục vụ bản build ở http://127.0.0.1:4173, cần chạy `build` trước.
-Cổng bận thì Vite có thể chọn cổng kế tiếp; xem URL in trong terminal.
+Nếu cổng bận, Vite báo lỗi. Để chạy ở cổng khác, ví dụ `5174`, chạy
+`npm run dev -- --port 5174` và đặt `PUBLIC_APP_URL=http://127.0.0.1:5174` trong
+`services/api/.env` và `services/payment/.env` khi chạy các service trực tiếp.
+Khởi động lại hai service và mở đúng địa chỉ trong `PUBLIC_APP_URL`.
+Core API dùng origin này để cho phép các request qua Vite proxy. Payment Service
+dùng URL này để chuyển trình duyệt về frontend sau khi checkout qua SePay.
+
+Dùng `CORS_ORIGINS` cho các origin bổ sung, phân tách bằng dấu phẩy. Mỗi origin
+phải khớp giao thức, hostname và cổng trong trình duyệt, ví dụ `http://localhost:5174`.
 
 ## Khởi chạy Core API
 
@@ -151,11 +159,14 @@ chuỗi `\n` cho mỗi chỗ xuống dòng. Giữ `.env` và khóa riêng ngoài
 | Mailpit | [http://localhost:8025](http://localhost:8025) |
 
 Các cổng trên máy có thể đổi qua `WEB_PORT`, `CORE_API_PORT`, `CORE_DB_PORT` và
-`MAILPIT_PORT`. Dùng `localhost` để mở web với cấu hình mặc định. Nếu `.env` cũ
-đang đặt `PUBLIC_APP_URL=http://localhost:5173`, xóa giá trị này để Compose dùng
-cổng web mới. Khi bàn giao URL demo HTTPS, đặt `PUBLIC_APP_URL` thành origin đó
-để link email và chính sách origin khớp với trình duyệt. Web dùng `/api/v1` cùng
-origin. `CORS_ORIGINS` nhận thêm danh sách origin phân tách bằng dấu phẩy nếu cần.
+`MAILPIT_PORT`. Nếu để trống `PUBLIC_APP_URL` trong `.env` ở root, Compose dùng
+`http://localhost:${WEB_PORT}` cho CORS, link email và URL trở về sau khi checkout
+qua SePay. Khi dùng tên miền HTTPS hoặc chạy Vite riêng, đặt `PUBLIC_APP_URL`
+bằng địa chỉ frontend mà trình duyệt mở, ví dụ `http://127.0.0.1:5174`.
+Dùng `CORS_ORIGINS` để thêm các origin khác và `SEPAY_SUCCESS_URL` nếu cần
+chỉ định riêng URL trở về từ SePay. Nếu `.env` cũ đặt một trong hai URL về cổng
+`5173`, cập nhật giá trị hoặc để trống để dùng cổng web của Compose.
+Sau khi sửa `.env`, chạy lại `docker compose up -d --build` để áp dụng cấu hình.
 
 Payment và Notification chạy nội bộ trong Compose. Xem contract tại
 [Payment OpenAPI](docs/api/payment-openapi.json),

@@ -41,6 +41,7 @@ describe('seat map and hold routes', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('returns 503 for booking requests when the database is not configured', async () => {
@@ -100,6 +101,27 @@ describe('seat map and hold routes', () => {
     );
     expect(bookings.getSeatMap).not.toHaveBeenCalled();
     expect(bookings.createHold).not.toHaveBeenCalled();
+  });
+
+  it('allows holds from the configured frontend on port 5174 and rejects unlisted origins', async () => {
+    const origin = 'http://127.0.0.1:5174';
+    vi.stubEnv('PUBLIC_APP_URL', origin);
+    vi.stubEnv('CORS_ORIGINS', '');
+    const createHold = vi.fn().mockResolvedValue({ booking: { id: 'booking-id' } });
+    const api = makeApi({ createHold });
+
+    const preflight = await api.options('/api/v1/bookings/holds')
+      .set('Origin', origin)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type,idempotency-key');
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(origin);
+
+    const result = await hold(api, { headers: { Origin: origin } });
+    expect(result.status).toBe(201);
+    expect(result.headers['access-control-allow-origin']).toBe(origin);
+    expectError(await hold(api, { headers: { Origin: 'http://127.0.0.1:5175' } }), 403, 'ORIGIN_NOT_ALLOWED');
+    expect(createHold).toHaveBeenCalledTimes(1);
   });
 
   it('maps booking service errors to the documented HTTP statuses', async () => {
