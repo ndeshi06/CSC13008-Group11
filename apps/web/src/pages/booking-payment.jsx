@@ -162,13 +162,29 @@ export function Component() {
   const rotatedForFailedSessionIdRef = useRef(null);
   const cancelKeyRef = useRef(null);
   const errorAlertRef = useRef(null);
+  const expiryCheckSessionRef = useRef(null);
+  const isMountedRef = useRef(true);
 
-  const isPaymentSucceeded = paymentSession?.status === "succeeded";
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const activeBookingId = booking?.id ?? null;
+  const paymentSessionId = paymentSession?.id ?? null;
+  const paymentSessionStatus = paymentSession?.status ?? null;
+  const isPaymentSucceeded = paymentSessionStatus === "succeeded";
   const isGuestPaymentFlow = Boolean(guestToken);
 
-  const paymentAuthOptions = isGuestPaymentFlow
-    ? { authMode: "guest", guestToken }
-    : { authMode: "account", accessToken: accessToken || undefined };
+  const paymentAuthOptions = useMemo(
+    () =>
+      isGuestPaymentFlow
+        ? { authMode: "guest", guestToken }
+        : { authMode: "account", accessToken: accessToken || undefined },
+    [accessToken, guestToken, isGuestPaymentFlow],
+  );
 
   const handleHoldExpired = useCallback(() => {
     // Không xóa activeHold nếu cổng thanh toán đã ghi nhận succeeded.
@@ -176,8 +192,48 @@ export function Component() {
       return;
     }
 
+    // Nếu người dùng đang ở tab SePay khi countdown vừa hết, kiểm tra trạng thái
+    // cuối từ Core API trước khi đánh dấu hết hạn để không bỏ sót đơn đã confirmed.
+    if (activeBookingId && paymentSessionId && paymentSessionStatus === "pending") {
+      if (expiryCheckSessionRef.current === paymentSessionId) {
+        return;
+      }
+      expiryCheckSessionRef.current = paymentSessionId;
+
+      void fetchBooking(activeBookingId, paymentAuthOptions)
+        .then((latest) => {
+          if (!isMountedRef.current) return;
+          if (latest?.status === "confirmed") {
+            dispatch({
+              type: BOOKING_ACTIONS.SYNC_BOOKING,
+              booking: latest,
+              guestToken,
+            });
+            navigate(`/bookings/${encodeURIComponent(latest.id)}/success`, {
+              replace: true,
+            });
+            return;
+          }
+          dispatch({ type: BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD });
+        })
+        .catch(() => {
+          if (!isMountedRef.current) return;
+          dispatch({ type: BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD });
+        });
+      return;
+    }
+
     dispatch({ type: BOOKING_ACTIONS.EXPIRE_ACTIVE_HOLD });
-  }, [dispatch, isPaymentSucceeded]);
+  }, [
+    activeBookingId,
+    dispatch,
+    guestToken,
+    isPaymentSucceeded,
+    navigate,
+    paymentAuthOptions,
+    paymentSessionId,
+    paymentSessionStatus,
+  ]);
 
   const isBookingActiveForHold =
     booking?.status === "held" || booking?.status === "pending_payment";
@@ -962,14 +1018,17 @@ export function Component() {
                         <div className="payment-sim-panel">
                           <h3>Thanh toán qua SePay Sandbox</h3>
                           <p>
-                            Số tiền thanh toán được lấy từ Core API. Nhấn nút
-                            bên dưới để chuyển đến cổng thanh toán SePay
-                            Sandbox.
+                            Số tiền thanh toán được lấy từ Core API. Cổng SePay
+                            Sandbox sẽ mở ở tab mới — hãy giữ nguyên tab này và
+                            quay lại sau khi hoàn tất để tự động nhận hoá đơn và
+                            vé điện tử.
                           </p>
 
                           <form
                             action={safeCheckoutUrl}
                             method="POST"
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="payment-sim-actions"
                           >
                             {paymentSession.checkoutFields.map(

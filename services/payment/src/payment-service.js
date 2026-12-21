@@ -31,8 +31,35 @@ function getSePayClient() {
   });
 }
 
-function getCheckoutData(row) {
-  const client = getSePayClient();
+export function resolveSePayRedirectUrl(
+  bookingId,
+  rawUrl = config.sepay.successUrl
+) {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const encodedBookingId = encodeURIComponent(String(bookingId));
+
+  if (trimmed.includes('{bookingId}')) {
+    return trimmed.replaceAll('{bookingId}', encodedBookingId);
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname === '/' && !parsed.search && !parsed.hash) {
+      parsed.pathname = `/bookings/${encodedBookingId}/success`;
+      return parsed.toString();
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
+export function getCheckoutData(row, options = {}) {
+  const client = options.client ?? getSePayClient();
 
   if (
     !client ||
@@ -46,6 +73,11 @@ function getCheckoutData(row) {
     };
   }
 
+  const returnUrl = resolveSePayRedirectUrl(
+    row.booking_id,
+    options.successUrl ?? config.sepay.successUrl
+  );
+
   const fields = client.checkout.initOneTimePaymentFields({
     operation: 'PURCHASE',
     payment_method: 'BANK_TRANSFER',
@@ -53,7 +85,9 @@ function getCheckoutData(row) {
     order_amount: Number(row.amount),
     currency: 'VND',
     order_description: `Cinema booking ${row.booking_id}`,
-    success_url: config.sepay.successUrl,
+    success_url: returnUrl,
+    error_url: returnUrl,
+    cancel_url: returnUrl,
   });
 
   // Preserve the exact field order generated and signed by the SePay SDK.

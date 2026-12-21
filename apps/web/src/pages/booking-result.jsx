@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Loader2,
   Mail,
   RotateCcw,
   Search,
@@ -24,10 +25,14 @@ import {
   generateIdempotencyKey,
 } from "../lib/api";
 import {
+  BOOKING_CONFIRM_POLL_INTERVAL_MS,
+  BOOKING_CONFIRM_TIMEOUT_MS,
   describeFlowApiError,
   formatDateTimeHoChiMinh,
   getBookingStatusMeta,
 } from "../lib/booking-flow";
+import { useDocumentVisibility } from "../lib/booking-hooks";
+import { isUnrecoverableBookingAccessError } from "../lib/payment-flow";
 import { formatCurrencyVnd } from "../lib/seat-booking";
 import { isUuid } from "../lib/validation";
 import { useAuth } from "../state/auth-context";
@@ -68,7 +73,7 @@ export function Component() {
     ? "account"
     : fromLookup || Boolean(lookupToken)
       ? "lookup"
-      : guestToken && !accessToken
+      : guestToken
         ? "guest"
         : accessToken
           ? "account"
@@ -99,10 +104,16 @@ export function Component() {
           : false,
   );
 
+  const isDocumentVisible = useDocumentVisibility();
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState(null);
+  const [timedOutBookingId, setTimedOutBookingId] = useState(null);
+  const [pendingPollCycle, setPendingPollCycle] = useState(0);
   const cancelKeyRef = useRef(null);
 
+  const pendingPollTimedOut = Boolean(
+    normalizedBookingId && timedOutBookingId === normalizedBookingId,
+  );
   const bookingQueryKey = ["booking-result", normalizedBookingId, authMode ?? "none"];
 
   const bookingQuery = useQuery({
@@ -114,10 +125,33 @@ export function Component() {
       }),
     enabled: validBookingId && canFetchWithCredentials,
     staleTime: 5_000,
+    refetchIntervalInBackground: false,
+    refetchInterval: (query) => {
+      if (!isDocumentVisible || pendingPollTimedOut) return false;
+      if (query.state.data?.status !== "pending_payment") return false;
+      if (isUnrecoverableBookingAccessError(query.state.error)) return false;
+      return BOOKING_CONFIRM_POLL_INTERVAL_MS;
+    },
   });
 
   const booking = bookingQuery.data ?? null;
   const isConfirmed = booking?.status === "confirmed";
+  const isPendingPayment = booking?.status === "pending_payment";
+  const isPendingPollingActive = Boolean(
+    isPendingPayment && canFetchWithCredentials && isDocumentVisible && !pendingPollTimedOut,
+  );
+
+  useEffect(() => {
+    if (!isPendingPollingActive || !normalizedBookingId) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      setTimedOutBookingId(normalizedBookingId);
+    }, BOOKING_CONFIRM_TIMEOUT_MS);
+
+    return () => clearTimeout(timer);
+  }, [isPendingPollingActive, normalizedBookingId, pendingPollCycle]);
 
   const ticketsQuery = useQuery({
     queryKey: ["booking-tickets", normalizedBookingId, authMode ?? "none"],
@@ -279,14 +313,29 @@ export function Component() {
             )}
 
             {booking.status === "pending_payment" && (
-              <div className="payment-state-banner is-warning" role="status">
-                <Clock size={26} aria-hidden="true" />
+              <div className="payment-state-banner is-warning" role="status" aria-live="polite">
+                {isPendingPollingActive ? (
+                  <Loader2 size={26} className="seat-spin" aria-hidden="true" />
+                ) : (
+                  <Clock size={26} aria-hidden="true" />
+                )}
                 <div>
                   <h2>Đang chờ xác nhận thanh toán</h2>
                   <p>
-                    Đơn đặt chỗ <strong>{booking.bookingCode}</strong> hiện vẫn đang chờ máy chủ
-                    xác nhận thanh toán. Vé sẽ chỉ hiển thị khi trạng thái chuyển sang{" "}
-                    <strong>Đã xác nhận</strong>.
+                    {pendingPollTimedOut ? (
+                      <>
+                        Hệ thống vẫn chưa nhận được xác nhận thanh toán cho mã đặt chỗ{" "}
+                        <strong>{booking.bookingCode}</strong> sau 30 giây. Hãy nhấn{" "}
+                        <strong>Làm mới trạng thái</strong> để kiểm tra lại.
+                      </>
+                    ) : (
+                      <>
+                        Đơn đặt chỗ <strong>{booking.bookingCode}</strong> hiện đang chờ máy chủ
+                        xác nhận thanh toán (tự động kiểm tra mỗi 2 giây). Hoá đơn và vé điện tử
+                        sẽ tự động hiển thị khi trạng thái chuyển sang{" "}
+                        <strong>Đã xác nhận</strong>.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -401,7 +450,14 @@ export function Component() {
 
             <div className="result-actions-bar">
               {booking.status === "pending_payment" && (
-                <Button type="button" onClick={() => bookingQuery.refetch()}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setTimedOutBookingId(null);
+                    setPendingPollCycle((n) => n + 1);
+                    bookingQuery.refetch();
+                  }}
+                >
                   <RotateCcw size={15} aria-hidden="true" /> Làm mới trạng thái
                 </Button>
               )}

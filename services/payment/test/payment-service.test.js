@@ -2,9 +2,14 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { SePayPgClient } from 'sepay-pg-node';
 import { paymentWebhookSchema } from '../../api/src/internal/payment-webhook.js';
-import { expirePaymentSessions } from '../src/payment-service.js';
-import { processSePayIpn } from '../src/payment-service.js';
+import {
+  expirePaymentSessions,
+  getCheckoutData,
+  processSePayIpn,
+  resolveSePayRedirectUrl,
+} from '../src/payment-service.js';
 
 test('SePay returns to the public app URL unless an override is provided', () => {
   const publicAppUrl = 'http://127.0.0.1:5174';
@@ -312,4 +317,58 @@ test('processSePayIpn updates session and enqueues Core-compatible webhook', asy
   assert.equal(outbox[0].payload.status, 'succeeded');
   assert.equal(outbox[0].payload.paymentSessionId, sessions[0].id);
   assert.equal(outbox[0].payload.bookingId, sessions[0].booking_id);
+});
+
+test('resolveSePayRedirectUrl maps root origins and templates to the booking result route', () => {
+  const bookingId = '7ea820de-4ddd-4b9a-b276-9114b202ee01';
+
+  assert.equal(
+    resolveSePayRedirectUrl(bookingId, 'http://localhost:8080'),
+    `http://localhost:8080/bookings/${bookingId}/success`
+  );
+  assert.equal(
+    resolveSePayRedirectUrl(bookingId, 'http://localhost:5173/'),
+    `http://localhost:5173/bookings/${bookingId}/success`
+  );
+  assert.equal(
+    resolveSePayRedirectUrl(bookingId, 'https://cinema.example.com/orders/{bookingId}/done'),
+    `https://cinema.example.com/orders/${bookingId}/done`
+  );
+  assert.equal(
+    resolveSePayRedirectUrl(bookingId, 'https://cinema.example.com/custom-return'),
+    'https://cinema.example.com/custom-return'
+  );
+});
+
+test('getCheckoutData signs booking-scoped success_url, error_url, and cancel_url', () => {
+  const bookingId = randomUUID();
+  const client = new SePayPgClient({
+    env: 'sandbox',
+    merchant_id: 'SP-TEST-MERCHANT',
+    secret_key: 'test-secret-key-for-signature',
+  });
+
+  const checkout = getCheckoutData(
+    {
+      booking_id: bookingId,
+      amount: 125000,
+      currency: 'VND',
+      sepay_order_invoice_number: 'INV-TEST-URL-001',
+    },
+    {
+      client,
+      successUrl: 'http://localhost:8080/',
+    }
+  );
+
+  const expectedUrl = `http://localhost:8080/bookings/${bookingId}/success`;
+  const fieldsByName = Object.fromEntries(
+    checkout.checkoutFields.map(({ name, value }) => [name, value])
+  );
+
+  assert.equal(checkout.checkoutUrl, 'https://pay-sandbox.sepay.vn/v1/checkout/init');
+  assert.equal(fieldsByName.success_url, expectedUrl);
+  assert.equal(fieldsByName.error_url, expectedUrl);
+  assert.equal(fieldsByName.cancel_url, expectedUrl);
+  assert.ok(fieldsByName.signature && fieldsByName.signature.length > 10);
 });
