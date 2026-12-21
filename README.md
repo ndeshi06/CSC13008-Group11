@@ -16,9 +16,9 @@ docker compose up -d --build
 docker compose ps -a
 ```
 
-Chờ các service hiện `healthy`. `core-db-init` sẽ chạy migration và seed; trạng
-thái đúng là `Exited (0)`. Compose mặc định dùng bộ seed nhỏ. Muốn chạy dataset
-đầy đủ cho buổi demo, xem [Runbook demo](docs/demo-runbook.md).
+Chờ các container chạy lâu dài hiện `healthy`. `core-db-init` là job khởi tạo,
+nên trạng thái đúng là `Exited (0)`. Compose mặc định dùng bộ seed nhỏ. Muốn
+chạy dataset đầy đủ cho buổi demo, xem [Runbook demo](docs/demo-runbook.md).
 
 | Mở | Địa chỉ |
 | --- | --- |
@@ -47,6 +47,9 @@ Muốn chạy frontend có hot reload, trước tiên khởi động backend b�
 (bỏ qua nếu stack đã chạy):
 
 ```bash
+# Chỉ chạy nếu root .env chưa có
+bash scripts/create-demo-env.sh
+
 docker compose up -d --build
 ```
 
@@ -72,15 +75,16 @@ và test có trong [Hướng dẫn phát triển](docs/development-guide.md).
 | Test E2E trình duyệt | `npm run test:e2e` |
 | Test PostgreSQL | `npm run test:db` |
 
-Test database cần PostgreSQL test riêng. Xem [cách tạo database và chạy test](docs/development-guide.md#kiểm-thử) trước khi chạy `test:db` hoặc E2E tích hợp.
+Test database cần PostgreSQL test riêng. Xem [cách tạo database và chạy test](docs/development-guide.md#kiểm-thử)
+trước khi chạy `test:db` hoặc E2E tích hợp.
 
 ## Chức năng chính
 
 - Tìm phim, xem suất chiếu, chọn ghế và đặt vé với hoặc không cần tài khoản.
 - Thanh toán qua Payment Service; tạo vé QR và gửi email qua Notification Service.
-- Customer xem hồ sơ và lịch sử đặt vé.
-- Admin quản lý toàn hệ thống; Manager và Staff thao tác theo phạm vi rạp được giao.
-- Staff xem danh sách khách và check-in vé.
+- Khách hàng xem hồ sơ và lịch sử đặt vé.
+- Quản trị viên quản lý toàn hệ thống; quản lý rạp và nhân viên thao tác theo phạm vi rạp được giao.
+- Nhân viên xem danh sách khách và check-in vé.
 
 ## Đường dẫn giao diện
 
