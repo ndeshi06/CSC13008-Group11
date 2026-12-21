@@ -63,11 +63,14 @@ export function getTodayVietnamDateKey() {
   return vnIsoDateFormatter.format(new Date());
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function isComingSoonWithinDays(releaseDate, days = 7, todayKey = getTodayVietnamDateKey()) {
   if (!releaseDate) return true;
+  if (typeof releaseDate !== "string" || !ISO_DATE_RE.test(releaseDate)) return false;
   const releaseMs = Date.parse(`${releaseDate}T12:00:00Z`);
   const todayMs = Date.parse(`${todayKey}T12:00:00Z`);
-  if (Number.isNaN(releaseMs) || Number.isNaN(todayMs)) return true;
+  if (Number.isNaN(releaseMs) || Number.isNaN(todayMs)) return false;
   const diffDays = (releaseMs - todayMs) / 86_400_000;
   return diffDays <= days;
 }

@@ -40,6 +40,8 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
   const paused = hoverPaused || userPaused;
   const rafRef = useRef(0);
   const touchStartX = useRef(null);
+  const timerStartRef = useRef(0);
+  const remainingMsRef = useRef(intervalMs);
 
   // Build circular slide strip with 2 clones on each side so left/right neighbors always peek smoothly.
   const slides = useMemo(() => {
@@ -74,22 +76,37 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
   }, []);
 
   useEffect(() => {
-    if (!isLoopable || paused) return undefined;
+    if (!isLoopable) return undefined;
     if (
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     ) {
       return undefined;
     }
-    const timer = setInterval(() => {
+
+    if (paused) {
+      if (timerStartRef.current > 0) {
+        const elapsed = Date.now() - timerStartRef.current;
+        remainingMsRef.current = Math.max(1200, intervalMs - elapsed);
+        timerStartRef.current = 0;
+      }
+      return undefined;
+    }
+
+    const delay = Math.min(intervalMs, Math.max(1200, remainingMsRef.current));
+    timerStartRef.current = Date.now();
+    const timer = setTimeout(() => {
+      remainingMsRef.current = intervalMs;
+      timerStartRef.current = 0;
       setAnimated(true);
       setTrackIndex((prev) => {
         if (prev >= BUFFER + count) return BUFFER + 1;
         return prev + 1;
       });
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [isLoopable, paused, intervalMs, count]);
+    }, delay);
+
+    return () => clearTimeout(timer);
+  }, [isLoopable, paused, intervalMs, count, trackIndex]);
 
   function reenableAnimationNextFrame() {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -115,8 +132,17 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
     }
   }
 
+  function cancelPendingSnap() {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+  }
+
   function stepBy(delta) {
     if (!isLoopable) return;
+    cancelPendingSnap();
+    remainingMsRef.current = intervalMs;
     setAnimated(true);
     setTrackIndex((prev) => {
       const next = prev + delta;
@@ -128,6 +154,8 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
 
   function jumpToRealIndex(targetRealIndex) {
     if (!isLoopable) return;
+    cancelPendingSnap();
+    remainingMsRef.current = intervalMs;
     setAnimated(true);
     setTrackIndex(BUFFER + targetRealIndex);
   }

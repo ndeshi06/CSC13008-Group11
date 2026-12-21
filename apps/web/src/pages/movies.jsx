@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { FeaturedMoviesCarousel } from "../components/movies/featured-movies-carousel";
-import { fetchMovies, fetchShowtimes } from "../lib/api";
+import { fetchAllMovies, fetchMovies, fetchShowtimes } from "../lib/api";
 import { isLocalDate, limitCodePoints, parsePositivePage } from "../lib/validation";
 import {
   MOVIE_STATUS_OPTIONS,
@@ -184,17 +184,28 @@ export function Component() {
     pageSize: PAGE_SIZE,
   };
 
+  const hasDateFilter = Boolean(filters.date);
+
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["movies", queryParams],
     queryFn: ({ signal }) => fetchMovies(queryParams, { signal }),
+    enabled: !hasDateFilter,
   });
 
-  // When user filters by screening date, fetch showtimes on that date to find screening movie IDs.
+  // When filtering by screening date, load the full movie catalog so movies on page 2+ are not dropped.
+  const allMoviesForDateQuery = useQuery({
+    queryKey: ["movies", "all"],
+    queryFn: ({ signal }) => fetchAllMovies({ signal }),
+    enabled: hasDateFilter,
+    staleTime: 5 * 60_000,
+  });
+
+  // Fetch showtimes on the selected date to find screening movie IDs.
   const dateShowtimesQuery = useQuery({
     queryKey: ["showtimes", "movies-by-date", filters.date],
     queryFn: ({ signal }) =>
       fetchShowtimes({ date: filters.date, page: 1, pageSize: 100 }, { signal }),
-    enabled: Boolean(filters.date),
+    enabled: hasDateFilter,
     staleTime: 60_000,
     retry: false,
   });
@@ -263,22 +274,33 @@ export function Component() {
     setSearchParams(new URLSearchParams());
   }
 
-  const rawMovies = useMemo(() => data?.data ?? [], [data]);
+  const rawMovies = useMemo(() => {
+    if (!hasDateFilter) return data?.data ?? [];
+    const normalizedQ = filters.q.toLocaleLowerCase("vi");
+    return (allMoviesForDateQuery.data ?? []).filter((movie) => {
+      if (filters.status && movie.status !== filters.status) return false;
+      if (normalizedQ && !(movie.title ?? "").toLocaleLowerCase("vi").includes(normalizedQ)) {
+        return false;
+      }
+      return true;
+    });
+  }, [hasDateFilter, data, allMoviesForDateQuery.data, filters.q, filters.status]);
+
   const customerMovies = useMemo(
     () => filterCustomerMovies(rawMovies, { days: 7 }),
     [rawMovies],
   );
 
   const screeningMovieIdsOnDate = useMemo(() => {
-    if (!filters.date || !dateShowtimesQuery.data?.data) return null;
+    if (!hasDateFilter || !dateShowtimesQuery.data?.data) return null;
     return new Set(dateShowtimesQuery.data.data.map((st) => st.movieId));
-  }, [filters.date, dateShowtimesQuery.data]);
+  }, [hasDateFilter, dateShowtimesQuery.data]);
 
   const visibleMovies = useMemo(() => {
-    if (!filters.date) return customerMovies;
+    if (!hasDateFilter) return customerMovies;
     if (!screeningMovieIdsOnDate) return [];
     return customerMovies.filter((movie) => screeningMovieIdsOnDate.has(movie.id));
-  }, [customerMovies, filters.date, screeningMovieIdsOnDate]);
+  }, [customerMovies, hasDateFilter, screeningMovieIdsOnDate]);
 
   const featuredMovies = useMemo(() => {
     const nowShowing = customerMovies.filter((m) => m.status === "now_showing");
@@ -292,10 +314,29 @@ export function Component() {
     total: 0,
   };
   const totalPages = Math.max(1, Math.ceil(pagination.total / (pagination.pageSize || PAGE_SIZE)));
-  const isOutOfRangePage = !isPending && !isError && pagination.total > 0 && filters.page > totalPages;
+  const isOutOfRangePage =
+    !hasDateFilter && !isPending && !isError && pagination.total > 0 && filters.page > totalPages;
   const hasActiveFilters = Boolean(filters.q || filters.status || filters.date);
-  const isLoadingResults =
-    isPending || isOutOfRangePage || (Boolean(filters.date) && dateShowtimesQuery.isPending);
+  const isLoadingResults = hasDateFilter
+    ? allMoviesForDateQuery.isPending || dateShowtimesQuery.isPending
+    : isPending || isOutOfRangePage;
+  const effectiveIsError = hasDateFilter
+    ? allMoviesForDateQuery.isError || dateShowtimesQuery.isError
+    : isError;
+  const effectiveError = hasDateFilter
+    ? allMoviesForDateQuery.error || dateShowtimesQuery.error
+    : error;
+  const effectiveIsFetching = hasDateFilter
+    ? allMoviesForDateQuery.isFetching || dateShowtimesQuery.isFetching
+    : isFetching;
+  const handleRetry = () => {
+    if (hasDateFilter) {
+      allMoviesForDateQuery.refetch();
+      dateShowtimesQuery.refetch();
+    } else {
+      refetch();
+    }
+  };
 
   useEffect(() => {
     if (!isOutOfRangePage) return;
@@ -488,16 +529,18 @@ export function Component() {
             ))}
           </div>
         </section>
-      ) : isError ? (
+      ) : effectiveIsError ? (
         <section className="state-panel" role="alert">
           <span className="empty-icon">
             <AlertCircle size={28} aria-hidden="true" />
           </span>
           <h2>Không thể tải danh sách phim</h2>
-          <p>{error?.message || "Đã xảy ra lỗi khi kết nối tới máy chủ."}</p>
-          {error?.requestId && <p className="muted">Mã tra cứu lỗi: {error.requestId}</p>}
+          <p>{effectiveError?.message || "Đã xảy ra lỗi khi kết nối tới máy chủ."}</p>
+          {effectiveError?.requestId && (
+            <p className="muted">Mã tra cứu lỗi: {effectiveError.requestId}</p>
+          )}
           <div className="state-actions">
-            <Button type="button" onClick={() => refetch()}>
+            <Button type="button" onClick={handleRetry}>
               <RotateCcw size={16} aria-hidden="true" /> Thử lại
             </Button>
           </div>
@@ -537,7 +580,7 @@ export function Component() {
               <span>
                 Hiển thị <strong>{visibleMovies.length}</strong> phim
               </span>
-              {isFetching && <span className="muted">Đang cập nhật…</span>}
+              {effectiveIsFetching && <span className="muted">Đang cập nhật…</span>}
             </div>
           </div>
 
