@@ -1482,3 +1482,98 @@ test("retrying failed payment session after 503 unknown outcome replays persiste
   expect(seenKeys[1]).not.toBe(seenKeys[0]);
   expect(seenKeys[2]).toBe(seenKeys[1]);
 });
+
+test("SePay form opens in a new tab and booking result auto-polls pending_payment until confirmed", async ({
+  page,
+}) => {
+  const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+  let booking = buildBookingFixture({
+    bookingCode: "CNMSEPAY1",
+    expiresAt,
+    status: "held",
+  });
+  let allowConfirm = false;
+
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    jsonResponse(route, 200, {
+      accessToken: "customer-jwt-sepay",
+      user: {
+        id: "11111111-1111-4111-8111-111111111111",
+        fullName: "Nguyễn SePay",
+        email: "sepay@example.com",
+        role: "customer",
+        emailVerified: true,
+        cinemaId: null,
+        isActive: true,
+      },
+    }),
+  );
+  await mockSeatsAndCombos(page);
+  await page.route("**/api/v1/bookings/holds", (route) =>
+    jsonResponse(route, 201, { booking }),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      return jsonResponse(route, 200, booking);
+    }
+    if (allowConfirm && booking.status === "pending_payment") {
+      booking = { ...booking, status: "confirmed", canCancel: true };
+    }
+    return jsonResponse(route, 200, booking);
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions`, (route) => {
+    booking = { ...booking, status: "pending_payment" };
+    return jsonResponse(route, 201, {
+      id: PAYMENT_ID_1,
+      bookingId: BOOKING_ID,
+      status: "pending",
+      amount: 80_000,
+      currency: "VND",
+      expiresAt,
+      checkoutUrl: "https://pay-sandbox.sepay.vn/v1/checkout/init",
+      checkoutFields: [
+        { name: "merchant", value: "SP-TEST" },
+        { name: "success_url", value: `http://localhost:8080/bookings/${BOOKING_ID}/success` },
+        { name: "signature", value: "sig-test" },
+      ],
+    });
+  });
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/payment-sessions/${PAYMENT_ID_1}`, (route) =>
+    jsonResponse(route, 200, {
+      id: PAYMENT_ID_1,
+      bookingId: BOOKING_ID,
+      status: "pending",
+      amount: 80_000,
+      currency: "VND",
+      expiresAt,
+      checkoutUrl: "https://pay-sandbox.sepay.vn/v1/checkout/init",
+      checkoutFields: [
+        { name: "merchant", value: "SP-TEST" },
+        { name: "success_url", value: `http://localhost:8080/bookings/${BOOKING_ID}/success` },
+        { name: "signature", value: "sig-test" },
+      ],
+    }),
+  );
+  await page.route(`**/api/v1/bookings/${BOOKING_ID}/tickets**`, (route) =>
+    jsonResponse(route, 200, buildTicketPage("cinema.v1.sepay-confirmed-qr")),
+  );
+
+  await advanceToPaymentStep(page, { guest: false });
+  await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
+
+  const sepayForm = page.locator('form[action="https://pay-sandbox.sepay.vn/v1/checkout/init"]');
+  await expect(sepayForm).toBeVisible();
+  await expect(sepayForm).toHaveAttribute("target", "_blank");
+  await expect(sepayForm).toHaveAttribute("rel", "noopener noreferrer");
+
+  // Mô phỏng tab SePay redirect về /bookings/:bookingId/success trước khi IPN hoàn tất.
+  await page.goto(`/bookings/${BOOKING_ID}/success`);
+  await expect(page.getByRole("heading", { name: "Đang chờ xác nhận thanh toán" })).toBeVisible();
+
+  // Giả lập IPN hoàn tất sau đó -> trang kết quả tự poll và chuyển sang hoá đơn + mã QR.
+  allowConfirm = true;
+  await expect(page.getByRole("heading", { name: "Đặt vé thành công" })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByText("cinema.v1.sepay-confirmed-qr")).toBeVisible();
+});
