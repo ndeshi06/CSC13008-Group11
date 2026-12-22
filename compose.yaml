@@ -1,3 +1,5 @@
+x-public-app-url: &public-app-url ${PUBLIC_APP_URL:-http://localhost:${WEB_PORT:-8080}}
+
 services:
   web:
     build:
@@ -112,7 +114,7 @@ services:
       VERIFY_EMAIL_TOKEN_TTL_SECONDS: ${VERIFY_EMAIL_TOKEN_TTL_SECONDS:-3600}
       PASSWORD_SETUP_TOKEN_TTL_SECONDS: ${PASSWORD_SETUP_TOKEN_TTL_SECONDS:-1800}
       RESET_PASSWORD_TOKEN_TTL_SECONDS: ${RESET_PASSWORD_TOKEN_TTL_SECONDS:-1800}
-      CORS_ORIGINS: "${PUBLIC_APP_URL:-http://localhost:${WEB_PORT:-8080}},${CORS_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173}"
       TICKET_QR_SECRET: ${TICKET_QR_SECRET:-}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       PAYMENT_SERVICE_URL: http://payment-service:3001
@@ -120,7 +122,7 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:3002
       NOTIFICATION_SERVICE_API_KEY: ${NOTIFICATION_SERVICE_API_KEY:-}
       CORE_SERVICE_PRIVATE_KEY: ${CORE_SERVICE_PRIVATE_KEY:-}
-      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:${WEB_PORT:-8080}}
+      PUBLIC_APP_URL: *public-app-url
     ports:
       - "127.0.0.1:${CORE_API_PORT:-3000}:3000"
     healthcheck:
@@ -133,6 +135,8 @@ services:
     build:
       context: .
       dockerfile: services/payment/Dockerfile
+    ports:
+      - "127.0.0.1:3001:3001"
     depends_on:
       payment-db:
         condition: service_healthy
@@ -148,6 +152,12 @@ services:
       CORE_SERVICE_PUBLIC_KEY: ${CORE_SERVICE_PUBLIC_KEY:-}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       CORE_API_INTERNAL_URL: http://core-api:3000
+      SEPAY_ENV: ${SEPAY_ENV:-sandbox}
+      SEPAY_MERCHANT_ID: ${SEPAY_MERCHANT_ID:-}
+      SEPAY_SECRET_KEY: ${SEPAY_SECRET_KEY:-}
+      SEPAY_IPN_SECRET: ${SEPAY_IPN_SECRET:-}
+      PUBLIC_APP_URL: *public-app-url
+      SEPAY_SUCCESS_URL: ${SEPAY_SUCCESS_URL:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s

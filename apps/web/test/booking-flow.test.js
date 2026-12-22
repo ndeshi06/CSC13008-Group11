@@ -7,7 +7,6 @@ import {
   fetchMyBookings,
   generateIdempotencyKey,
   lookupBooking,
-  simulatePayment,
   updateBooking,
 } from "../src/lib/api.js";
 import {
@@ -329,15 +328,9 @@ test("booking flow API helpers send Bearer & Idempotency-Key, retry 503 and do n
   assert.equal(payCalls[1].headers["Idempotency-Key"], payKey);
   assert.equal(payCalls[0].headers.Authorization, "Bearer gt-123");
 
-  // 3. simulatePayment & cancelBooking do NOT retry 409
+  // 3. cancelBooking does NOT retry 409
   let cancelAttempts = 0;
   globalThis.fetch = async (url, init) => {
-    if (url.includes("/simulate")) {
-      return new Response(
-        JSON.stringify({ id: PAYMENT_ID, bookingId: BOOKING_ID, status: "succeeded", amount: 145_000, currency: "VND", expiresAt: "2026-12-20T12:05:00Z" }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
-    }
     if (url.includes("/cancel")) {
       cancelAttempts += 1;
       assert.equal(init.headers.Authorization, "Bearer lt-999");
@@ -358,14 +351,6 @@ test("booking flow API helpers send Bearer & Idempotency-Key, retry 503 and do n
       { status: 200, headers: { "Content-Type": "application/json" } },
     );
   };
-
-  const simRes = await simulatePayment(
-    BOOKING_ID,
-    PAYMENT_ID,
-    { outcome: "succeeded", idempotencyKey: generateIdempotencyKey(), guestToken: "gt-123" },
-    { retryDelayMs: 1 },
-  );
-  assert.equal(simRes.status, "succeeded");
 
   const lookupRes = await lookupBooking({ bookingCode: "CNM8A24B", email: "anh@example.com" });
   assert.equal(lookupRes.lookupToken, "lt-999");

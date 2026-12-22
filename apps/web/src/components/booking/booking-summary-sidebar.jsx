@@ -1,4 +1,5 @@
 import { Clock } from "lucide-react";
+import { StatusBadge } from "../ui/status-badge";
 import { formatCurrencyVnd, formatTimeHoChiMinh } from "../../lib/seat-booking";
 import {
   buildComboPatchItems,
@@ -61,10 +62,8 @@ export function BookingSummarySidebar({
     <aside className="seat-booking-sidebar" aria-label="Tóm tắt đơn đặt vé">
       <section className="seat-summary-card">
         <div className="seat-summary-header">
-          <h2>Tóm tắt đơn đặt vé</h2>
-          <span className={`booking-status-pill tone-${statusMeta.tone}`}>
-            {statusMeta.label}
-          </span>
+          <h2>Tóm tắt đơn hàng</h2>
+          <StatusBadge tone={statusMeta.tone}>{statusMeta.label}</StatusBadge>
         </div>
 
         <dl className="seat-hold-facts">

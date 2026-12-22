@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Check, CheckCircle2, Copy, QrCode, Ticket } from "lucide-react";
+import { StatusBadge } from "../ui/status-badge";
 import { formatDateTimeHoChiMinh } from "../../lib/booking-flow";
 import { buildQrSvgModel } from "../../lib/qr-code";
 
@@ -96,9 +97,7 @@ export function TicketList({ tickets = [], seatLabelById = {}, bookingCode }) {
                 <span className="ticket-seat-badge">
                   <Ticket size={14} aria-hidden="true" /> Ghế {seatLabel}
                 </span>
-                <span
-                  className={`booking-status-pill ${isCheckedIn ? "tone-muted" : "tone-success"}`}
-                >
+                <StatusBadge tone={isCheckedIn ? "muted" : "success"}>
                   {isCheckedIn ? (
                     <>
                       <CheckCircle2 size={13} aria-hidden="true" /> Đã soát vé
@@ -106,7 +105,7 @@ export function TicketList({ tickets = [], seatLabelById = {}, bookingCode }) {
                   ) : (
                     "Sẵn sàng check-in"
                   )}
-                </span>
+                </StatusBadge>
               </div>
 
               {bookingCode && (
@@ -130,7 +129,7 @@ export function TicketList({ tickets = [], seatLabelById = {}, bookingCode }) {
 
               <button
                 type="button"
-                className="ticket-copy-btn"
+                className={`ticket-copy-btn${isCopied ? " is-copied" : ""}`}
                 onClick={() => handleCopyQr(ticket)}
                 aria-label={`Sao chép mã QR vé ghế ${seatLabel}`}
               >
