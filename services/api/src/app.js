@@ -122,7 +122,7 @@ export function createApp({
   const api = express.Router();
   const holdLimit = rateLimit({
     windowMs: 60_000,
-    limit: Number(process.env.BOOKING_HOLD_RATE_LIMIT ?? 10),
+    limit: Number.parseInt(process.env.BOOKING_HOLD_RATE_LIMIT ?? "", 10) || 10,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (_req, res) => sendError(res, 429, 'RATE_LIMITED', 'Too many requests.'),

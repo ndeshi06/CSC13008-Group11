@@ -122,7 +122,7 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:3002
       NOTIFICATION_SERVICE_API_KEY: ${NOTIFICATION_SERVICE_API_KEY:-}
       CORE_SERVICE_PRIVATE_KEY: ${CORE_SERVICE_PRIVATE_KEY:-}
-      BOOKING_HOLD_RATE_LIMIT: ${BOOKING_HOLD_RATE_LIMIT:-100}
+      BOOKING_HOLD_RATE_LIMIT: ${BOOKING_HOLD_RATE_LIMIT:-10}
       PUBLIC_APP_URL: *public-app-url
     ports:
       - "127.0.0.1:${CORE_API_PORT:-3000}:3000"
@@ -137,7 +137,7 @@ services:
       context: .
       dockerfile: services/payment/Dockerfile
     ports:
-      - "127.0.0.1:3001:3001"
+      - "127.0.0.1:${PAYMENT_PORT:-3001}:3001"
     depends_on:
       payment-db:
         condition: service_healthy

@@ -144,6 +144,48 @@ async function login(page, role) {
   });
 }
 
+async function getAccessToken(request, role) {
+  const existingToken = {
+    admin: adminAccessToken,
+    manager: managerAccessToken,
+  }[role];
+
+  if (existingToken) {
+    return existingToken;
+  }
+
+  const credentials = {
+    admin: {
+      email: "admin@example.test",
+      password: PASSWORD,
+    },
+    manager: {
+      email: "manager@example.test",
+      password: PASSWORD,
+    },
+  };
+
+  const account = credentials[role];
+
+  if (!account) {
+    throw new Error(`Unknown login role: ${role}`);
+  }
+
+  const response = await request.post(`${API_BASE}/auth/login`, {
+    data: account,
+  });
+
+  expect(response.ok(), `${role} login failed: ${response.status()}`).toBeTruthy();
+
+  const body = await response.json();
+  expect(body.accessToken).toBeTruthy();
+
+  if (role === "admin") adminAccessToken = body.accessToken;
+  if (role === "manager") managerAccessToken = body.accessToken;
+
+  return body.accessToken;
+}
+
 async function openCreateForm(page) {
   const container = page.locator(".workspace-create");
   const summary = container.locator("summary");
@@ -228,17 +270,6 @@ async function selectFirstGenre(page) {
   ).toBeAttached();
 
   await genreSelect.selectOption({ index: 0 });
-}
-
-async function findRoomWithoutShowtimes() {
-  return db("rooms")
-    .where({ is_active: true })
-    .whereNotExists(function () {
-      this.select(db.raw("1"))
-        .from("showtimes")
-        .whereRaw("showtimes.room_id = rooms.id");
-    })
-    .first();
 }
 
 test.describe("Admin and Manager real API + PostgreSQL E2E", () => {
@@ -996,12 +1027,7 @@ test.describe("Admin and Manager real API + PostgreSQL E2E", () => {
   test("Manager is forbidden from Admin movie, cinema and room management APIs", async ({
     request,
   }) => {
-    const accessToken = managerAccessToken;
-
-    expect(
-    accessToken,
-    "Manager access token should have been captured by the previous test",
-    ).toBeTruthy();
+    const accessToken = await getAccessToken(request, "manager");
 
     for (const endpoint of [
       "/admin/movies",
@@ -1084,14 +1110,13 @@ test.describe("Admin and Manager real API + PostgreSQL E2E", () => {
 
   test("Admin, Manager and Staff can access only endpoints allowed for their roles", async ({
     request,
-    page,
   }) => {
-    expect(adminAccessToken).toBeTruthy();
-    expect(managerAccessToken).toBeTruthy();
+    const adminAccessToken = await getAccessToken(request, "admin");
+    const managerAccessToken = await getAccessToken(request, "manager");
 
     const staff = await db("users")
-    .where({ email: "staff@example.test" })
-    .first(["id", "role", "cinema_id"]);
+      .where({ email: "staff@example.test" })
+      .first(["id", "role", "cinema_id"]);
 
     expect(staff).toBeTruthy();
     expect(staff.role).toBe("staff");

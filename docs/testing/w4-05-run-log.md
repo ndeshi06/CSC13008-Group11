@@ -1,4 +1,4 @@
-﻿# W4-05 Integration / Regression Test Run
+# W4-05 Integration / Regression Test Run
 
 **Report date:** 2026-12-22 (Asia/Ho_Chi_Minh)
 **Base branch:** `origin/main`
@@ -7,17 +7,19 @@
 
 ### 1.1 Core API
 
-**Previously recorded run — 2026-12-20 to 2026-12-21**
+**Latest verified run — 2026-12-22**
 
 ```text
-npm run test:api
+npm.cmd run test:api
 
-PASS — Vitest: 12 files, 130 tests.
-Statements: 62.56%; lines: 67.85%.
-PASS — Node: 6 tests.
+PASS — Vitest: 13 files, 141 tests.
+Statements: 63.44%.
+Branches: 52.06%.
+Functions: 69.47%.
+Lines: 68.49%.
+
+PASS — Node service/API tests: 19 tests.
 ```
-
-Node tests cover seat rules, Payment Service expiry webhook and Payment/Notification health checks.
 
 ### 1.2 Frontend
 
@@ -37,19 +39,21 @@ PASS — 47 tests; 0 failed.
 
 Database URL was supplied from local PostgreSQL settings without printing credentials. The temporary test schema was dropped at teardown.
 
-### 1.4 Core API + PostgreSQL Playwright integration
+### 1.4 Integration E2E — Admin/Manager, booking and Staff
 
-**Previously recorded run**
+**Latest verified aggregate run — 2026-12-22**
 
 ```text
-npm run test:e2e:integration
+npm.cmd run test:e2e:integration
 
-PASS — 3 tests.
-Real Core API + PostgreSQL; no business API mocks.
-API port: 3300.
-Web port: 5176.
-Test schema dropped at teardown.
+Running 18 tests using 1 worker
+
+18 passed.
 ```
+
+The aggregate suite covers Admin/Manager management, booking and Staff check-in scenarios using the real API and PostgreSQL.
+
+The 18/18 result represents the entire execution of this command. The 12 Admin/Manager tests and 6 booking/Staff tests described in Sections 1.7 and 1.8 are breakdowns of the integration coverage, not additional tests to be added to the aggregate total.
 
 ### 1.5 Playwright UI regression
 
@@ -159,7 +163,7 @@ The suite uses real Core API, Payment Service, Notification Service, PostgreSQL 
 - A seat polling assertion raced once in parallel Playwright execution. It was changed to `expect.poll`; the final full regression run passed 74/74.
 - Real API integration ports and allowed origins were made configurable to avoid conflicts with local services.
 - The real-service webhook test initially executed against the wrong Docker Compose project when multiple projects were running. The test helper was updated to explicitly target `csc13008-w405-integration`.
-- Full real-service E2E execution initially encountered HTTP 429 because the booking hold rate limit was fixed at 10 requests per minute. The Core API now supports `BOOKING_HOLD_RATE_LIMIT`; Compose integration uses a higher test-specific default while the application default remains 10.
+- Full real-service E2E execution initially encountered HTTP 429 because the booking hold rate limit was fixed at 10 requests per minute. The Core API now supports `BOOKING_HOLD_RATE_LIMIT`; the application and Compose default remain 10, while the documented Compose integration command explicitly sets `BOOKING_HOLD_RATE_LIMIT=100`.
 - Assertions for unconfirmed booking ticket requests were corrected to expect HTTP 409 `BOOKING_NOT_CONFIRMED`.
 - Ticket-list assertions were corrected to inspect the response's `data` array rather than the response object.
 
@@ -187,18 +191,21 @@ This manual flow is supplementary evidence. It is not counted as an automated Pl
 ### 3.2 Automated versus manual verification
 
 | Verification | Type | Result |
-|---|---|---|
+|---|---|---:|
 | Admin/Manager management flows | Automated Playwright + real API + PostgreSQL | 12/12 PASS |
-| Staff check-in flows | Automated Playwright + real API + PostgreSQL | 6/6 PASS |
+| Booking and Staff check-in flows | Automated Playwright + real API + PostgreSQL | 6/6 PASS |
+| Full Integration E2E suite | `npm.cmd run test:e2e:integration` | 18/18 PASS |
 | Payment/Notification/webhook flows | Automated Playwright + real Compose services | 9/9 PASS |
 | Successful booking/payment/email flow on 2026-12-21 | Manual real-service verification | PASS |
 | Core API, DB, frontend and UI regression | Automated test commands | See Section 1 |
+
+The 18/18 aggregate result includes the Admin/Manager 12-test group and the booking/Staff 6-test group. These breakdowns must not be added again to the aggregate total.
 
 Manual verification is not added to automated test totals.
 
 ## 4. Coverage limitations
 
-- The recorded Core API statement coverage is 62.56%, and line coverage is 67.85%, from the previously recorded Vitest run.
+- The latest recorded Core API Vitest run reports 63.44% statement coverage, 52.06% branch coverage, 69.47% function coverage and 68.49% line coverage.
 - These percentages apply to the reported Core API test run only. They are not full-project or full-stack coverage percentages.
 - Playwright test counts represent executed test cases, not code coverage percentages.
 - Admin/Manager and Staff flows now have real API and PostgreSQL-backed E2E coverage for the scenarios listed above. This does not establish coverage of every management or check-in edge case.
@@ -213,18 +220,20 @@ Manual verification is not added to automated test totals.
 
 | Suite | Recorded result |
 |---|---:|
-| Core API — Vitest | 130/130 |
-| Core API — Node tests | 6/6 |
+| Core API — Vitest | 141/141 |
+| Node service/API tests | 19/19 |
 | Frontend | 6/6 |
 | PostgreSQL integration | 47/47 |
-| Core API + PostgreSQL Playwright integration | 3/3 |
 | Playwright UI regression | 74/74 |
-| Admin / Manager real API + PostgreSQL E2E | 12/12 |
-| Staff check-in and booking real API + PostgreSQL E2E | 6/6 |
+| Admin/Manager real API + PostgreSQL E2E | 12/12 |
+| Booking and Staff check-in real API + PostgreSQL E2E | 6/6 |
+| Full Integration E2E aggregate (`npm.cmd run test:e2e:integration`) | 18/18 |
 | Payment + Notification real-service Compose E2E | 9/9 |
 | Workspace lint | PASS |
 
-**Important:** These are results from their respective recorded runs. They must not be presented as one single full-suite execution unless all commands are rerun together and their output is recorded.
+**Important:** The 18/18 Integration E2E result is the aggregate result of one execution of `npm.cmd run test:e2e:integration`. The 12/12 Admin/Manager and 6/6 booking/Staff results describe the coverage breakdown and must not be counted again as additional tests.
+
+These results come from their respective recorded runs and should not be presented as one single full-suite execution.
 
 A separate manual real-service flow was also verified, including booking confirmation, ticket issuance and QR email delivery to Mailpit. It is reported separately and is not included in automated test totals.
 
@@ -248,7 +257,7 @@ The successful CI run includes:
 - PostgreSQL integration tests and real Core API + PostgreSQL integration E2E.
 - Docker Compose demo smoke tests with new and existing volumes.
 
-**Important limitation:** This CI run corresponds to the recorded remote PR commit above. It does not establish that the subsequently added Admin/Manager 12-test suite, Staff/booking 6-test suite or Payment/Notification 9-test Compose suite passed in GitHub Actions. Those results were verified separately through local test execution and are reported in their respective sections.
+**Important limitation:** This CI run corresponds to the recorded remote PR commit above. It does not establish that the subsequently added Admin/Manager 12-test suite, booking/Staff 6-test suite or Payment/Notification 9-test Compose suite passed in GitHub Actions. Those results were verified separately through local test execution and are reported in their respective sections.
 
 For reproducibility, retain:
 
@@ -256,4 +265,5 @@ For reproducibility, retain:
 - Playwright terminal output for Admin/Manager tests.
 - Playwright terminal output for Staff/booking tests.
 - Playwright terminal output showing 9/9 Payment/Notification Compose tests.
-- HTML Playwright reports and failure traces where relevant. beyond the explicitly recorded Core API metrics is claimed in this report.
+- HTML Playwright reports and failure traces where relevant.
+- No coverage beyond the explicitly recorded Core API metrics is claimed in this report.

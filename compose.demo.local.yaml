@@ -1,4 +1,0 @@
-﻿services:
-  payment-service:
-    ports: !override
-      - "127.0.0.1:3003:3001"

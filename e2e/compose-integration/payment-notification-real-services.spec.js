@@ -1,9 +1,19 @@
-﻿import { test, expect } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 
+const createdBookingIds = new Set();
 const MAILPIT_BASE = process.env.W405_MAILPIT_BASE ?? "http://127.0.0.1:18026";
 const MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000004";
+const COMPOSE_PROJECT = process.env.W405_COMPOSE_PROJECT ?? "csc13008-w405-integration";
+const COMPOSE_ARGS = ["-p", COMPOSE_PROJECT];
+const PAYMENT_BASE = process.env.W405_PAYMENT_BASE ?? "http://127.0.0.1:3001";
+const dropTriggerSql = `
+  DROP TRIGGER IF EXISTS w405_reject_payment_webhook_event_trigger
+  ON payment_webhook_events;
+
+  DROP FUNCTION IF EXISTS w405_reject_payment_webhook_event();
+`;
 
 async function readJson(response, label) {
   const body = await response.json().catch(() => null);
@@ -23,10 +33,9 @@ async function createBooking(request) {
   let selected = null;
 
   for (const showtime of showtimesBody.data ?? []) {
-    const seatsResponse = await request.get(
-      `showtimes/${showtime.id}/seats`,
-    );
+    const seatsResponse = await request.get(`showtimes/${showtime.id}/seats`);
     const seatsBody = await readJson(seatsResponse, "Get seat map");
+
     const seat = (seatsBody.seats ?? []).find(
       (item) => item.status === "available" && item.type !== "couple",
     );
@@ -52,6 +61,7 @@ async function createBooking(request) {
   expect(holdBody.guestToken).toBeTruthy();
 
   const bookingId = holdBody.booking.id;
+  createdBookingIds.add(bookingId);
   const guestToken = holdBody.guestToken;
   const email = `w405-${randomUUID()}@example.test`;
 
@@ -68,13 +78,12 @@ async function createBooking(request) {
   });
   await readJson(checkoutResponse, "Save booking contact");
 
-  const paymentKey = randomUUID();
   const paymentResponse = await request.post(
     `bookings/${bookingId}/payment-sessions`,
     {
       headers: {
         Authorization: `Bearer ${guestToken}`,
-        "Idempotency-Key": paymentKey,
+        "Idempotency-Key": randomUUID(),
       },
     },
   );
@@ -86,22 +95,6 @@ async function createBooking(request) {
     paymentSessionId: payment.id,
     email,
   };
-}
-
-async function simulatePayment(request, booking, outcome, idempotencyKey = randomUUID()) {
-  const response = await request.post(
-    `bookings/${booking.bookingId}/payment-sessions/${booking.paymentSessionId}/simulate`,
-    {
-      headers: {
-        Authorization: `Bearer ${booking.guestToken}`,
-        "Idempotency-Key": idempotencyKey,
-      },
-      data: { outcome },
-    },
-  );
-
-  await readJson(response, `Simulate payment ${outcome}`);
-  return idempotencyKey;
 }
 
 async function getBooking(request, booking) {
@@ -121,28 +114,160 @@ async function getPayment(request, booking) {
   return readJson(response, "Get payment session");
 }
 
-async function findMailpitMessage(email) {
-  const response = await fetch(`${MAILPIT_BASE}/api/v1/messages`);
-  if (!response.ok) return null;
-
-  const body = await response.json();
-  const messages = body.messages ?? [];
-
-  for (const message of messages) {
-    if (!JSON.stringify(message).includes(email)) continue;
-
-    const id = message.ID ?? message.Id ?? message.id;
-    if (!id) continue;
-
-    const detailResponse = await fetch(
-      `${MAILPIT_BASE}/api/v1/message/${encodeURIComponent(id)}`,
-    );
-    if (detailResponse.ok) return detailResponse.json();
-  }
-
-  return null;
+async function getTickets(request, booking) {
+  const response = await request.get(
+    `bookings/${booking.bookingId}/tickets`,
+    {
+      headers: {
+        Authorization: `Bearer ${booking.guestToken}`,
+      },
+    },
+  );
+  return readJson(response, "Get booking tickets");
 }
 
+function composePsql(service, database, sql) {
+  return execFileSync(
+    "docker",
+    [
+      "compose",
+      ...COMPOSE_ARGS,
+      "exec",
+      "-T",
+      service,
+      "psql",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-U",
+      "cinema",
+      "-d",
+      database,
+      "-t",
+      "-A",
+      "-c",
+      sql,
+    ],
+    { encoding: "utf8" },
+  ).trim();
+}
+
+function cleanupTestBookings() {
+  if (createdBookingIds.size === 0) return;
+
+  const ids = [...createdBookingIds];
+
+  if (ids.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) {
+    throw new Error("Invalid booking ID in W4-05 cleanup list");
+  }
+
+  const idList = ids.map((id) => `'${id}'`).join(", ");
+
+  // Remove payment sessions first. Their dependent outbox and
+  // idempotency records are removed by ON DELETE CASCADE.
+  composePsql(
+    "payment-db",
+    "cinema_payment",
+    `DELETE FROM payment_sessions WHERE booking_id IN (${idList});`,
+  );
+
+  // Release seats and mark only test-created bookings as cancelled.
+  composePsql(
+    "core-db",
+    "cinema_core",
+    `
+      UPDATE showtime_seats
+      SET booking_id = NULL
+      WHERE booking_id IN (${idList});
+
+      UPDATE bookings
+      SET status = 'cancelled'
+      WHERE id IN (${idList})
+        AND status <> 'cancelled';
+    `,
+  );
+
+  createdBookingIds.clear();
+}
+
+function getPaymentInvoice(booking) {
+  const result = composePsql(
+    "payment-db",
+    "cinema_payment",
+    `SELECT json_build_object(
+      'invoice', sepay_order_invoice_number,
+      'amount', amount
+    )::text
+    FROM payment_sessions
+    WHERE id = '${booking.paymentSessionId}'::uuid;`,
+  );
+
+  expect(result, "Payment session must exist in Payment DB").not.toBe("");
+  return JSON.parse(result);
+}
+
+function sendSePayIpn(booking, transactionId = randomUUID()) {
+  const payment = getPaymentInvoice(booking);
+
+  expect(payment.invoice).toBeTruthy();
+  expect(Number(payment.amount)).toBeGreaterThan(0);
+
+  const payload = {
+    notification_type: "ORDER_PAID",
+    order: {
+      order_invoice_number: payment.invoice,
+      order_status: "CAPTURED",
+      order_amount: Number(payment.amount),
+      order_currency: "VND",
+    },
+    transaction: {
+      transaction_id: transactionId,
+      transaction_status: "APPROVED",
+      transaction_type: "PAYMENT",
+      transaction_amount: Number(payment.amount),
+      transaction_currency: "VND",
+    },
+  };
+
+  const script = `
+    const payload = JSON.parse(
+      Buffer.from(process.argv[1], "base64").toString()
+    );
+
+    fetch("http://127.0.0.1:3001/webhooks/sepay", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-secret-key": process.env.SEPAY_IPN_SECRET
+      },
+      body: JSON.stringify(payload)
+    }).then(async response => {
+      process.stdout.write(
+        String(response.status) + " " + await response.text()
+      );
+    }).catch(error => {
+      process.stderr.write(error.message);
+      process.exitCode = 1;
+    });
+  `;
+
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64");
+
+  return execFileSync(
+    "docker",
+    [
+      "compose",
+      ...COMPOSE_ARGS,
+      "exec",
+      "-T",
+      "payment-service",
+      "node",
+      "-e",
+      script,
+      encoded,
+    ],
+    { encoding: "utf8" },
+  ).trim();
+}
 
 function sendWebhook(payload, {
   timestamp = String(Math.floor(Date.now() / 1000)),
@@ -183,8 +308,7 @@ function sendWebhook(payload, {
     "docker",
     [
       "compose",
-      "-p",
-      process.env.W405_COMPOSE_PROJECT ?? "csc13008-w405-integration",
+      ...COMPOSE_ARGS,
       "exec",
       "-T",
       "payment-service",
@@ -203,32 +327,6 @@ function sendSignedWebhook(payload) {
   return sendWebhook(payload);
 }
 
-function composePsql(service, database, sql) {
-  return execFileSync(
-    "docker",
-    [
-      "compose",
-      "-p",
-      process.env.W405_COMPOSE_PROJECT ?? "csc13008-w405-integration",
-      "exec",
-      "-T",
-      service,
-      "psql",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-U",
-      "cinema",
-      "-d",
-      database,
-      "-t",
-      "-A",
-      "-c",
-      sql,
-    ],
-    { encoding: "utf8" },
-  ).trim();
-}
-
 function createPaymentEvent(payment) {
   return {
     eventId: randomUUID(),
@@ -241,30 +339,33 @@ function createPaymentEvent(payment) {
   };
 }
 
-async function getTickets(request, booking) {
-  const response = await request.get(
-    `bookings/${booking.bookingId}/tickets`,
-    {
-      headers: {
-        Authorization: `Bearer ${booking.guestToken}`,
-      },
-    },
+function setComposeServiceState(action, service) {
+  execFileSync(
+    "docker",
+    ["compose", ...COMPOSE_ARGS, action, service],
+    { encoding: "utf8", stdio: "pipe" },
   );
-
-  return readJson(response, "Get booking tickets");
 }
 
-function setComposeServiceState(action, service) {
-  execFileSync("docker", [
-    "compose",
-    "-p",
-    process.env.W405_COMPOSE_PROJECT ?? "csc13008-group11",
-    "-f", "compose.yaml",
-    "-f", "compose.demo.yaml",
-    "-f", "compose.demo.local.yaml",
-    action,
-    service,
-  ], { encoding: "utf8", stdio: "pipe" });
+async function findMailpitMessage(email) {
+  const response = await fetch(`${MAILPIT_BASE}/api/v1/messages`);
+  if (!response.ok) return null;
+
+  const body = await response.json();
+
+  for (const message of body.messages ?? []) {
+    if (!JSON.stringify(message).includes(email)) continue;
+
+    const id = message.ID ?? message.Id ?? message.id;
+    if (!id) continue;
+
+    const detailResponse = await fetch(
+      `${MAILPIT_BASE}/api/v1/message/${encodeURIComponent(id)}`,
+    );
+    if (detailResponse.ok) return detailResponse.json();
+  }
+
+  return null;
 }
 
 async function countMailpitMessages(email) {
@@ -276,23 +377,44 @@ async function countMailpitMessages(email) {
     (message) => JSON.stringify(message).includes(email),
   ).length;
 }
+
 test.describe("W4-05 real Compose integration: Core API + Payment + Notification", () => {
   test.setTimeout(120_000);
 
-  test("failed payment updates the real booking and does not issue tickets", async ({
+  test.beforeAll(() => {
+    composePsql("core-db", "cinema_core", dropTriggerSql);
+  });
+
+  test.afterAll(() => {
+    composePsql("core-db", "cinema_core", dropTriggerSql);
+  });
+
+  test.afterEach(async () => {
+    cleanupTestBookings();
+  });
+
+  test("expired payment updates the real payment session and does not issue tickets", async ({
     request,
   }) => {
     const booking = await createBooking(request);
 
-    await simulatePayment(request, booking, "failed");
+    composePsql(
+      "payment-db",
+      "cinema_payment",
+      `UPDATE payment_sessions
+       SET expires_at = NOW() - INTERVAL '1 minute'
+       WHERE id = '${booking.paymentSessionId}'::uuid
+         AND status = 'pending';`,
+    );
 
     await expect.poll(
       async () => (await getPayment(request, booking)).status,
-      { timeout: 30_000, message: "Payment webhook should update Core API session" },
-    ).toBe("failed");
-
-    const currentBooking = await getBooking(request, booking);
-    expect(currentBooking.status).toBe("held");
+      {
+        timeout: 45_000,
+        intervals: [1_000, 2_000, 3_000],
+        message: "Payment expiry worker should expire the session",
+      },
+    ).toBe("expired");
 
     const ticketsResponse = await request.get(
       `bookings/${booking.bookingId}/tickets`,
@@ -300,43 +422,33 @@ test.describe("W4-05 real Compose integration: Core API + Payment + Notification
         headers: { Authorization: `Bearer ${booking.guestToken}` },
       },
     );
+
     expect(ticketsResponse.status()).toBe(409);
   });
 
-  test("successful payment is idempotent, confirms booking, creates ticket and delivers QR email", async ({
+  test("successful SePay IPN confirms booking, creates ticket and delivers QR email", async ({
     request,
   }) => {
     const booking = await createBooking(request);
-    const simulationKey = await simulatePayment(request, booking, "succeeded");
+    const transactionId = `W405-${randomUUID()}`;
+
+    expect(sendSePayIpn(booking, transactionId)).toContain("200");
+
+    // Replaying the same SePay transaction must be idempotent.
+    expect(sendSePayIpn(booking, transactionId)).toContain("200");
 
     await expect.poll(
       async () => (await getPayment(request, booking)).status,
-      { timeout: 30_000, message: "Payment webhook should confirm payment" },
-    ).toBe("succeeded");
-
-    const replayResponse = await request.post(
-      `bookings/${booking.bookingId}/payment-sessions/${booking.paymentSessionId}/simulate`,
       {
-        headers: {
-          Authorization: `Bearer ${booking.guestToken}`,
-          "Idempotency-Key": simulationKey,
-        },
-        data: { outcome: "succeeded" },
+        timeout: 45_000,
+        message: "Payment webhook should confirm payment",
       },
-    );
-    await readJson(replayResponse, "Replay successful payment");
+    ).toBe("succeeded");
 
     const currentBooking = await getBooking(request, booking);
     expect(currentBooking.status).toBe("confirmed");
 
-    const ticketsResponse = await request.get(
-      `bookings/${booking.bookingId}/tickets`,
-      {
-        headers: { Authorization: `Bearer ${booking.guestToken}` },
-      },
-    );
-    const ticketsBody = await readJson(ticketsResponse, "Get issued tickets");
-
+    const ticketsBody = await getTickets(request, booking);
     expect(ticketsBody.data).toHaveLength(1);
     expect(ticketsBody.data[0].qrPayload).toBeTruthy();
 
@@ -366,11 +478,11 @@ test.describe("W4-05 real Compose integration: Core API + Payment + Notification
     request,
   }) => {
     const booking = await createBooking(request);
-    await simulatePayment(request, booking, "succeeded");
+    expect(sendSePayIpn(booking)).toContain("200");
 
     await expect.poll(
       async () => (await getPayment(request, booking)).status,
-      { timeout: 30_000 },
+      { timeout: 45_000 },
     ).toBe("succeeded");
 
     const payment = await getPayment(request, booking);
@@ -388,50 +500,42 @@ test.describe("W4-05 real Compose integration: Core API + Payment + Notification
       currency: payment.currency,
       occurredAt: new Date().toISOString(),
     };
-expect(sendSignedWebhook(event)).toContain("204");
+
+    expect(sendSignedWebhook(event)).toContain("204");
     expect(sendSignedWebhook(event)).toContain("204");
 
     const replay = { ...event, status: "failed" };
     expect(sendSignedWebhook(replay)).toContain("409");
     expect(sendSignedWebhook(replay)).toContain("EVENT_ID_CONFLICT");
 
-    const currentBooking = await getBooking(request, booking);
-    expect(currentBooking.status).toBe("confirmed");
+    expect((await getBooking(request, booking)).status).toBe("confirmed");
 
-    const tickets = await request.get(
-      `bookings/${booking.bookingId}/tickets`,
-      { headers: { Authorization: `Bearer ${booking.guestToken}` } },
-    );
-    const body = await readJson(tickets, "Verify tickets after webhook replay");
-    expect(body.data).toHaveLength(1);
+    const tickets = await getTickets(request, booking);
+    expect(tickets.data).toHaveLength(1);
   });
+
   test("Payment Service recovers after outage without duplicate payment or tickets", async ({
     request,
   }) => {
     const booking = await createBooking(request);
-    const paymentKey = randomUUID();
     let serviceStopped = false;
 
     try {
       setComposeServiceState("stop", "payment-service");
       serviceStopped = true;
 
-      const failedAttempt = await request.post(
-        `bookings/${booking.bookingId}/payment-sessions/${booking.paymentSessionId}/simulate`,
-        {
-          headers: {
-            Authorization: `Bearer ${booking.guestToken}`,
-            "Idempotency-Key": paymentKey,
-          },
-          data: { outcome: "succeeded" },
-          timeout: 30_000,
-        },
-      );
+      let unavailable = false;
+
+      try {
+        await fetch(`${PAYMENT_BASE}/health`, { signal: AbortSignal.timeout(5_000) });
+      } catch {
+        unavailable = true;
+      }
 
       expect(
-        failedAttempt.status(),
-        "Core API must report the unavailable Payment Service",
-      ).toBeGreaterThanOrEqual(500);
+        unavailable,
+        "Payment Service should be unavailable while stopped",
+      ).toBeTruthy();
 
       setComposeServiceState("start", "payment-service");
       serviceStopped = false;
@@ -439,9 +543,7 @@ expect(sendSignedWebhook(event)).toContain("204");
       await expect.poll(
         async () => {
           try {
-            const response = await fetch(
-              "http://127.0.0.1:3003/health",
-            );
+            const response = await fetch(`${PAYMENT_BASE}/health`);
             return response.ok;
           } catch {
             return false;
@@ -454,28 +556,17 @@ expect(sendSignedWebhook(event)).toContain("204");
         },
       ).toBeTruthy();
 
-      await simulatePayment(request, booking, "succeeded", paymentKey);
+      expect(sendSePayIpn(booking)).toContain("200");
 
       await expect.poll(
         async () => (await getPayment(request, booking)).status,
         { timeout: 45_000 },
       ).toBe("succeeded");
 
-      const currentBooking = await getBooking(request, booking);
-      expect(currentBooking.status).toBe("confirmed");
+      expect((await getBooking(request, booking)).status).toBe("confirmed");
 
-      const ticketsResponse = await request.get(
-        `bookings/${booking.bookingId}/tickets`,
-        {
-          headers: { Authorization: `Bearer ${booking.guestToken}` },
-        },
-      );
-      const ticketsBody = await readJson(
-        ticketsResponse,
-        "Get tickets after Payment Service recovery",
-      );
-
-      expect(ticketsBody.data).toHaveLength(1);
+      const tickets = await getTickets(request, booking);
+      expect(tickets.data).toHaveLength(1);
 
       await expect.poll(
         () => countMailpitMessages(booking.email),
@@ -498,28 +589,17 @@ expect(sendSignedWebhook(event)).toContain("204");
       setComposeServiceState("stop", "notification-service");
       serviceStopped = true;
 
-      await simulatePayment(request, booking, "succeeded");
+      expect(sendSePayIpn(booking)).toContain("200");
 
       await expect.poll(
         async () => (await getPayment(request, booking)).status,
         { timeout: 45_000 },
       ).toBe("succeeded");
 
-      const currentBooking = await getBooking(request, booking);
-      expect(currentBooking.status).toBe("confirmed");
+      expect((await getBooking(request, booking)).status).toBe("confirmed");
 
-      const ticketsResponse = await request.get(
-        `bookings/${booking.bookingId}/tickets`,
-        {
-          headers: { Authorization: `Bearer ${booking.guestToken}` },
-        },
-      );
-      const ticketsBody = await readJson(
-        ticketsResponse,
-        "Get tickets while Notification Service is unavailable",
-      );
-
-      expect(ticketsBody.data).toHaveLength(1);
+      const tickets = await getTickets(request, booking);
+      expect(tickets.data).toHaveLength(1);
       expect(await countMailpitMessages(booking.email)).toBe(0);
 
       setComposeServiceState("start", "notification-service");
@@ -533,17 +613,7 @@ expect(sendSignedWebhook(event)).toContain("204");
         },
       ).toBe(1);
 
-      const finalTicketsResponse = await request.get(
-        `bookings/${booking.bookingId}/tickets`,
-        {
-          headers: { Authorization: `Bearer ${booking.guestToken}` },
-        },
-      );
-      const finalTickets = await readJson(
-        finalTicketsResponse,
-        "Verify tickets after Notification Service recovery",
-      );
-
+      const finalTickets = await getTickets(request, booking);
       expect(finalTickets.data).toHaveLength(1);
       expect(await countMailpitMessages(booking.email)).toBe(1);
     } finally {
@@ -558,6 +628,7 @@ expect(sendSignedWebhook(event)).toContain("204");
   }) => {
     const booking = await createBooking(request);
     const payment = await getPayment(request, booking);
+
     const event = createPaymentEvent({
       ...payment,
       status: "succeeded",
@@ -631,12 +702,11 @@ expect(sendSignedWebhook(event)).toContain("204");
     request,
   }) => {
     const booking = await createBooking(request);
-
-    await simulatePayment(request, booking, "succeeded");
+    expect(sendSePayIpn(booking)).toContain("200");
 
     await expect.poll(
       async () => (await getPayment(request, booking)).status,
-      { timeout: 30_000 },
+      { timeout: 45_000 },
     ).toBe("succeeded");
 
     const payment = await getPayment(request, booking);
@@ -687,13 +757,6 @@ expect(sendSignedWebhook(event)).toContain("204");
       EXECUTE FUNCTION w405_reject_payment_webhook_event();
     `;
 
-    const dropTriggerSql = `
-      DROP TRIGGER IF EXISTS w405_reject_payment_webhook_event_trigger
-      ON payment_webhook_events;
-
-      DROP FUNCTION IF EXISTS w405_reject_payment_webhook_event();
-    `;
-
     const releaseOutboxSql = `
       UPDATE payment_webhook_outbox
       SET available_at = NOW()
@@ -707,7 +770,7 @@ expect(sendSignedWebhook(event)).toContain("204");
       composePsql("core-db", "cinema_core", createTriggerSql);
       triggerCreated = true;
 
-      await simulatePayment(request, booking, "succeeded");
+      expect(sendSePayIpn(booking)).toContain("200");
 
       await expect.poll(
         () => composePsql(

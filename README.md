@@ -158,8 +158,8 @@ chuỗi `\n` cho mỗi chỗ xuống dòng. Giữ `.env` và khóa riêng ngoài
 | OpenAPI Core API | [http://localhost:8080/docs/openapi.json](http://localhost:8080/docs/openapi.json) |
 | Mailpit | [http://localhost:8025](http://localhost:8025) |
 
-Các cổng trên máy có thể đổi qua `WEB_PORT`, `CORE_API_PORT`, `CORE_DB_PORT` và
-`MAILPIT_PORT`. Nếu để trống `PUBLIC_APP_URL` trong `.env` ở root, Compose dùng
+Các cổng trên máy có thể đổi qua `WEB_PORT`, `CORE_API_PORT`, `CORE_DB_PORT`,
+`PAYMENT_PORT` và `MAILPIT_PORT`. Nếu để trống `PUBLIC_APP_URL` trong `.env` ở root, Compose dùng
 `http://localhost:${WEB_PORT}` cho CORS, link email và URL trở về sau khi checkout
 qua SePay. Khi dùng tên miền HTTPS hoặc chạy Vite riêng, đặt `PUBLIC_APP_URL`
 bằng địa chỉ frontend mà trình duyệt mở, ví dụ `http://127.0.0.1:5174`.
@@ -338,6 +338,7 @@ Mailpit thật. Khởi động stack riêng đúng project name và host port m�
 
 ```bash
 CORE_DB_PORT=15432 CORE_API_PORT=13300 MAILPIT_PORT=18026 \
+PAYMENT_PORT=3001 BOOKING_HOLD_RATE_LIMIT=100 \
 docker compose -p csc13008-w405-integration up -d --build \
   core-api payment-service notification-service mailpit
 npm run test:e2e:compose-integration
