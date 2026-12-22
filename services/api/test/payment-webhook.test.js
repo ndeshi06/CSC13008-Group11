@@ -226,4 +226,128 @@ describe('payment webhook validation', () => {
     expect(conflictResponse.body.error.code).toBe('EVENT_ID_CONFLICT');
     expect(conflict.db).toHaveBeenCalledTimes(1);
   });
+  it('does not duplicate tickets or notifications when a terminal payment receives a new event ID', async () => {
+    const event = {
+      eventId: randomUUID(),
+      paymentSessionId: sessionId,
+      bookingId,
+      status: 'succeeded',
+      amount: 85_000,
+      currency: 'VND',
+      occurredAt: new Date().toISOString(),
+    };
+
+    const replay = setup({
+      payment_webhook_events: [{ firstValue: null }, {}],
+      'core_payment_sessions as ps': [{
+        firstValue: {
+          booking_id: bookingId,
+          showtime_id: '7ea820de-4ddd-4b9a-b276-9114b202ee04',
+        },
+      }],
+      showtimes: [{
+        firstValue: {
+          id: '7ea820de-4ddd-4b9a-b276-9114b202ee04',
+          status: 'on_sale',
+        },
+      }],
+      bookings: [{
+        firstValue: {
+          id: bookingId,
+          status: 'confirmed',
+          expires_at: new Date(Date.now() + 120_000),
+        },
+      }],
+      core_payment_sessions: [{
+        firstValue: {
+          id: sessionId,
+          booking_id: bookingId,
+          amount: 85_000,
+          currency: 'VND',
+          status: 'succeeded',
+        },
+      }],
+    });
+
+    const signed = signedHeaders(event);
+
+    const response = await replay.api
+      .post('/api/v1/internal/v1/payments/webhook')
+      .set(signed.headers)
+      .send(signed.rawBody);
+
+    expect(response.status).toBe(204);
+
+    expect(replay.calls.some(({ table }) => table === 'tickets')).toBe(false);
+    expect(replay.calls.some(({ table }) => table === 'notification_outbox')).toBe(false);
+
+    expect(
+      replay.calls.some(({ table, query }) =>
+        table === 'core_payment_sessions' && query.update.mock.calls.length > 0,
+      ),
+    ).toBe(false);
+
+    expect(
+      replay.calls.find(({ table, query }) =>
+        table === 'payment_webhook_events' && query.insert.mock.calls.length > 0,
+      ).query.insert,
+    ).toHaveBeenCalled();
+  });
+
+  it('rejects a new successful event after the payment has already failed', async () => {
+    const event = {
+      eventId: randomUUID(),
+      paymentSessionId: sessionId,
+      bookingId,
+      status: 'succeeded',
+      amount: 85_000,
+      currency: 'VND',
+      occurredAt: new Date().toISOString(),
+    };
+
+    const conflict = setup({
+      payment_webhook_events: [{ firstValue: null }],
+      'core_payment_sessions as ps': [{
+        firstValue: {
+          booking_id: bookingId,
+          showtime_id: '7ea820de-4ddd-4b9a-b276-9114b202ee04',
+        },
+      }],
+      showtimes: [{
+        firstValue: {
+          id: '7ea820de-4ddd-4b9a-b276-9114b202ee04',
+          status: 'on_sale',
+        },
+      }],
+      bookings: [{
+        firstValue: {
+          id: bookingId,
+          status: 'held',
+          expires_at: new Date(Date.now() + 120_000),
+        },
+      }],
+      core_payment_sessions: [{
+        firstValue: {
+          id: sessionId,
+          booking_id: bookingId,
+          amount: 85_000,
+          currency: 'VND',
+          status: 'failed',
+        },
+      }],
+    });
+
+    const signed = signedHeaders(event);
+
+    const response = await conflict.api
+      .post('/api/v1/internal/v1/payments/webhook')
+      .set(signed.headers)
+      .send(signed.rawBody);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('PAYMENT_STATE_CONFLICT');
+
+    expect(conflict.calls.some(({ table }) => table === 'tickets')).toBe(false);
+    expect(conflict.calls.some(({ table }) => table === 'notification_outbox')).toBe(false);
+  });
 });

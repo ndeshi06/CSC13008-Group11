@@ -1,14 +1,16 @@
 ﻿# W4-05 Integration / Regression Test Run
 
-**Date:** 2026-12-20 to 2026-12-21 (Asia/Ho_Chi_Minh)
+**Report date:** 2026-12-22 (Asia/Ho_Chi_Minh)
 **Base branch:** `origin/main`
 
 ## 1. Automated test results
 
-### Core API
+### 1.1 Core API
+
+**Previously recorded run — 2026-12-20 to 2026-12-21**
 
 ```text
-$ npm run test:api
+npm run test:api
 
 PASS — Vitest: 12 files, 130 tests.
 Statements: 62.56%; lines: 67.85%.
@@ -17,28 +19,30 @@ PASS — Node: 6 tests.
 
 Node tests cover seat rules, Payment Service expiry webhook and Payment/Notification health checks.
 
-### Frontend
+### 1.2 Frontend
 
 ```text
-$ npm run test:web
+npm run test:web
 
 PASS — 6 tests.
 ```
 
-### PostgreSQL integration
+### 1.3 PostgreSQL integration
 
 ```text
-$ npm run test:db
+npm run test:db
 
 PASS — 47 tests; 0 failed.
 ```
 
 Database URL was supplied from local PostgreSQL settings without printing credentials. The temporary test schema was dropped at teardown.
 
-### Core API + PostgreSQL Playwright integration
+### 1.4 Core API + PostgreSQL Playwright integration
+
+**Previously recorded run**
 
 ```text
-$ npm run test:e2e:integration
+npm run test:e2e:integration
 
 PASS — 3 tests.
 Real Core API + PostgreSQL; no business API mocks.
@@ -47,148 +51,209 @@ Web port: 5176.
 Test schema dropped at teardown.
 ```
 
-### Playwright UI regression
+### 1.5 Playwright UI regression
 
 ```text
-$ E2E_PORT=5177 npm run test:e2e
+E2E_PORT=5177 npm run test:e2e
 
 PASS — 74 tests.
 Browser: Chromium.
 Target: main-based local frontend.
 ```
 
-### Workspace lint
+### 1.6 Workspace lint
 
 ```text
-$ npm run lint
+npm run lint
 
 PASS — web, payment, notification and API workspaces.
 ```
+
+### 1.7 Admin / Manager real API + PostgreSQL E2E
+
+**Command:**
+
+```powershell
+npx.cmd playwright test e2e/integration/admin-manager-real-api.spec.js --config=playwright.integration.config.js
+```
+
+**Verified run:** 12/12 passed.
+
+Coverage includes:
+
+- Admin creates and updates cinema records through the UI.
+- Admin creates and updates movie records through the UI.
+- Admin creates and updates rooms through the UI.
+- Admin creates and updates showtimes through the UI.
+- Changes are verified against PostgreSQL and subsequent API requests.
+- Manager access to permitted showtime management functions.
+- Manager is denied access to Admin-only management functions.
+- Manager cannot manage showtimes outside the assigned cinema.
+- Unauthenticated and invalid-token requests are rejected.
+- Admin, Manager and Staff authorization boundaries are tested.
+
+### 1.8 Staff check-in and booking real API + PostgreSQL E2E
+
+**Command:**
+
+```powershell
+npx.cmd playwright test e2e/integration/booking-real-api.spec.js --config=playwright.integration.config.js
+```
+
+**Verified run:** 6/6 passed.
+
+Coverage includes:
+
+- Staff checks in a valid ticket through the UI.
+- A successfully checked-in ticket cannot be reused.
+- Invalid QR payload is rejected.
+- Ticket associated with an expired booking is rejected.
+- Database check-in state is verified, including `checked_in_at` and `checked_in_by`.
+- Rejected check-ins do not incorrectly update the ticket state.
+
+### 1.9 Payment + Notification real-service Compose E2E
+
+**Latest verified command:**
+
+```powershell
+npx.cmd playwright test e2e/compose-integration/payment-notification-real-services.spec.js --config=playwright.compose.integration.config.js
+```
+
+**Latest result:**
+
+```text
+Running 9 tests using 1 worker
+
+9 passed (28.7s)
+```
+
+The suite uses real Core API, Payment Service, Notification Service, PostgreSQL and Mailpit.
+
+| Scenario | Result |
+|---|---:|
+| Failed payment does not issue tickets | PASS |
+| Successful payment is idempotent and delivers QR email | PASS |
+| Signed webhook idempotency and changed-payload replay rejection | PASS |
+| Payment Service recovery without duplicate payment or tickets | PASS |
+| Notification Service recovery without duplicate tickets | PASS |
+| Invalid webhook signature rejection | PASS |
+| Expired webhook timestamp rejection | PASS |
+| Conflicting event after payment state changes | PASS |
+| Webhook retry after initial Core API processing failure | PASS |
+| **Total** | **9/9 PASS** |
+
+**Additional verified assertions:**
+
+- Invalid signatures are rejected with HTTP 401.
+- Expired webhook timestamps are rejected with HTTP 401.
+- Reusing an event ID with changed contents is rejected with HTTP 409 `EVENT_ID_CONFLICT`.
+- A new conflicting event after a terminal payment state is rejected.
+- A failed initial webhook processing attempt is retried successfully.
+- Successful processing creates the expected payment event and does not issue duplicate tickets.
+- Payment and notification recovery scenarios do not create duplicate tickets.
+- Notification delivery is checked through Mailpit.
 
 ## 2. Issues found and resolved
 
 - PostgreSQL test account email collided with a seeded manager. The test fixture was changed to use a separate email; the final database test run passed 47/47.
 - A seat polling assertion raced once in parallel Playwright execution. It was changed to `expect.poll`; the final full regression run passed 74/74.
-- Real API integration ports and allowed origins were made configurable to avoid conflicts with local services. The final Core API + PostgreSQL integration run passed 3/3.
-- The real-service webhook test initially executed against the wrong Docker Compose project when multiple projects were running. The test helper was updated to explicitly target `csc13008-w405-integration`; the final real-service E2E run passed 3/3.
+- Real API integration ports and allowed origins were made configurable to avoid conflicts with local services.
+- The real-service webhook test initially executed against the wrong Docker Compose project when multiple projects were running. The test helper was updated to explicitly target `csc13008-w405-integration`.
+- Full real-service E2E execution initially encountered HTTP 429 because the booking hold rate limit was fixed at 10 requests per minute. The Core API now supports `BOOKING_HOLD_RATE_LIMIT`; Compose integration uses a higher test-specific default while the application default remains 10.
+- Assertions for unconfirmed booking ticket requests were corrected to expect HTTP 409 `BOOKING_NOT_CONFIRMED`.
+- Ticket-list assertions were corrected to inspect the response's `data` array rather than the response object.
 
-## 3. Manual real-service E2E — 2026-12-21
+## 3. Manual verification
+
+### 3.1 Manual real-service payment and notification flow — 2026-12-21
 
 **Environment:** isolated local Docker Compose project `csc13008-w405-integration`.
 
-The following test used real Core API, Payment Service, Notification Service, PostgreSQL and Mailpit. Payment and notification services were not mocked.
-
-### Test flow
+The following flow was manually verified using real Core API, Payment Service, Notification Service, PostgreSQL and Mailpit.
 
 1. Created a booking for seat A1 through the real Core API.
 2. Updated booking contact information.
 3. Created a pending payment session through Core API → Payment Service.
 4. Simulated a successful payment through the real Payment Service.
-5. Polled Core API and observed booking status `confirmed`.
+5. Observed booking status `confirmed`.
 6. Retrieved the issued ticket from Core API.
-7. Checked Mailpit and found one confirmation email addressed to `qa.integration@example.test`.
-8. Inspected the message metadata and HTML. The QR image was embedded inline using `cid:ticket-0`; Mailpit reported an inline PNG with the matching Content-ID.
+7. Checked Mailpit and found one confirmation email.
+8. Inspected message metadata and HTML. The QR image was embedded inline using `cid:ticket-0`, with a matching inline PNG attachment.
 
 **Result: PASS — one successful real-service booking/payment/notification flow.**
 
-### Verified flow
+This manual flow is supplementary evidence. It is not counted as an automated Playwright test.
 
-```text
-Core API
-  → Payment Service
-  → Signed webhook
-  → Core API booking confirmation
-  → Ticket issuance
-  → Notification Service
-  → SMTP
-  → Mailpit
-```
+### 3.2 Automated versus manual verification
 
-### Limitations
+| Verification | Type | Result |
+|---|---|---|
+| Admin/Manager management flows | Automated Playwright + real API + PostgreSQL | 12/12 PASS |
+| Staff check-in flows | Automated Playwright + real API + PostgreSQL | 6/6 PASS |
+| Payment/Notification/webhook flows | Automated Playwright + real Compose services | 9/9 PASS |
+| Successful booking/payment/email flow on 2026-12-21 | Manual real-service verification | PASS |
+| Core API, DB, frontend and UI regression | Automated test commands | See Section 1 |
 
-- Manual test only; not an automated Playwright scenario.
-- Only the successful payment path was verified in this manual run.
-- Automated real-service tests separately cover failed payment and signed webhook replay behavior.
-- Cross-service concurrency and service-unavailable retry were not verified end-to-end in this manual run.
-- Email text encoding requires separate verification in an actual email client.
-- No production database or real customer email was used.
-- Sensitive guest tokens and QR payloads were intentionally excluded from this report.
+Manual verification is not added to automated test totals.
 
 ## 4. Coverage limitations
 
-- Automated real-service E2E covers successful and failed payment flows across Core API, Payment Service, Notification Service and Mailpit.
-- Signed webhook handling is also covered: a valid event is accepted, replaying the same event with the same payload is handled idempotently, and reusing the event ID with a changed payload is rejected with HTTP 409 `EVENT_ID_CONFLICT`.
-- These tests do not establish coverage for every possible webhook replay or duplicate-delivery condition.
-- Cross-service concurrency and service-unavailable retry/timeout remain unverified end-to-end against real services.
-- Existing mocked/unit tests are not claimed as full-stack verification.
-- Admin/management and check-in flows still lack DB-backed full-stack E2E coverage. Some check-in behavior is covered by PostgreSQL integration tests, but this is not equivalent to full-stack E2E coverage.
+- The recorded Core API statement coverage is 62.56%, and line coverage is 67.85%, from the previously recorded Vitest run.
+- These percentages apply to the reported Core API test run only. They are not full-project or full-stack coverage percentages.
+- Playwright test counts represent executed test cases, not code coverage percentages.
+- Admin/Manager and Staff flows now have real API and PostgreSQL-backed E2E coverage for the scenarios listed above. This does not establish coverage of every management or check-in edge case.
+- Payment and Notification E2E tests cover the listed recovery, retry, webhook signature, timestamp, replay and duplicate-ticket scenarios. They do not prove every possible concurrency or delivery-failure condition.
+- Email rendering and Vietnamese text encoding in an actual end-user email client have not been independently verified.
+- No production database or real customer email was used.
+- Sensitive guest tokens and QR payloads were intentionally excluded from this report.
 
 ## 5. Overall result
 
-All recorded automated test suites passed in their final reported runs:
+### Recorded automated results
 
-- Core API: 130/130.
-- Node suites: 6/6.
-- Frontend: 6/6.
-- PostgreSQL integration: 47/47.
-- Core API + PostgreSQL Playwright integration: 3/3.
-- Playwright UI regression: 74/74.
-- Payment + Notification real-service Playwright E2E: **3/3**.
-- Workspace lint: PASS.
-
-A separate manual real-service E2E flow was also verified, including booking confirmation, ticket issuance and QR email delivery to Mailpit.
-
-The automated real-service E2E suite covers failed payment, successful payment and signed webhook idempotency/replay behavior. The results do not establish complete automated full-stack coverage. Cross-service concurrency, service-unavailable retry, management/check-in full-stack scenarios and actual email-client rendering remain documented as coverage gaps.
-
-## 6. Automated real-service Payment + Notification E2E — 2026-12-21
-
-**Command:**
-
-```powershell
-npm.cmd run test:e2e:compose-integration
-```
-
-The latest run in the isolated W4-05 Compose project used
-`npm run test:e2e:compose-integration` and completed with **3 passed, 0 failed
-(6.6s)**.
-
-**Environment:**
-
-- Docker Compose integration stack `csc13008-w405-integration`.
-- Core API, Payment Service and Notification Service.
-- PostgreSQL databases.
-- Mailpit SMTP test server.
-- No mocked service calls in these scenarios.
-- Core API host endpoint: `http://127.0.0.1:13300`.
-- Mailpit host endpoint: `http://127.0.0.1:18026`.
-
-**Results:**
-
-| Scenario | Result |
+| Suite | Recorded result |
 |---|---:|
-| Failed payment keeps booking held and does not issue tickets | PASS |
-| Successful payment confirms booking, issues ticket and delivers QR email | PASS |
-| Signed webhook is idempotent and rejects changed-payload replay with the same event ID | PASS |
-| Total | **3/3 PASS** |
+| Core API — Vitest | 130/130 |
+| Core API — Node tests | 6/6 |
+| Frontend | 6/6 |
+| PostgreSQL integration | 47/47 |
+| Core API + PostgreSQL Playwright integration | 3/3 |
+| Playwright UI regression | 74/74 |
+| Admin / Manager real API + PostgreSQL E2E | 12/12 |
+| Staff check-in and booking real API + PostgreSQL E2E | 6/6 |
+| Payment + Notification real-service Compose E2E | 9/9 |
+| Workspace lint | PASS |
 
-**Verified assertions:**
+**Important:** These are results from their respective recorded runs. They must not be presented as one single full-suite execution unless all commands are rerun together and their output is recorded.
 
-- Failed payment updates the payment status and keeps the booking held.
-- Failed payment does not issue tickets.
-- Successful payment confirms the booking.
-- Successful payment creates a ticket with QR payload.
-- Repeated payment simulation with the same idempotency key does not create duplicate tickets.
-- Notification email reaches Mailpit.
-- Email HTML references the inline QR image using `cid:ticket-0`.
-- Mailpit reports the matching inline PNG attachment.
-- A valid signed webhook is accepted with HTTP 204.
-- Replaying the same event with the same event ID and payload is accepted idempotently with HTTP 204.
-- Reusing the same event ID with a changed payload is rejected with HTTP 409 `EVENT_ID_CONFLICT`.
-- The booking remains confirmed and exactly one ticket exists after the webhook replay attempt.
+A separate manual real-service flow was also verified, including booking confirmation, ticket issuance and QR email delivery to Mailpit. It is reported separately and is not included in automated test totals.
 
-**Limitations:**
+## 6. CI and execution evidence
 
-- Cross-service concurrency is not covered by these three scenarios.
-- Service-unavailable retry and timeout behavior are not covered end-to-end here.
-- The webhook test verifies the specific same-event replay and changed-payload conflict cases; it does not cover every possible duplicate-delivery or replay condition.
-- Email rendering and Vietnamese text encoding in an actual email client have not been independently verified.
+**Pull request:** https://github.com/ndeshi06/CSC13008-Group11/pull/49
+
+**GitHub Actions workflow:** Cinema Booking CI
+
+**Recorded CI run:** [Run #167](https://github.com/ndeshi06/CSC13008-Group11/actions/runs/50849442576)
+
+- Event: `pull_request`
+- Branch: `feat/33-w4-05-integration-testing-main`
+- Commit: `56b2782e83a119ee1cc9025d1469a1c525c67b8a`
+- Overall result: **SUCCESS**
+- Jobs: 4/4 passed.
+
+The successful CI run includes:
+
+- Install, lint, API tests, frontend tests, contract validation, build and standard Playwright E2E.
+- PostgreSQL integration tests and real Core API + PostgreSQL integration E2E.
+- Docker Compose demo smoke tests with new and existing volumes.
+
+**Important limitation:** This CI run corresponds to the recorded remote PR commit above. It does not establish that the subsequently added Admin/Manager 12-test suite, Staff/booking 6-test suite or Payment/Notification 9-test Compose suite passed in GitHub Actions. Those results were verified separately through local test execution and are reported in their respective sections.
+
+For reproducibility, retain:
+
+- The CI run link and final job status.
+- Playwright terminal output for Admin/Manager tests.
+- Playwright terminal output for Staff/booking tests.
+- Playwright terminal output showing 9/9 Payment/Notification Compose tests.
+- HTML Playwright reports and failure traces where relevant. beyond the explicitly recorded Core API metrics is claimed in this report.
