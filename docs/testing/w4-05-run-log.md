@@ -243,21 +243,22 @@ A separate manual real-service flow was also verified, including booking confirm
 
 **GitHub Actions workflow:** Cinema Booking CI
 
-**Recorded CI run:** [Run #167](https://github.com/ndeshi06/CSC13008-Group11/actions/runs/50849442576)
+**Latest recorded CI run:** [Run #172](https://github.com/ndeshi06/CSC13008-Group11/actions/runs/51108552260)
 
 - Event: `pull_request`
 - Branch: `feat/33-w4-05-integration-testing-main`
-- Commit: `56b2782e83a119ee1cc9025d1469a1c525c67b8a`
+- Commit: `95a60b191a928d43eccaabe1863f5360c7c68b5c`
 - Overall result: **SUCCESS**
-- Jobs: 4/4 passed.
+- Jobs: **4/4 passed**
 
 The successful CI run includes:
 
 - Install, lint, API tests, frontend tests, contract validation, build and standard Playwright E2E.
-- PostgreSQL integration tests and real Core API + PostgreSQL integration E2E.
-- Docker Compose demo smoke tests with new and existing volumes.
+- PostgreSQL integration tests, including `test:db`, `test:db:demo` and Real Core API + PostgreSQL integration E2E.
+- Docker Compose demo smoke test using `compose.yaml`.
+- Docker Compose demo smoke test using `compose.yaml` with `compose.demo.yaml`.
 
-**Important limitation:** This CI run corresponds to the recorded remote PR commit above. It does not establish that the subsequently added Admin/Manager 12-test suite, booking/Staff 6-test suite or Payment/Notification 9-test Compose suite passed in GitHub Actions. Those results were verified separately through local test execution and are reported in their respective sections.
+**CI scope limitation:** The successful CI run confirms the jobs and steps executed by Run #172. The separately recorded Admin/Manager 12-test suite, booking/Staff 6-test suite and Payment/Notification 9-test Compose suite should only be described as CI-verified if their corresponding test commands are explicitly included in the workflow run. Otherwise, retain their local execution results as separate evidence.
 
 For reproducibility, retain:
 
