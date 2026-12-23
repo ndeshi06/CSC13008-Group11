@@ -368,7 +368,7 @@ test('getCheckoutData signs booking-scoped success_url, error_url, and cancel_ur
   );
 
   assert.equal(checkout.checkoutUrl, 'https://pay-sandbox.sepay.vn/v1/checkout/init');
-  assert.equal(fieldsByName.success_url, expectedUrl);
+  assert.equal(fieldsByName.success_url, `${expectedUrl}?checkout=success`);
   assert.equal(fieldsByName.error_url, `${expectedUrl}?checkout=error`);
   assert.equal(fieldsByName.cancel_url, `${expectedUrl}?checkout=cancelled`);
   assert.ok(fieldsByName.signature && fieldsByName.signature.length > 10);

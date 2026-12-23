@@ -92,7 +92,7 @@ export function getCheckoutData(row, options = {}) {
     order_amount: Number(row.amount),
     currency: 'VND',
     order_description: `Cinema booking ${row.booking_id}`,
-    success_url: returnUrl,
+    success_url: withCheckoutResult(returnUrl, 'success'),
     error_url: withCheckoutResult(returnUrl, 'error'),
     cancel_url: withCheckoutResult(returnUrl, 'cancelled'),
   });

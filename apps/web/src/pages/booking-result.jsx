@@ -53,16 +53,24 @@ export function Component() {
     channel.close();
   }, [bookingId, checkout]);
 
-  if (checkout === "cancelled" || checkout === "error") {
+  const checkoutTitle = {
+    success: "Đã hoàn tất bước thanh toán",
+    cancelled: "Bạn đã rời cổng thanh toán",
+    error: "Cổng thanh toán báo lỗi",
+  }[checkout];
+
+  if (checkoutTitle) {
     return (
       <div className="container seat-booking-page">
         <div className="booking-card" role="status">
-          <h1>
-            {checkout === "cancelled"
-              ? "Bạn đã rời cổng thanh toán"
-              : "Cổng thanh toán báo lỗi"}
-          </h1>
-          <p>Hãy quay lại tab đặt vé để xem trạng thái mới nhất.</p>
+          <h1>{checkoutTitle}</h1>
+          <p>
+            Bạn có thể đóng tab này và quay lại tab đặt vé để xem trạng thái
+            mới nhất.
+          </p>
+          <Button asChild variant="outline">
+            <Link to="/booking-lookup">Đi tới Tra cứu vé</Link>
+          </Button>
         </div>
       </div>
     );

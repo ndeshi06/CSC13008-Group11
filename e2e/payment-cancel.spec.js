@@ -154,3 +154,10 @@ test("returning to the booking tab loads the latest status", async ({ page }) =>
 
   await expect(failedHeading(page)).toBeVisible();
 });
+
+test("success redirect tab tells the customer to return to the booking tab", async ({ page }) => {
+  await page.goto(`/bookings/${BOOKING_ID}/success?checkout=success`);
+
+  await expect(page.getByRole("heading", { name: "Đã hoàn tất bước thanh toán" })).toBeVisible();
+  await expect(page.getByText(/Bạn có thể đóng tab này/)).toBeVisible();
+});
