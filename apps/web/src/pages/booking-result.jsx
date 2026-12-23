@@ -23,6 +23,7 @@ import {
   fetchBooking,
   fetchBookingTickets,
   generateIdempotencyKey,
+  reconcileCancelledPaymentReturn,
 } from "../lib/api";
 import {
   BOOKING_CONFIRM_POLL_INTERVAL_MS,
@@ -39,6 +40,82 @@ import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 export function Component() {
+  const { bookingId = "" } = useParams();
+  const { search } = useLocation();
+  const searchParams = new URLSearchParams(search);
+  const checkout = searchParams.get("checkout");
+  const paymentSessionId = searchParams.get("paymentSessionId");
+  const paymentReturnExpiresAt = searchParams.get("paymentReturnExpiresAt");
+  const paymentReturnSignature = searchParams.get("paymentReturnSignature");
+  const returnReconcileRef = useRef(null);
+
+  useEffect(() => {
+    if (checkout !== "cancelled") {
+      return;
+    }
+
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel("sepay-checkout");
+      channel.postMessage({
+        bookingId: bookingId.toLowerCase(),
+        paymentSessionId,
+      });
+      channel.close();
+    }
+
+    if (
+      !paymentSessionId ||
+      !paymentReturnExpiresAt ||
+      !paymentReturnSignature
+    ) {
+      return;
+    }
+
+    const returnKey = `${bookingId}:${paymentSessionId}:${paymentReturnSignature}`;
+    if (returnReconcileRef.current === returnKey) return;
+    returnReconcileRef.current = returnKey;
+
+    void reconcileCancelledPaymentReturn(bookingId, paymentSessionId, {
+      expiresAt: paymentReturnExpiresAt,
+      signature: paymentReturnSignature,
+    }).catch(() => {
+      // Keep the return page usable if Core API is temporarily unavailable.
+    });
+  }, [
+    bookingId,
+    checkout,
+    paymentReturnExpiresAt,
+    paymentReturnSignature,
+    paymentSessionId,
+  ]);
+
+  const checkoutTitle = {
+    success: "Đã hoàn tất bước thanh toán",
+    cancelled: "Bạn đã rời cổng thanh toán",
+    error: "Cổng thanh toán báo lỗi",
+  }[checkout];
+
+  if (checkoutTitle) {
+    return (
+      <div className="container seat-booking-page">
+        <div className="booking-card" role="status">
+          <h1>{checkoutTitle}</h1>
+          <p>
+            Bạn có thể đóng tab này và quay lại tab đặt vé để xem trạng thái
+            mới nhất.
+          </p>
+          <Button asChild variant="outline">
+            <Link to="/booking-lookup">Đi tới Tra cứu vé</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return <BookingResult />;
+}
+
+function BookingResult() {
   const { bookingId = "" } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();

@@ -6,9 +6,10 @@ Private Express 5 service responsible for creating and managing payment sessions
 
 - `POST /internal/v1/payment-sessions`
 - `GET /internal/v1/payment-sessions/{paymentSessionId}`
+- `POST /internal/v1/payment-sessions/{paymentSessionId}/cancel`
 - `GET /health`
 
-Payment results are confirmed through verified SePay IPN notifications. Browser redirects are not considered proof of payment. Mock Payment simulation endpoints have been removed.
+Payment results are confirmed through verified SePay IPN notifications. Browser redirects are not considered proof of payment. SePay sends no IPN for a cancelled checkout, so a session is marked `failed` only after the SePay Order API confirms the order is cancelled. Mock Payment simulation endpoints have been removed.
 
 Requests require `X-API-Key` and a short-lived Ed25519 service JWT. See [Payment OpenAPI](../../docs/api/payment-openapi.json) and [service contracts](../../docs/service-contracts.md).
 
@@ -35,6 +36,14 @@ Copy `services/payment/.env.example` to `services/payment/.env` and configure th
 | `SEPAY_IPN_SECRET` | IPN Secret Key used to authenticate incoming IPN requests through the `X-Secret-Key` header. |
 | `PUBLIC_APP_URL` | The frontend URL used by Core API for CORS. Compose defaults to `http://localhost:${WEB_PORT}`, with `WEB_PORT=8080` by default. |
 | `SEPAY_SUCCESS_URL` | Optional browser redirect after checkout. Defaults to the root of `PUBLIC_APP_URL`, or `http://localhost:5173/` when running directly without a configured frontend URL. |
+
+Set `PUBLIC_APP_URL` (or `SEPAY_SUCCESS_URL`) to the exact browser origin
+serving the React app. For Vite on port 5173, set
+`PUBLIC_APP_URL=http://127.0.0.1:5173` before starting Compose; the Compose
+default points to its built frontend on port 8080. SePay return URLs carry the
+payment session ID and a short-lived HMAC capability. A cancelled return uses
+that capability to ask Core API to reconcile the exact session, so cancellation
+does not depend on `BroadcastChannel` sharing an origin with the booking tab.
 
 **Important:** `SEPAY_SECRET_KEY` and `SEPAY_IPN_SECRET` are two different credentials. Do not use one in place of the other.
 
@@ -140,6 +149,10 @@ Other required service settings include:
 - `CORE_SERVICE_PUBLIC_KEY`
 - `PAYMENT_WEBHOOK_SECRET`
 - `CORE_API_INTERNAL_URL`
+
+`PAYMENT_WEBHOOK_SECRET` is shared with Core API and signs the browser return
+capability as well as payment webhook events. Keep it at least 32 bytes and
+unique per environment.
 
 The webhook outbox retries transient Core API failures with exponential backoff. Docker Compose supplies the local database and internal service URL.
 

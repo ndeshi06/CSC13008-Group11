@@ -588,6 +588,29 @@ export function fetchPaymentSession(
   );
 }
 
+export function cancelPaymentSession(
+  bookingId,
+  paymentSessionId,
+  { accessToken, guestToken, authMode } = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, authMode });
+  return postWithIdempotencyRetry(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/cancel`,
+    { ...auth, idempotencyKey: generateIdempotencyKey(), maxRetries: 0 },
+  );
+}
+
+export function reconcileCancelledPaymentReturn(
+  bookingId,
+  paymentSessionId,
+  { expiresAt, signature } = {},
+) {
+  return apiPost(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/cancel-return`,
+    { body: { expiresAt, signature } },
+  );
+}
+
 export function simulatePayment(
   bookingId,
   paymentSessionId,

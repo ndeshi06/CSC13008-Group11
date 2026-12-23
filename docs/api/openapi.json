@@ -2073,6 +2073,163 @@
         ]
       }
     },
+    "/bookings/{bookingId}/payment-sessions/{paymentSessionId}/cancel": {
+      "post": {
+        "operationId": "cancelPaymentSession",
+        "tags": [
+          "Payment"
+        ],
+        "summary": "Hủy phiên thanh toán đang chờ",
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "guestBookingToken": []
+          }
+        ],
+        "description": "Yêu cầu SePay hủy đơn. Trạng thái failed được cập nhật bất đồng bộ qua webhook; tiếp tục polling GET.",
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "paymentSessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/bookings/{bookingId}/payment-sessions/{paymentSessionId}/cancel-return": {
+      "post": {
+        "operationId": "reconcileCancelledPaymentReturn",
+        "tags": [
+          "Payment"
+        ],
+        "summary": "Đối soát redirect hủy thanh toán từ SePay",
+        "description": "Nhận capability HMAC được ký bởi Payment Service, yêu cầu SePay xác nhận trạng thái đơn và cập nhật session qua webhook. Endpoint cho phép tab redirect khác origin với tab đặt vé.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "paymentSessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "expiresAt",
+                  "signature"
+                ],
+                "properties": {
+                  "expiresAt": {
+                    "type": "string",
+                    "pattern": "^[0-9]{10}$",
+                    "description": "Unix expiry timestamp for the signed return capability."
+                  },
+                  "signature": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Backend đã nhận yêu cầu đối soát; payment session chỉ đổi trạng thái khi SePay xác nhận hủy."
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/bookings/{bookingId}/payment-sessions/{paymentSessionId}/simulate": {
       "post": {
         "operationId": "simulatePayment",

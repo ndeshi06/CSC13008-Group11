@@ -22,6 +22,7 @@ import {
 import { BookingSummarySidebar } from "../components/booking/booking-summary-sidebar";
 import {
   cancelBooking,
+  cancelPaymentSession,
   createPaymentSession,
   fetchBooking,
   fetchPaymentSession,
@@ -578,6 +579,42 @@ export function Component() {
     },
   });
 
+  const cancelCheckoutMutation = useMutation({
+    mutationFn: () =>
+      cancelPaymentSession(booking.id, paymentSession.id, paymentAuthOptions),
+    onSuccess: () => {
+      setActionError(null);
+      paymentPollQuery.refetch();
+    },
+    onError: (err) => {
+      setActionError(describeFlowApiError(err, "booking"));
+      queueMicrotask(() => errorAlertRef.current?.focus());
+    },
+  });
+  const cancelCheckout = cancelCheckoutMutation.mutate;
+
+  useEffect(() => {
+    if (
+      !activeBookingId ||
+      paymentSessionStatus !== "pending" ||
+      typeof BroadcastChannel === "undefined"
+    ) {
+      return undefined;
+    }
+
+    const channel = new BroadcastChannel("sepay-checkout");
+    channel.onmessage = ({ data }) => {
+      if (
+        data?.bookingId === activeBookingId &&
+        data?.paymentSessionId === paymentSessionId
+      ) {
+        cancelCheckout();
+      }
+    };
+
+    return () => channel.close();
+  }, [activeBookingId, cancelCheckout, paymentSessionId, paymentSessionStatus]);
+
   async function handleManualBookingStatusCheck() {
     if (!booking?.id) return;
 
@@ -1047,6 +1084,16 @@ export function Component() {
                             Thanh toán qua SePay Sandbox
                           </Button>
                         </form>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={cancelCheckoutMutation.isPending}
+                          onClick={() => cancelCheckout()}
+                        >
+                          <XCircle size={16} aria-hidden="true" />
+                          Hủy phiên thanh toán này
+                        </Button>
                       </div>
                     ) : (
                       <div className="payment-state-banner is-warning">
