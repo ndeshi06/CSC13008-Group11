@@ -6,6 +6,7 @@ import { StatusBadge } from "../ui/status-badge";
 import { formatTimeHoChiMinh } from "../../lib/seat-booking";
 import { getBookingStatusMeta } from "../../lib/booking-flow";
 import { BOOKING_STEPS } from "../../lib/booking-hooks";
+import { useAuth } from "../../state/auth-context";
 
 export function BookingStepHeader({
   showtimeId,
@@ -107,6 +108,7 @@ export function MissingHoldPanel({
   validShowtimeId,
   expired = false,
 }) {
+  const { user } = useAuth();
   return (
     <StatePanel
       role="alert"
@@ -145,7 +147,9 @@ export function MissingHoldPanel({
             <Link to="/showtimes">Xem lịch chiếu</Link>
           </Button>
           <Button asChild variant="outline">
-            <Link to="/booking-lookup">Tra cứu vé</Link>
+            <Link to={user ? "/account/bookings" : "/booking-lookup"}>
+              {user ? "Lịch sử đặt vé" : "Tra cứu vé"}
+            </Link>
           </Button>
         </>
       }

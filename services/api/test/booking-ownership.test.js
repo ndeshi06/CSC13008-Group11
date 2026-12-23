@@ -54,4 +54,59 @@ describe('booking resource ownership', () => {
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('prevents another customer from reading tickets or cancelling a booking they do not own', async () => {
+    const { api, token } = await setup();
+    const tickets = await api.get(`/api/v1/bookings/${bookingId}/tickets`).set('Authorization', `Bearer ${token}`);
+    expect(tickets.status).toBe(404);
+    expect(tickets.body.error.code).toBe('NOT_FOUND');
+
+    const cancel = await api.post(`/api/v1/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', '7ea820de-4ddd-4b9a-b276-9114b202ee99');
+    expect(cancel.status).toBe(404);
+    expect(cancel.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('rejects authenticated customer and staff tokens on guest /bookings/lookup while returning 401 for bad tokens', async () => {
+    const app = createApp({ jwtSecret, authService: {}, allowedOrigins: new Set() });
+    const customerRow = {
+      id: userId,
+      full_name: 'Customer One',
+      email: 'customer1@example.com',
+      role: 'customer',
+      cinema_id: null,
+      email_verified_at: new Date(),
+      is_active: true,
+    };
+    let activeUserRow = customerRow;
+    app.locals.db = vi.fn(() => ({
+      where: vi.fn().mockReturnThis(),
+      whereNotNull: vi.fn().mockReturnThis(),
+      whereNull: vi.fn().mockReturnThis(),
+      first: vi.fn().mockImplementation(async () => activeUserRow),
+    }));
+    const api = request(app);
+
+    const badAuth = await api.post('/api/v1/bookings/lookup')
+      .set('Authorization', 'Bearer invalid.jwt.token')
+      .send({ bookingCode: 'CNMGUEST1', email: 'guest@example.com' });
+    expect(badAuth.status).toBe(401);
+    expect(badAuth.body.error.code).toBe('UNAUTHENTICATED');
+
+    const customerToken = await issueAccessToken({ id: userId, role: 'customer' }, { secret: jwtSecret });
+    const customerLookup = await api.post('/api/v1/bookings/lookup')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ bookingCode: 'CNMGUEST1', email: 'guest@example.com' });
+    expect(customerLookup.status).toBe(403);
+    expect(customerLookup.body.error.code).toBe('FORBIDDEN');
+
+    activeUserRow = { ...customerRow, role: 'manager', cinema_id: '7ea820de-4ddd-4b9a-b276-9114b202ee55' };
+    const managerToken = await issueAccessToken({ id: userId, role: 'manager' }, { secret: jwtSecret });
+    const managerLookup = await api.post('/api/v1/bookings/lookup')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ bookingCode: 'CNMGUEST1', email: 'guest@example.com' });
+    expect(managerLookup.status).toBe(403);
+    expect(managerLookup.body.error.code).toBe('FORBIDDEN');
+  });
 });

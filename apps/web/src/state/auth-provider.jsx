@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  getAuthEpoch,
   login as loginRequest,
   logout as logoutRequest,
   refreshAuthSession,
@@ -13,6 +14,7 @@ export function AuthProvider({ children }) {
   const [status, setStatus] = useState("checking");
   const sessionRef = useRef(null);
   const transitionRef = useRef(Promise.resolve());
+  const sessionGenerationRef = useRef(0);
   const queryClient = useQueryClient();
 
   const applySession = useCallback((nextSession) => {
@@ -21,6 +23,9 @@ export function AuthProvider({ children }) {
       : null;
     const previousIdentity = identity(sessionRef.current);
     const nextIdentity = identity(nextSession);
+    if (previousIdentity !== nextIdentity) {
+      sessionGenerationRef.current += 1;
+    }
     const switchingAuthenticatedPrincipal =
       previousIdentity !== null && previousIdentity !== nextIdentity;
     sessionRef.current = nextSession;
@@ -108,13 +113,56 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const updateCurrentUser = useCallback((updatedUser) => {
+    if (!updatedUser?.id) return;
+    const current = sessionRef.current;
+    if (!current?.user || current.user.id !== updatedUser.id) return;
+    const nextSession = {
+      ...current,
+      user: {
+        ...current.user,
+        ...updatedUser,
+      },
+    };
+    sessionRef.current = nextSession;
+    setSession(nextSession);
+  }, []);
+
+  const getSessionSnapshot = useCallback(() => ({
+    authEpoch: getAuthEpoch(),
+    generation: sessionGenerationRef.current,
+    userId: sessionRef.current?.user?.id ?? null,
+  }), []);
+
+  const isSessionCurrent = useCallback((snapshot) => {
+    if (!snapshot) return false;
+    return (
+      snapshot.authEpoch === getAuthEpoch() &&
+      snapshot.generation === sessionGenerationRef.current &&
+      snapshot.userId !== null &&
+      snapshot.userId === (sessionRef.current?.user?.id ?? null)
+    );
+  }, []);
+
+  const isLogoutCurrent = useCallback((snapshot) => {
+    if (!snapshot) return sessionRef.current === null;
+    return (
+      getAuthEpoch() === snapshot.authEpoch + 1 &&
+      sessionRef.current === null
+    );
+  }, []);
+
   const value = useMemo(() => ({
     user: session?.user ?? null,
     accessToken: session?.accessToken ?? null,
     status,
     signIn,
     signOut,
-  }), [session, status, signIn, signOut]);
+    updateCurrentUser,
+    getSessionSnapshot,
+    isSessionCurrent,
+    isLogoutCurrent,
+  }), [session, status, signIn, signOut, updateCurrentUser, getSessionSnapshot, isSessionCurrent, isLogoutCurrent]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

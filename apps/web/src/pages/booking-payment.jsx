@@ -711,13 +711,13 @@ export function Component() {
                 className="state-actions"
                 style={{ justifyContent: "flex-start" }}
               >
-                <Button asChild>
-                  <Link to="/booking-lookup">Đi tới Tra cứu vé</Link>
-                </Button>
-
-                {accessToken && (
-                  <Button asChild variant="outline">
+                {accessToken ? (
+                  <Button asChild>
                     <Link to="/account/bookings">Lịch sử đặt vé</Link>
+                  </Button>
+                ) : (
+                  <Button asChild>
+                    <Link to="/booking-lookup">Đi tới Tra cứu vé</Link>
                   </Button>
                 )}
               </div>
@@ -1163,14 +1163,14 @@ export function Component() {
                           marginTop: "12px",
                         }}
                       >
-                        <Button asChild>
-                          <Link to="/booking-lookup">
-                            Đi tới Tra cứu vé
-                          </Link>
-                        </Button>
-
-                        {!isGuestPaymentFlow && (
-                          <Button asChild variant="outline">
+                        {isGuestPaymentFlow ? (
+                          <Button asChild>
+                            <Link to="/booking-lookup">
+                              Đi tới Tra cứu vé
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Button asChild>
                             <Link to="/account/bookings">
                               Lịch sử đặt vé
                             </Link>
@@ -1216,18 +1216,16 @@ export function Component() {
                             </Button>
                           )}
 
-                          <Button
-                            asChild
-                            variant={
-                              isGuestPaymentFlow && countdown?.expired
-                                ? "default"
-                                : "outline"
-                            }
-                          >
-                            <Link to="/booking-lookup">
-                              Đi tới Tra cứu vé
-                            </Link>
-                          </Button>
+                          {isGuestPaymentFlow && (
+                            <Button
+                              asChild
+                              variant={countdown?.expired ? "default" : "outline"}
+                            >
+                              <Link to="/booking-lookup">
+                                Đi tới Tra cứu vé
+                              </Link>
+                            </Button>
+                          )}
 
                           {!(isGuestPaymentFlow && countdown?.expired) && (
                             <Button asChild variant="outline">

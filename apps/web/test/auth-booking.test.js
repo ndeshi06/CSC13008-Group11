@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   cancelBooking,
+  changeMyPassword,
   createPaymentSession,
   createSeatHold,
   fetchBooking,
@@ -11,6 +12,8 @@ import {
   getAccessToken,
   login,
   logout,
+  lookupBooking,
+  revokeMySessions,
   setAccessToken,
   simulatePayment,
   updateBooking,
@@ -298,4 +301,124 @@ test("booking-scoped lookupToken and guestToken do not fall back to customer JWT
   );
   assert.equal(refreshCalls, 0);
   assert.equal(getAccessToken(), "customer-jwt-active");
+});
+
+test("fetchMyBookings forwards category filter, lookupBooking attaches active JWT, and account security helpers authenticate", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    setAccessToken(null);
+  });
+
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push({
+      url,
+      method: init.method,
+      auth: init.headers.Authorization ?? null,
+      body: init.body ? JSON.parse(init.body) : null,
+    });
+    if (url.endsWith("/me/sessions/revoke")) {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(JSON.stringify({ ok: true, data: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  setAccessToken(null);
+  await lookupBooking({ bookingCode: "CNMGUEST1", email: "guest@example.com" });
+
+  setAccessToken("jwt-customer-61");
+  await lookupBooking({ bookingCode: "CNMGUEST1", email: "guest@example.com" });
+  await fetchMyBookings({ page: 2, pageSize: 10, category: "used" });
+  await fetchMyBookings({ page: 1, pageSize: 10, category: "all" });
+  await changeMyPassword({
+    currentPassword: "old-password-123",
+    newPassword: "new-password-456",
+  });
+  await revokeMySessions();
+
+  assert.deepEqual(seen, [
+    {
+      url: "/api/v1/bookings/lookup",
+      method: "POST",
+      auth: null,
+      body: { bookingCode: "CNMGUEST1", email: "guest@example.com" },
+    },
+    {
+      url: "/api/v1/bookings/lookup",
+      method: "POST",
+      auth: "Bearer jwt-customer-61",
+      body: { bookingCode: "CNMGUEST1", email: "guest@example.com" },
+    },
+    {
+      url: "/api/v1/me/bookings?page=2&pageSize=10&category=used",
+      method: "GET",
+      auth: "Bearer jwt-customer-61",
+      body: null,
+    },
+    {
+      url: "/api/v1/me/bookings?page=1&pageSize=10",
+      method: "GET",
+      auth: "Bearer jwt-customer-61",
+      body: null,
+    },
+    {
+      url: "/api/v1/me/password",
+      method: "POST",
+      auth: "Bearer jwt-customer-61",
+      body: { currentPassword: "old-password-123", newPassword: "new-password-456" },
+    },
+    {
+      url: "/api/v1/me/sessions/revoke",
+      method: "POST",
+      auth: "Bearer jwt-customer-61",
+      body: null,
+    },
+  ]);
+});
+
+test("changeMyPassword does not trigger 401 refresh or replay when server returns INVALID_CREDENTIALS", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    setAccessToken(null);
+  });
+
+  setAccessToken("jwt-valid-access-token");
+  let passwordCalls = 0;
+  let refreshCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (url.endsWith("/auth/refresh")) {
+      refreshCalls += 1;
+      return new Response(JSON.stringify({ accessToken: "unexpected-rotated-jwt" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (url.endsWith("/me/password")) {
+      passwordCalls += 1;
+      return new Response(
+        JSON.stringify({
+          error: { code: "INVALID_CREDENTIALS", message: "Current password is incorrect." },
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  await assert.rejects(
+    () =>
+      changeMyPassword({
+        currentPassword: "wrong-password",
+        newPassword: "new-valid-password-123",
+      }),
+    (err) => err.status === 401 && err.code === "INVALID_CREDENTIALS",
+  );
+  assert.equal(passwordCalls, 1);
+  assert.equal(refreshCalls, 0);
+  assert.equal(getAccessToken(), "jwt-valid-access-token");
 });

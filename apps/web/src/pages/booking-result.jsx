@@ -42,6 +42,10 @@ import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 export function Component() {
   const { bookingId = "" } = useParams();
   const { search } = useLocation();
+  const { user } = useAuth();
+  const recoveryDestination = user
+    ? { to: "/account/bookings", label: "Đi tới Lịch sử đặt vé" }
+    : { to: "/booking-lookup", label: "Đi tới Tra cứu vé" };
   const searchParams = new URLSearchParams(search);
   const checkout = searchParams.get("checkout");
   const paymentSessionId = searchParams.get("paymentSessionId");
@@ -105,7 +109,7 @@ export function Component() {
             mới nhất.
           </p>
           <Button asChild variant="outline">
-            <Link to="/booking-lookup">Đi tới Tra cứu vé</Link>
+            <Link to={recoveryDestination.to}>{recoveryDestination.label}</Link>
           </Button>
         </div>
       </div>
@@ -119,8 +123,11 @@ function BookingResult() {
   const { bookingId = "" } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const { accessToken, status: authStatus } = useAuth();
+  const { accessToken, user, status: authStatus } = useAuth();
   const { state, dispatch } = useBooking();
+  const recoveryLink = user
+    ? { to: "/account/bookings", label: "Về Lịch sử đặt vé", moreLabel: "Xem lịch sử đặt vé" }
+    : { to: "/booking-lookup", label: "Tra cứu vé", moreLabel: "Tra cứu vé khác" };
 
   const validBookingId = isUuid(bookingId);
   const normalizedBookingId = validBookingId ? bookingId.toLowerCase() : "";
@@ -316,8 +323,13 @@ function BookingResult() {
           actions={
             <>
               <Button asChild>
-                <Link to="/booking-lookup">
-                  <Search size={16} aria-hidden="true" /> Tra cứu vé
+                <Link to={recoveryLink.to}>
+                  {user ? (
+                    <Ticket size={16} aria-hidden="true" />
+                  ) : (
+                    <Search size={16} aria-hidden="true" />
+                  )}{" "}
+                  {recoveryLink.label}
                 </Link>
               </Button>
               <Button asChild variant="outline">
@@ -368,7 +380,7 @@ function BookingResult() {
                 <RotateCcw size={16} aria-hidden="true" /> Thử lại
               </Button>
               <Button asChild variant="outline">
-                <Link to="/booking-lookup">Tra cứu vé</Link>
+                <Link to={recoveryLink.to}>{recoveryLink.label}</Link>
               </Button>
             </>
           }
@@ -561,7 +573,7 @@ function BookingResult() {
               )}
 
               <Button asChild variant="outline">
-                <Link to="/booking-lookup">Tra cứu vé khác</Link>
+                <Link to={recoveryLink.to}>{recoveryLink.moreLabel}</Link>
               </Button>
               <Button asChild variant="outline">
                 <Link to="/movies">Xem phim khác</Link>

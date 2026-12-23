@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { Navigate, createBrowserRouter } from "react-router";
 import {
   PublicLayout,
   WorkspaceLayout,
@@ -7,6 +7,7 @@ import {
 } from "../layouts/layouts";
 import { customerPages, adminPages, managerPages, staffPages } from "./routes";
 import { AccountGuard } from "../components/account-guard";
+import { AccountLayout } from "../components/account/account-layout";
 const customerRouteModules = {
   movies: () => import("../pages/movies"),
   "movies/:movieId": () => import("../pages/movie-detail"),
@@ -17,7 +18,6 @@ const customerRouteModules = {
   "booking/:showtimeId/payment": () => import("../pages/booking-payment"),
   "bookings/:bookingId/success": () => import("../pages/booking-result"),
   "booking-lookup": () => import("../pages/booking-lookup"),
-  "account/bookings": () => import("../pages/account-bookings"),
   "auth/login": () => import("../pages/auth/login"),
   "auth/register": () => import("../pages/auth/register"),
   "auth/verify-email": () => import("../pages/auth/verify-email"),
@@ -46,7 +46,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, lazy: () => import("../pages/home") },
       ...pageRoutes(
-        customerPages.filter(({ path }) => path !== "account/profile"),
+        customerPages.filter(({ path }) => !path.startsWith("account/")),
         customerRouteModules,
       ),
       {
@@ -54,9 +54,25 @@ export const router = createBrowserRouter([
         element: <AccountGuard />,
         children: [
           {
-            path: "profile",
-            handle: customerPages.find(({ path }) => path === "account/profile"),
-            lazy: () => import("../pages/account/profile"),
+            Component: AccountLayout,
+            children: [
+              { index: true, element: <Navigate to="/account/profile" replace /> },
+              {
+                path: "profile",
+                handle: customerPages.find(({ path }) => path === "account/profile"),
+                lazy: () => import("../pages/account/profile"),
+              },
+              {
+                path: "bookings",
+                handle: customerPages.find(({ path }) => path === "account/bookings"),
+                lazy: () => import("../pages/account/bookings"),
+              },
+              {
+                path: "settings",
+                handle: customerPages.find(({ path }) => path === "account/settings"),
+                lazy: () => import("../pages/account/settings"),
+              },
+            ],
           },
         ],
       },

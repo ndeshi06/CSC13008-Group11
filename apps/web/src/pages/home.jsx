@@ -28,6 +28,7 @@ import {
   formatVnd,
   getVietnamDateKey,
 } from "../lib/showtime-format";
+import { useAuth } from "../state/auth-context";
 
 const MOVIE_TABS = [
   { id: "now_showing", label: "Đang chiếu" },
@@ -36,6 +37,17 @@ const MOVIE_TABS = [
 
 export function Component() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const heroTicketShortcut = !user
+    ? { to: "/booking-lookup", label: "Tra cứu vé", icon: Search }
+    : user.role === "admin"
+      ? { to: "/admin/bookings", label: "Quản lý đặt chỗ", icon: Ticket }
+      : user.role === "manager"
+        ? { to: "/manager/bookings", label: "Quản lý đặt chỗ", icon: Ticket }
+        : user.role === "staff"
+          ? { to: "/staff", label: "Soát vé", icon: Ticket }
+          : { to: "/account/bookings", label: "Lịch sử đặt vé", icon: Ticket };
+  const HeroShortcutIcon = heroTicketShortcut.icon;
 
   // Quick booking bar state
   const [quickMovieId, setQuickMovieId] = useState("");
@@ -233,8 +245,8 @@ export function Component() {
             <Link to="/showtimes" className="home-shortcut-link">
               <CalendarDays size={15} aria-hidden="true" /> Xem lịch chiếu
             </Link>
-            <Link to="/booking-lookup" className="home-shortcut-link">
-              <Search size={15} aria-hidden="true" /> Tra cứu vé
+            <Link to={heroTicketShortcut.to} className="home-shortcut-link">
+              <HeroShortcutIcon size={15} aria-hidden="true" /> {heroTicketShortcut.label}
             </Link>
           </div>
         </div>

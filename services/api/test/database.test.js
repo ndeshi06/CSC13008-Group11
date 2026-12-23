@@ -315,6 +315,31 @@ async function checkBookingApi(t, db, databaseUrl) {
   assert.equal(Number((await db('tickets').where({ booking_id: lateHold.id }).count('* as total').first()).total), 0);
   assert.equal((await db('showtime_seats').where({ showtime_id: cancelledShowtimeId, seat_id: otherSeat.id }).first('booking_id')).booking_id, null);
 
+  const prioritizedHistoryRes = await api('/me/bookings', { headers: { Authorization: `Bearer ${userToken}` } });
+  assert.equal(prioritizedHistoryRes.status, 200);
+  const prioritizedHistory = await prioritizedHistoryRes.json();
+  assert.equal(prioritizedHistory.data[0].id, ownedBooking.id);
+  assert.equal(prioritizedHistory.data[0].effectiveStatus, 'confirmed');
+  assert.equal(prioritizedHistory.data[0].usageStatus, 'unused');
+  assert.equal(prioritizedHistory.data[0].ticketCount, ownedBooking.seatIds.length);
+  assert.equal(prioritizedHistory.data[0].checkedInCount, 0);
+  assert.ok(prioritizedHistory.data[0].showtime?.movieTitle);
+  assert.equal(prioritizedHistory.data.at(-1).id, lateHold.id);
+  assert.equal(prioritizedHistory.data.at(-1).effectiveStatus, 'expired');
+  assert.equal(prioritizedHistory.summary.expired, 1);
+
+  const expiredOnlyRes = await api('/me/bookings?category=expired', { headers: { Authorization: `Bearer ${userToken}` } });
+  assert.equal(expiredOnlyRes.status, 200);
+  const expiredOnly = await expiredOnlyRes.json();
+  assert.deepEqual(expiredOnly.data.map(({ id }) => id), [lateHold.id]);
+  assert.equal(expiredOnly.pagination.total, 1);
+
+  await assertApiError(await api('/bookings/lookup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userToken}` },
+    body: JSON.stringify({ bookingCode: booking.bookingCode, email: 'guest@example.test' }),
+  }), 403, 'FORBIDDEN');
+
   await t.test('limits staff attendee and check-in access to the assigned cinema', async () => {
     const { rows: [screening] } = await db.raw(`
       select st.id as showtime_id, r.cinema_id

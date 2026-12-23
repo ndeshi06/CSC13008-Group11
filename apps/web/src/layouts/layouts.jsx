@@ -1,14 +1,21 @@
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useRouteError } from "react-router";
 import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
+import { AccountMenu } from "../components/account/account-menu";
 import { Button } from "../components/ui/button";
 import { useAuth } from "../state/auth-context";
-const nav = [
+const baseNav = [
   ["/movies", "Phim"],
   ["/showtimes", "Lịch chiếu"],
   ["/cinemas", "Rạp chiếu"],
-  ["/booking-lookup", "Tra cứu vé"],
 ];
 const roleLabels = { admin: "Quản trị viên", manager: "Quản lý rạp", staff: "Nhân viên", customer: "Khách hàng" };
+function roleBookingNav(user) {
+  if (!user) return ["/booking-lookup", "Tra cứu vé"];
+  if (user.role === "admin") return ["/admin/bookings", "Quản lý đặt chỗ"];
+  if (user.role === "manager") return ["/manager/bookings", "Quản lý đặt chỗ"];
+  if (user.role === "staff") return ["/staff", "Soát vé"];
+  return ["/account/bookings", "Lịch sử đặt vé"];
+}
 function Brand() {
   return (
     <Link to="/" className="brand" aria-label="Cinema · Trang chủ">
@@ -20,7 +27,8 @@ function Brand() {
   );
 }
 export function PublicLayout() {
-  const { user } = useAuth();
+  const { user, status } = useAuth();
+  const secondaryNav = status === "checking" ? null : roleBookingNav(user);
 
   return (
     <>
@@ -32,13 +40,13 @@ export function PublicLayout() {
         <div className="header-inner">
           <Brand />
           <nav aria-label="Điều hướng chính">
-            {nav.map(([to, label]) => (
+            {baseNav.map(([to, label]) => (
               <NavLink key={to} to={to}>
                 {label}
               </NavLink>
             ))}
-            {user && (
-              <NavLink to="/account/bookings">Lịch sử đặt vé</NavLink>
+            {secondaryNav && (
+              <NavLink to={secondaryNav[0]}>{secondaryNav[1]}</NavLink>
             )}
           </nav>
           <AuthHeaderAction />
@@ -64,7 +72,7 @@ export function PublicLayout() {
 }
 
 function AuthHeaderAction() {
-  const { user, status, signOut } = useAuth();
+  const { user, status } = useAuth();
   if (status === "checking") return <span className="workspace-label">Đang kiểm tra phiên…</span>;
   if (!user) {
     return (
@@ -75,12 +83,7 @@ function AuthHeaderAction() {
       </Button>
     );
   }
-  return (
-    <div className="account-actions">
-      <Link to="/account/profile" className="account-name">{user.fullName}</Link>
-      <Button variant="outline" onClick={() => signOut()}>Đăng xuất</Button>
-    </div>
-  );
+  return <AccountMenu />;
 }
 
 export function WorkspaceLayout({ base, label, pages }) {

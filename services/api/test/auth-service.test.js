@@ -299,4 +299,68 @@ describe('account service contract', () => {
     const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
     await expect(auth.forgotPassword(db, 'nobody@example.test')).resolves.toEqual({ action: null });
   });
+
+  it('changes password after verifying current credentials and revokes active refresh sessions', async () => {
+    const db = memoryDatabase({ users: [{ ...user, password_hash: 'hash:current-long-pass' }] });
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+
+    const sessionA = await auth.login(db, { email: user.email, password: 'current-long-pass' });
+    const sessionB = await auth.login(db, { email: user.email, password: 'current-long-pass' });
+    const pendingReset = await auth.forgotPassword(db, user.email);
+
+    await expect(auth.changePassword(db, user.id, {
+      currentPassword: 'wrong-password',
+      newPassword: 'updated-long-password',
+    })).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+
+    await expect(auth.changePassword(db, user.id, {
+      currentPassword: 'current-long-pass',
+      newPassword: 'current-long-pass',
+    })).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR', details: [{ field: 'newPassword' }] });
+
+    await expect(auth.changePassword(db, user.id, {
+      currentPassword: 'current-long-pass',
+      newPassword: 'short',
+    })).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR', details: [{ field: 'newPassword' }] });
+
+    await expect(auth.changePassword(db, user.id, {
+      currentPassword: 'current-long-pass',
+      newPassword: 'é'.repeat(37),
+    })).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR', details: [{ field: 'newPassword' }] });
+
+    await auth.changePassword(db, user.id, {
+      currentPassword: 'current-long-pass',
+      newPassword: 'updated-long-password',
+    });
+
+    expect(db.tables.users[0].password_hash).toBe('hash:updated-long-password');
+    expect(db.tables.refresh_sessions.every((entry) => entry.revoked_at instanceof Date)).toBe(true);
+    expect(db.tables.auth_action_tokens[0].consumed_at).toEqual(new Date(fixedNow));
+    await expect(auth.refresh(db, sessionA.refreshToken)).rejects.toMatchObject({ status: 401 });
+    await expect(auth.refresh(db, sessionB.refreshToken)).rejects.toMatchObject({ status: 401 });
+    await expect(auth.resetPassword(db, pendingReset.action.token, 'another-long-password'))
+      .rejects.toMatchObject({ status: 401, code: 'INVALID_ACTION_TOKEN' });
+    await expect(auth.login(db, { email: user.email, password: 'updated-long-password' }))
+      .resolves.toMatchObject({ session: { user: { id: user.id } } });
+  });
+
+  it('revokes all active refresh sessions for an account without touching other accounts', async () => {
+    const otherUser = { ...user, id: '7ea820de-4ddd-4b9a-b276-9114b202ee99', email: 'other@example.com' };
+    const db = memoryDatabase({
+      users: [
+        { ...user, password_hash: 'hash:first-long-pass' },
+        { ...otherUser, password_hash: 'hash:other-long-pass' },
+      ],
+    });
+    const auth = createAuthService({ now: () => fixedNow, passwordHasher, jwtSecret });
+    const mySession = await auth.login(db, { email: user.email, password: 'first-long-pass' });
+    const otherSession = await auth.login(db, { email: otherUser.email, password: 'other-long-pass' });
+
+    await auth.revokeSessions(db, user.id);
+
+    await expect(auth.refresh(db, mySession.refreshToken)).rejects.toMatchObject({ status: 401 });
+    await expect(auth.refresh(db, otherSession.refreshToken)).resolves.toMatchObject({
+      session: { user: { id: otherUser.id } },
+    });
+  });
 });

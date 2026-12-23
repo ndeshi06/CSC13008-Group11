@@ -825,7 +825,7 @@ test("authenticated customer booking flow sends Bearer accessToken across hold, 
   });
 
   await page.goto(`/booking/${SHOWTIME_IMAX}/seats`);
-  await expect(page.getByRole("link", { name: /Hoàng Minh Khoa/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Hoàng Minh Khoa/i })).toBeVisible();
 
   await page.getByRole("button", { name: /^Ghế A1,/i }).click();
   await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
@@ -978,12 +978,13 @@ test("customer booking history sends Bearer token, refreshes expired 401 token o
   expect(authHeaders).toContainEqual({ endpoint: "tickets", auth: `Bearer ${REFRESHED_TOKEN}` });
   expect(authHeaders).toContainEqual({ endpoint: "cancel", auth: `Bearer ${REFRESHED_TOKEN}` });
 
-  // Kiểm tra trạng thái chưa đăng nhập (refresh trả 401 -> hiện màn hình yêu cầu đăng nhập)
+  // Kiểm tra trạng thái chưa đăng nhập (refresh trả 401 -> AccountGuard chuyển hướng về /auth/login)
   await page.unroute("**/api/v1/auth/refresh");
   await mockAnonymousAuth(page);
   await page.reload();
+  await expect(page).toHaveURL(/\/auth\/login$/);
   await expect(
-    page.getByRole("heading", { level: 2, name: "Đăng nhập để xem lịch sử đặt vé" }),
+    page.getByRole("heading", { level: 1, name: "Đăng nhập" }),
   ).toBeVisible();
 });
 
@@ -1294,12 +1295,11 @@ test("guest payment reconciliation past hold expiry stops polling on 404 and gui
   await expect(page.getByText("CNMGUEST9").first()).toBeVisible();
 });
 
-test("logged-in customer looking up a guest booking uses lookupToken on lookup and result pages", async ({
+test("guest looking up a guest booking uses lookupToken across lookup and result pages while logged-in customer is guided to personal history", async ({
   page,
 }) => {
   const CUSTOMER_JWT = "jwt-customer-logged-in";
   const LOOKUP_TOKEN = "lookup-token-for-guest-booking";
-  let refreshCalls = 0;
   const authHeadersSeen = [];
   let guestBooking = buildBookingFixture({
     bookingCode: "CNMGLK77",
@@ -1312,28 +1312,13 @@ test("logged-in customer looking up a guest booking uses lookupToken on lookup a
     authHeadersSeen.push({ endpoint, auth });
     if (auth !== `Bearer ${LOOKUP_TOKEN}`) {
       return jsonResponse(route, 404, {
-        error: { code: "NOT_FOUND", message: "Not owned by customer." },
+        error: { code: "NOT_FOUND", message: "Not authorized by lookup token." },
       });
     }
     return onAuthorized();
   };
 
-  await page.route("**/api/v1/auth/refresh", (route) => {
-    refreshCalls += 1;
-    return jsonResponse(route, 200, {
-      accessToken: CUSTOMER_JWT,
-      expiresIn: 900,
-      user: {
-        id: "5db5b71b-e7bd-4708-a970-000000000099",
-        fullName: "Hoàng Minh Khoa",
-        email: "khoa@example.com",
-        role: "customer",
-        emailVerified: true,
-        cinemaId: null,
-        isActive: true,
-      },
-    });
-  });
+  await mockAnonymousAuth(page);
   await page.route("**/api/v1/bookings/lookup", (route) =>
     jsonResponse(route, 200, {
       booking: guestBooking,
@@ -1376,7 +1361,37 @@ test("logged-in customer looking up a guest booking uses lookupToken on lookup a
   for (const item of authHeadersSeen) {
     expect(item.auth).toBe(`Bearer ${LOOKUP_TOKEN}`);
   }
-  expect(refreshCalls).toBe(1);
+
+  // Khi đăng nhập bằng Customer, /booking-lookup không hiển thị form tra cứu khách vãng lai mà dẫn tới Lịch sử đặt vé.
+  await page.unroute("**/api/v1/auth/refresh");
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    jsonResponse(route, 200, {
+      accessToken: CUSTOMER_JWT,
+      expiresIn: 900,
+      user: {
+        id: "5db5b71b-e7bd-4708-a970-000000000099",
+        fullName: "Hoàng Minh Khoa",
+        email: "khoa@example.com",
+        role: "customer",
+        emailVerified: true,
+        cinemaId: null,
+        isActive: true,
+      },
+    }),
+  );
+  await page.route("**/api/v1/me/bookings**", (route) =>
+    jsonResponse(route, 200, {
+      data: [],
+      pagination: { page: 1, pageSize: 10, total: 0 },
+      summary: { all: 0, active: 0, used: 0, cancelled: 0, expired: 0 },
+    }),
+  );
+
+  await page.goto("/booking-lookup");
+  await expect(page.getByText("Xem vé của bạn trong Lịch sử đặt vé")).toBeVisible();
+  await expect(page.getByLabel(/Mã đặt chỗ/i)).toHaveCount(0);
+  await page.getByRole("link", { name: /Đi tới Lịch sử đặt vé/i }).click();
+  await expect(page).toHaveURL(/\/account\/bookings$/);
 });
 
 test("retrying failed payment session after 503 unknown outcome replays persisted session2 with same Idempotency-Key", async ({

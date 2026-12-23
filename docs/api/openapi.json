@@ -743,6 +743,115 @@
         }
       }
     },
+    "/me/password": {
+      "post": {
+        "operationId": "changeMyPassword",
+        "tags": [
+          "Account"
+        ],
+        "summary": "Đổi mật khẩu tài khoản hiện tại và thu hồi các phiên refresh",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "12–72 UTF-8 bytes và phải khác với currentPassword."
+                  }
+                },
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đổi mật khẩu thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/me/sessions/revoke": {
+      "post": {
+        "operationId": "revokeMySessions",
+        "tags": [
+          "Account"
+        ],
+        "summary": "Thu hồi toàn bộ phiên refresh đang hoạt động của tài khoản",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã thu hồi các phiên đăng nhập."
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/me/bookings": {
       "get": {
         "operationId": "getMyBookings",
@@ -750,13 +859,14 @@
           "Account"
         ],
         "summary": "Lịch sử đặt vé của tài khoản",
+        "description": "Chỉ trả về booking thuộc tài khoản hiện tại. Sắp xếp trước phân trang: (1) đơn confirmed còn vé chưa check-in và suất chiếu chưa kết thúc, (2) đơn giữ ghế/chờ thanh toán còn hạn, (3) đơn confirmed đã sử dụng hết vé hoặc đã qua giờ kết thúc suất chiếu, (4) đơn đã hủy, (5) đơn hết hạn xếp cuối cùng.",
         "responses": {
           "200": {
             "description": "Thành công.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookingList"
+                  "$ref": "#/components/schemas/AccountBookingList"
                 }
               }
             }
@@ -815,6 +925,22 @@
               "default": 20
             },
             "description": "pageSize"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "active",
+                "used",
+                "cancelled",
+                "expired"
+              ],
+              "default": "all"
+            },
+            "description": "Lọc nhóm trạng thái lịch sử đặt vé của tài khoản."
           }
         ]
       }
@@ -2475,7 +2601,7 @@
           }
         },
         "security": [],
-        "description": "Rate limit; dùng POST để email/mã không vào URL. Sai cặp email/mã luôn 404. Chỉ thông tin vé cần thiết, che email và không trả contact đầy đủ.",
+        "description": "Dành cho khách vãng lai (Guest); yêu cầu đã xác thực bằng JWT (Customer/Staff/Manager/Admin) sẽ bị từ chối 403 FORBIDDEN (JWT không hợp lệ trả 401). Rate limit; dùng POST để email/mã không vào URL. Sai cặp email/mã luôn 404. Chỉ thông tin vé cần thiết, che email và không trả contact đầy đủ.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7562,6 +7688,123 @@
           "cinemaId",
           "isActive"
         ]
+      },
+      "AccountBookingShowtime": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "movieId": { "type": "string", "format": "uuid" },
+          "movieTitle": { "type": "string" },
+          "posterUrl": { "type": ["string", "null"] },
+          "ageRating": { "type": ["string", "null"] },
+          "cinemaId": { "type": "string", "format": "uuid" },
+          "cinemaName": { "type": "string" },
+          "city": { "type": "string" },
+          "roomId": { "type": "string", "format": "uuid" },
+          "roomName": { "type": "string" },
+          "startsAt": { "type": "string", "format": "date-time" },
+          "endsAt": { "type": "string", "format": "date-time" },
+          "format": { "type": "string" }
+        },
+        "required": [
+          "id",
+          "movieId",
+          "movieTitle",
+          "cinemaId",
+          "cinemaName",
+          "city",
+          "roomId",
+          "roomName",
+          "startsAt",
+          "endsAt",
+          "format"
+        ]
+      },
+      "AccountBooking": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "bookingCode": { "type": "string" },
+          "showtimeId": { "type": "string", "format": "uuid" },
+          "status": {
+            "type": "string",
+            "enum": ["held", "pending_payment", "confirmed", "cancelled", "expired"]
+          },
+          "effectiveStatus": {
+            "type": "string",
+            "enum": ["held", "pending_payment", "confirmed", "cancelled", "expired"]
+          },
+          "usageStatus": {
+            "type": "string",
+            "enum": ["unused", "partial", "used"]
+          },
+          "ticketCount": { "type": "integer", "minimum": 0 },
+          "checkedInCount": { "type": "integer", "minimum": 0 },
+          "seatIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" }
+          },
+          "combos": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/BookingCombo" }
+          },
+          "total": { "type": "integer", "minimum": 0 },
+          "currency": { "type": "string", "const": "VND" },
+          "expiresAt": { "type": ["string", "null"], "format": "date-time" },
+          "canCancel": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "showtime": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/AccountBookingShowtime" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "bookingCode",
+          "showtimeId",
+          "status",
+          "effectiveStatus",
+          "usageStatus",
+          "ticketCount",
+          "checkedInCount",
+          "seatIds",
+          "combos",
+          "total",
+          "currency",
+          "expiresAt",
+          "canCancel",
+          "createdAt",
+          "showtime"
+        ]
+      },
+      "AccountBookingSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "all": { "type": "integer", "minimum": 0 },
+          "active": { "type": "integer", "minimum": 0 },
+          "used": { "type": "integer", "minimum": 0 },
+          "cancelled": { "type": "integer", "minimum": 0 },
+          "expired": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["all", "active", "used", "cancelled", "expired"]
+      },
+      "AccountBookingList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AccountBooking" }
+          },
+          "pagination": { "$ref": "#/components/schemas/Pagination" },
+          "summary": { "$ref": "#/components/schemas/AccountBookingSummary" }
+        },
+        "required": ["data", "pagination", "summary"]
       }
     },
     "securitySchemes": {

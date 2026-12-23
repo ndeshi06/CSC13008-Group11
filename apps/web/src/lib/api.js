@@ -23,6 +23,10 @@ export function getAccessToken() {
   return inMemoryAccessToken;
 }
 
+export function getAuthEpoch() {
+  return authEpoch;
+}
+
 function invalidateAuthRequests() {
   authEpoch += 1;
   refreshInFlight = null;
@@ -113,6 +117,7 @@ async function apiRequest(
     body,
     signal,
     credentials,
+    keepalive = false,
     authenticated = false,
     accessTokenOverride,
   } = {},
@@ -140,6 +145,7 @@ async function apiRequest(
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
       ...(credentials ? { credentials: "include" } : {}),
+      ...(keepalive ? { keepalive: true } : {}),
     });
   } catch (error) {
     if (error?.name === "AbortError") throw error;
@@ -165,9 +171,11 @@ async function apiRequest(
   }
 
   if (!response.ok) {
-    // Single-flight refresh & replay đúng 1 lần sau 401 cho phiên customer đã xác thực; không tạo vòng lặp retry.
+    const errorCode = parsedBody?.error?.code;
+    // Single-flight refresh & replay đúng 1 lần sau 401 do access token hết hạn; không refresh khi sai mật khẩu (INVALID_CREDENTIALS).
     if (
       response.status === 401 &&
+      errorCode !== "INVALID_CREDENTIALS" &&
       authenticated &&
       canRefresh &&
       requestAuthEpoch === authEpoch
@@ -268,7 +276,7 @@ export async function logout() {
   setAccessToken(null);
   announceSession(null);
   await serializeAuthCookieMutation(() =>
-    apiPost("/auth/logout", { credentials: true }),
+    apiPost("/auth/logout", { credentials: true, keepalive: true }),
   );
 }
 
@@ -288,7 +296,15 @@ export function apiGet(
 
 export function apiPost(
   path,
-  { body, headers, signal, credentials, authenticated = false, accessTokenOverride } = {},
+  {
+    body,
+    headers,
+    signal,
+    credentials,
+    keepalive,
+    authenticated = false,
+    accessTokenOverride,
+  } = {},
 ) {
   return apiRequest(path, {
     method: "POST",
@@ -296,6 +312,7 @@ export function apiPost(
     headers,
     signal,
     credentials,
+    keepalive,
     authenticated,
     accessTokenOverride,
   });
@@ -646,9 +663,12 @@ export function fetchBookingTickets(
   });
 }
 
-export function lookupBooking({ bookingCode, email }, options = {}) {
+export function lookupBooking({ bookingCode, email, accessToken } = {}, options = {}) {
+  const resolvedAccessToken = accessToken ?? inMemoryAccessToken;
   return apiPost("/bookings/lookup", {
     body: { bookingCode, email },
+    authenticated: Boolean(resolvedAccessToken),
+    accessTokenOverride: resolvedAccessToken || undefined,
     signal: options.signal,
   });
 }
@@ -668,9 +688,13 @@ export function cancelBooking(
   });
 }
 
-export function fetchMyBookings({ page, pageSize, accessToken } = {}, options = {}) {
+export function fetchMyBookings({ page, pageSize, category, accessToken } = {}, options = {}) {
   return apiGet("/me/bookings", {
-    params: { page, pageSize },
+    params: {
+      page,
+      pageSize,
+      ...(category && category !== "all" ? { category } : {}),
+    },
     authenticated: true,
     accessTokenOverride: accessToken ?? inMemoryAccessToken ?? undefined,
     signal: options.signal,
@@ -787,6 +811,17 @@ export function fetchMe(options = {}) {
 
 export function updateMe(fullName) {
   return apiPatch("/me", { body: { fullName }, authenticated: true });
+}
+
+export function changeMyPassword({ currentPassword, newPassword }) {
+  return apiPost("/me/password", {
+    body: { currentPassword, newPassword },
+    authenticated: true,
+  });
+}
+
+export function revokeMySessions() {
+  return apiPost("/me/sessions/revoke", { authenticated: true });
 }
 
 export function apiMutation(path, { method = "POST", body, headers, signal } = {}) {

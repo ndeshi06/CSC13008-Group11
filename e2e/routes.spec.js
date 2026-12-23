@@ -617,13 +617,14 @@ test("switches account identities in one tab without reusing the previous profil
   await page.getByLabel("Email").fill("first@example.test");
   await page.getByLabel("Mật khẩu").fill("password-one");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await expect(page.getByText("first@example.test")).toBeVisible();
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(page.getByText("first@example.test").first()).toBeVisible();
+  await page.getByRole("button", { name: "First User" }).click();
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Đăng nhập" })).toBeVisible();
   await page.getByLabel("Email").fill("second@example.test");
   await page.getByLabel("Mật khẩu").fill("password-two");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await expect(page.getByText("second@example.test")).toBeVisible();
+  await expect(page.getByText("second@example.test").first()).toBeVisible();
   expect(requests[0].email).toBe("first@example.test");
   expect(requests.at(-1).email).toBe("second@example.test");
   expect(requests.every(({ token, email }) => token === `Bearer token-${email}`)).toBe(true);
