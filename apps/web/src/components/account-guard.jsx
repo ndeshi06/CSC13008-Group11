@@ -14,5 +14,6 @@ export function AccountGuard() {
       />
     );
   }
+  if (user.role !== "customer") return <Navigate to={`/${user.role}`} replace />;
   return <Outlet />;
 }

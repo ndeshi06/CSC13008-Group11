@@ -8,6 +8,7 @@ import {
 import { customerPages, adminPages, managerPages, staffPages } from "./routes";
 import { AccountGuard } from "../components/account-guard";
 import { AccountLayout } from "../components/account/account-layout";
+import { CustomerExperienceGuard } from "../components/customer-experience-guard";
 const customerRouteModules = {
   movies: () => import("../pages/movies"),
   "movies/:movieId": () => import("../pages/movie-detail"),
@@ -46,9 +47,16 @@ export const router = createBrowserRouter([
     children: [
       { index: true, lazy: () => import("../pages/home") },
       ...pageRoutes(
-        customerPages.filter(({ path }) => !path.startsWith("account/")),
+        customerPages.filter(({ path }) => path.startsWith("auth/")),
         customerRouteModules,
       ),
+      {
+        element: <CustomerExperienceGuard />,
+        children: pageRoutes(
+          customerPages.filter(({ path }) => !path.startsWith("account/") && !path.startsWith("auth/")),
+          customerRouteModules,
+        ),
+      },
       {
         path: "account",
         element: <AccountGuard />,

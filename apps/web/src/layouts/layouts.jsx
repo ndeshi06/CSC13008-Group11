@@ -29,6 +29,7 @@ function Brand() {
 export function PublicLayout() {
   const { user, status } = useAuth();
   const secondaryNav = status === "checking" ? null : roleBookingNav(user);
+  const operationalRole = user && ["staff", "manager", "admin"].includes(user.role);
 
   return (
     <>
@@ -39,17 +40,15 @@ export function PublicLayout() {
       <header className="site-header">
         <div className="header-inner">
           <Brand />
-          <nav aria-label="Điều hướng chính">
-            {baseNav.map(([to, label]) => (
-              <NavLink key={to} to={to}>
-                {label}
-              </NavLink>
-            ))}
-            {secondaryNav && (
-              <NavLink to={secondaryNav[0]}>{secondaryNav[1]}</NavLink>
-            )}
-          </nav>
-          <AuthHeaderAction />
+          {operationalRole ? (
+            <nav aria-label="Điều hướng nghiệp vụ">
+              <NavLink to={`/${user.role}`}>{user.role === "admin" ? "Quản trị hệ thống" : user.role === "manager" ? "Quản lý rạp" : "Nghiệp vụ nhân viên"}</NavLink>
+            </nav>
+          ) : <nav aria-label="Điều hướng chính">
+            {baseNav.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+            {secondaryNav && <NavLink to={secondaryNav[0]}>{secondaryNav[1]}</NavLink>}
+          </nav>}
+          {operationalRole ? <OperationalHeaderAction /> : <AuthHeaderAction />}
         </div>
       </header>
       <main id="main" tabIndex={-1}>
@@ -61,14 +60,14 @@ export function PublicLayout() {
           <p>Điện ảnh kết nối những khoảnh khắc.</p>
           <span>Đồ án CSC13008 · Nhóm 11</span>
         </div>
-        <nav className="workspace-links" aria-label="Không gian làm việc">
-          <Link to="/admin">Quản trị</Link>
-          <Link to="/manager">Quản lý rạp</Link>
-          <Link to="/staff">Nhân viên</Link>
-        </nav>
       </footer>
     </>
   );
+}
+
+function OperationalHeaderAction() {
+  const { signOut } = useAuth();
+  return <Button variant="outline" onClick={() => signOut()}>Đăng xuất</Button>;
 }
 
 function AuthHeaderAction() {
@@ -118,9 +117,7 @@ export function WorkspaceLayout({ base, label, pages }) {
         <div className="header-inner">
           <Brand />
           <span className="workspace-label">{label}</span>
-          <Link to="/" className="back-link">
-            <ArrowLeft size={16} /> Về trang khách hàng
-          </Link>
+          <span className="workspace-label">{roleLabels[user.role]}</span>
         </div>
       </header>
       <div className="workspace">
