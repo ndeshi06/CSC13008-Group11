@@ -12,6 +12,9 @@ async function openPendingPayment(page, { statusAfterCancel = "failed" } = {}) {
   const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
   const calls = { create: 0, cancel: 0, poll: 0 };
   let status = "pending";
+  calls.setStatus = (value) => {
+    status = value;
+  };
   const booking = {
     id: BOOKING_ID,
     bookingCode: "CNMCANCEL",
@@ -122,4 +125,32 @@ test("late cancel redirect does not hide a succeeded payment", async ({ page }) 
 
   await expect(page.getByText(/Thanh toán đã ghi nhận/)).toBeVisible();
   await expect(failedHeading(page)).toHaveCount(0);
+});
+
+async function setVisibility(page, state) {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+}
+
+test("shows an expired payment session", async ({ page }) => {
+  const calls = await openPendingPayment(page);
+
+  calls.setStatus("expired");
+
+  await expect(page.getByRole("heading", { name: "Phiên thanh toán đã hết hạn" })).toBeVisible();
+});
+
+test("returning to the booking tab loads the latest status", async ({ page }) => {
+  const calls = await openPendingPayment(page);
+  await setVisibility(page, "hidden");
+  calls.setStatus("failed");
+  const polls = calls.poll;
+  await page.waitForTimeout(2_500);
+  expect(calls.poll).toBe(polls);
+
+  await setVisibility(page, "visible");
+
+  await expect(failedHeading(page)).toBeVisible();
 });

@@ -6,9 +6,10 @@ Private Express 5 service responsible for creating and managing payment sessions
 
 - `POST /internal/v1/payment-sessions`
 - `GET /internal/v1/payment-sessions/{paymentSessionId}`
+- `POST /internal/v1/payment-sessions/{paymentSessionId}/cancel`
 - `GET /health`
 
-Payment results are confirmed through verified SePay IPN notifications. Browser redirects are not considered proof of payment. Mock Payment simulation endpoints have been removed.
+Payment results are confirmed through verified SePay IPN notifications. Browser redirects are not considered proof of payment. SePay sends no IPN for a cancelled checkout, so a session is marked `failed` only after the SePay Order API confirms the order is cancelled. Mock Payment simulation endpoints have been removed.
 
 Requests require `X-API-Key` and a short-lived Ed25519 service JWT. See [Payment OpenAPI](../../docs/api/payment-openapi.json) and [service contracts](../../docs/service-contracts.md).
 
