@@ -29,7 +29,7 @@ const lazyPlaceholder = () => import("../pages/placeholder");
 const workspaceModules = Object.fromEntries(
   [
     "", "cinemas", "rooms", "movies", "genres", "showtimes", "pricing",
-    "combos", "bookings", "users", "reports", "showtimes/:showtimeId/attendees",
+    "combos", "bookings", "users", "reports",
   ].map((path) => [path, () => import("../pages/workspace")]),
 );
 const pageRoutes = (pages, modules = {}) =>

@@ -153,11 +153,4 @@ export const staffPages = [
     description: "Lịch chiếu tại cụm rạp được phân công.",
     feature: "Xem danh sách khách và trạng thái check-in theo từng suất chiếu.",
   },
-  {
-    path: "showtimes/:showtimeId/attendees",
-    title: "Danh sách khán giả",
-    description: "Khán giả của suất chiếu.",
-    feature:
-      "Danh sách vé và trạng thái check-in thuộc cụm rạp được phân công.",
-  },
 ];

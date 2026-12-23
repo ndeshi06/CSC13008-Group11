@@ -474,16 +474,10 @@ export function Component() {
   const manager = pathname.startsWith("/manager");
   const admin = pathname.startsWith("/admin");
   if (staff && pathname === "/staff") return <CheckIn page={page} />;
-  if (staff && pathname.includes("attendees")) return <section className="workspace-section"><div className="page-heading"><h1>{page.title}</h1><p>{page.feature}</p></div><AttendeeLookup /></section>;
   if (pathKey === "showtimes" || manager && pathname === "/manager") return <Showtimes page={page} role={staff ? "staff" : manager ? "manager" : "admin"} />;
   if (pathKey === "reports" || admin && !pathKey) return <Reports page={page} />;
   if (pathKey === "bookings") return <BookingRecords page={page} />;
   if (pathKey === "users") return <JsonRecords pageKey="users" page={page} endpoint="/admin/users" canEdit={true} editSuffix="/access" allowDelete={false} allowCreate={false} />;
   if (resources[pathKey]) return <JsonRecords pageKey={pathKey} page={page} endpoint={resources[pathKey].endpoint} />;
   return <JsonRecords pageKey={null} page={page} endpoint="/management/bookings" canEdit={false} />;
-}
-
-function AttendeeLookup() {
-  const [id, setId] = useState(""); const [activeId, setActiveId] = useState("");
-  return <div className="workspace-section"><form className="workspace-filters" onSubmit={(e) => { e.preventDefault(); setActiveId(id.trim()); }}><label>Showtime ID<input required value={id} onChange={(e) => setId(e.target.value)} /></label><Button type="submit">Xem khán giả</Button></form>{activeId && <Attendees showtimeId={activeId} />}</div>;
 }
