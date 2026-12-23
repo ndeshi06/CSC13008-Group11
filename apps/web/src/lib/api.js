@@ -418,6 +418,16 @@ export function fetchShowtimes(
   });
 }
 
+export function fetchShowtimeMovies(
+  { cinemaId, date, format, timeFrom, timeTo } = {},
+  options = {},
+) {
+  return apiGet("/showtimes/movies", {
+    params: { cinemaId, date, format, timeFrom, timeTo },
+    signal: options.signal,
+  });
+}
+
 export function fetchCinemas({ page, pageSize, city } = {}, options = {}) {
   return apiGet("/cinemas", {
     params: { page, pageSize, city },

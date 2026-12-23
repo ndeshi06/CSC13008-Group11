@@ -13,7 +13,9 @@ export function ShowtimeFilters({
   urlErrors,
   apiFieldErrors,
   movies,
-  selectedMovie,
+  moviesLoading,
+  moviesError,
+  onRetryMovies,
   cinemas,
   discoveredCinemaIds,
   cinemasUnavailable,
@@ -127,12 +129,6 @@ export function ShowtimeFilters({
     seenMovieIds.add(movie.id);
     movieOptions.push({ id: movie.id, label: movie.title });
   }
-  if (draft.movieId && !seenMovieIds.has(draft.movieId)) {
-    movieOptions.unshift({
-      id: draft.movieId,
-      label: selectedMovie?.title || `Phim đã chọn (${draft.movieId.slice(-8)})`,
-    });
-  }
 
   const hasActiveFilters = Boolean(
     appliedFilters.movieId ||
@@ -174,10 +170,16 @@ export function ShowtimeFilters({
       <form className="showtime-filter-form" onSubmit={handleSubmit} noValidate>
         <div className="filter-field">
           <label htmlFor="showtime-movie">Phim</label>
+          {moviesError && (
+            <p className="field-error" role="status">
+              Không thể tải danh sách phim phù hợp. <button type="button" className="inline-notice-action" onClick={onRetryMovies}>Thử lại</button>
+            </p>
+          )}
           <select
             id="showtime-movie"
             name="movieId"
             value={draft.movieId}
+            disabled={moviesLoading || moviesError}
             aria-invalid={Boolean(fieldErrors.movieId)}
             aria-describedby={fieldErrors.movieId ? "showtime-movie-error" : undefined}
             onChange={(e) => handleSelectChange("movieId", e.target.value)}

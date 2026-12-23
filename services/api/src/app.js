@@ -21,7 +21,7 @@ import { createAuthActionDelivery } from './internal/notification-outbox.js';
 import { registerPaymentWebhook } from './internal/payment-webhook.js';
 import { getMovie, listMovies, parseMovieQuery } from './movies.js';
 import { isUuid } from './query-validation.js';
-import { listShowtimes, parseShowtimeQuery } from './showtimes.js';
+import { listShowtimeMovies, listShowtimes, parseShowtimeMovieQuery, parseShowtimeQuery } from './showtimes.js';
 
 const bodyErrors = new Map([
   ['entity.parse.failed', [400, 'BAD_REQUEST', 'Invalid JSON request body.']],
@@ -161,6 +161,14 @@ export function createApp({
       return sendError(res, 400, 'BAD_REQUEST', 'Invalid showtime list query.', details);
     }
     return res.json(await listShowtimes(req.app.locals.db, options));
+  });
+
+  api.get('/showtimes/movies', async (req, res) => {
+    const { options, details } = parseShowtimeMovieQuery(req.query);
+    if (details.length) {
+      return sendError(res, 400, 'BAD_REQUEST', 'Invalid showtime movie list query.', details);
+    }
+    return res.json(await listShowtimeMovies(req.app.locals.db, options));
   });
 
   api.get('/showtimes/:showtimeId/seats', noStore, async (req, res) => {

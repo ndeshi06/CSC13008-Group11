@@ -4,6 +4,7 @@ const id = (number) => `a29687c6-ee5c-4b46-869b-${String(number).padStart(12, '0
 const movieId = id(1);
 const comingSoonId = id(2);
 const endedId = id(3);
+const startedOnlyId = id(4);
 const cinemaId = id(11);
 const secondCinemaId = id(12);
 const unpricedCinemaId = id(13);
@@ -20,8 +21,9 @@ async function seedShowtimes(db) {
   await db('showtimes').del();
   await db('movies').insert([
     [movieId, 'now_showing'], [comingSoonId, 'coming_soon'], [endedId, 'ended'],
+    [startedOnlyId, 'now_showing'],
   ].map(([id, status]) => ({
-    id, title: `Showtime test ${status}`, slug: `showtime-test-${status}`, synopsis: '',
+    id, title: `Showtime test ${status}`, slug: `showtime-test-${id}`, synopsis: '',
     duration_minutes: 90, age_rating: 'P', poster_url: 'https://example.com/poster.png',
     release_date: '2026-12-01', status,
   })));
@@ -90,6 +92,13 @@ async function seedShowtimes(db) {
     showtime(208, 300 * minute, { room_id: secondRoomId }),
     showtime(209, 300 * minute, { room_id: unpricedRoomId }),
     showtime(210, 0, { room_id: emptyRoomId }),
+    showtime(211, 0, {
+      movie_id: startedOnlyId,
+      room_id: secondRoomId,
+      format: 'IMAX',
+      starts_at: db.raw("now() - interval '1 minute'"),
+      ends_at: db.raw("now() + interval '1 hour'"),
+    }),
   ];
   // Insert the tied rows in reverse ID order to exercise the tie-breaker.
   await db('showtimes').insert([...eligible.toReversed(), ...excluded]);
@@ -115,6 +124,13 @@ export async function checkShowtimes(t, db, get, assertApiError) {
     assert.deepEqual(pagination, { page: options.page ?? 1, pageSize: options.pageSize ?? 20, total });
   }
 
+  async function listMovies(options = {}) {
+    const response = await get(`/showtimes/movies?${new URLSearchParams(options)}`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^application\/json\b/);
+    return (await response.json()).data;
+  }
+
   await t.test('returns the exact ShowtimeList DTO and UTC timestamps without filters', async () => {
     const prices = { '2D': 85_000, '3D': 110_000, IMAX: 0 };
     assert.deepEqual(await list(), {
@@ -133,7 +149,53 @@ export async function checkShowtimes(t, db, get, assertApiError) {
   await t.test('filters by movie, cinema through its room, and format independently', async () => {
     await assertList({ movieId: comingSoonId.toUpperCase() }, [tiedHigh, next]);
     await assertList({ cinemaId: secondCinemaId }, [next]);
+    await assertList({ movieId, cinemaId: secondCinemaId }, []);
     await assertList({ format: '3D' }, [afterUpper]);
+  });
+
+  await t.test('lists only movies with eligible showtimes under the active filters', async () => {
+    assert.deepEqual(await listMovies(), [
+      { id: comingSoonId, title: `Showtime test coming_soon`, status: 'coming_soon' },
+      { id: movieId, title: `Showtime test now_showing`, status: 'now_showing' },
+    ]);
+    assert.deepEqual(await listMovies({ date }), [
+      { id: comingSoonId, title: `Showtime test coming_soon`, status: 'coming_soon' },
+      { id: movieId, title: `Showtime test now_showing`, status: 'now_showing' },
+    ]);
+    assert.deepEqual(await listMovies({ cinemaId: secondCinemaId }), [
+      { id: comingSoonId, title: `Showtime test coming_soon`, status: 'coming_soon' },
+    ]);
+    assert.deepEqual(await listMovies({ date, cinemaId: secondCinemaId }), []);
+    assert.deepEqual(await listMovies({ date: nextDate }), [
+      { id: comingSoonId, title: `Showtime test coming_soon`, status: 'coming_soon' },
+    ]);
+    assert.deepEqual(await listMovies({ date, format: '3D' }), [
+      { id: movieId, title: `Showtime test now_showing`, status: 'now_showing' },
+    ]);
+    assert.deepEqual(await listMovies({ date, timeFrom: '10:00', timeTo: '10:30' }), [
+      { id: comingSoonId, title: `Showtime test coming_soon`, status: 'coming_soon' },
+      { id: movieId, title: `Showtime test now_showing`, status: 'now_showing' },
+    ]);
+    assert.deepEqual(await listMovies({ date: '2028-02-29' }), []);
+    assert.ok(
+      !(await listMovies()).some((movie) => movie.id === startedOnlyId),
+      'a movie whose only showtime has already started must not be listed',
+    );
+    assert.deepEqual(await listMovies({ cinemaId: unpricedCinemaId }), []);
+  });
+
+  await t.test('validates showtime movie filters with field-specific errors', async () => {
+    for (const [query, field] of [
+      ['cinemaId=invalid', 'cinemaId'],
+      ['date=2026-02-29', 'date'],
+      ['format=4D', 'format'],
+      ['timeFrom=9%3A00', 'timeFrom'],
+      ['timeFrom=23%3A00&timeTo=01%3A00', 'timeTo'],
+      [`cinemaId=${cinemaId}&cinemaId=${cinemaId}`, 'cinemaId'],
+    ]) {
+      const error = await assertApiError(await get(`/showtimes/movies?${query}`), 400, 'BAD_REQUEST');
+      assert.deepEqual(error.details.map((detail) => detail.field), [field]);
+    }
   });
 
   await t.test('filters the half-open Vietnam day at midnight and includes the last minute', async () => {

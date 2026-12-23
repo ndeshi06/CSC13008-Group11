@@ -74,35 +74,69 @@ function toShowtime(row) {
   };
 }
 
-export function listShowtimes(db, { page, pageSize, movieId, cinemaId, date, format, timeFrom, timeTo }) {
+function buildEligibleShowtimesQuery(trx, { movieId, cinemaId, date, format, timeFrom, timeTo }) {
+  const showtimes = trx('showtimes')
+    .join('movies', 'movies.id', 'showtimes.movie_id')
+    .join('rooms', 'rooms.id', 'showtimes.room_id')
+    .join('cinemas', 'cinemas.id', 'rooms.cinema_id')
+    .joinRaw(`
+      join lateral (
+        select price as from_price from pricing_rules
+        where cinema_id = rooms.cinema_id and format = showtimes.format and is_active = true
+          and exists (
+            select 1 from seats
+            where seats.room_id = rooms.id and seats.seat_type = pricing_rules.seat_type
+              and seats.is_active = true
+          )
+        order by price
+        limit 1
+      ) as pricing on true
+    `)
+    .where({ 'showtimes.status': 'on_sale', 'rooms.is_active': true })
+    .where('showtimes.starts_at', '>', trx.fn.now())
+    .whereNot('movies.status', 'ended')
+    .whereRaw('showtimes.format = any(rooms.supported_formats)');
+
+  if (movieId !== undefined) showtimes.where('showtimes.movie_id', movieId);
+  if (cinemaId !== undefined) showtimes.where('rooms.cinema_id', cinemaId);
+  if (format !== undefined) showtimes.where('showtimes.format', format);
+  filterStartTime(showtimes, date, timeFrom, timeTo);
+  return showtimes;
+}
+
+export function parseShowtimeMovieQuery(query) {
+  const { options, details } = parseShowtimeQuery({
+    cinemaId: query.cinemaId,
+    date: query.date,
+    format: query.format,
+    timeFrom: query.timeFrom,
+    timeTo: query.timeTo,
+  });
+  return {
+    options: {
+      cinemaId: options.cinemaId,
+      date: options.date,
+      format: options.format,
+      timeFrom: options.timeFrom,
+      timeTo: options.timeTo,
+    },
+    details,
+  };
+}
+
+export function listShowtimeMovies(db, filters) {
   return db.transaction(async (trx) => {
-    const showtimes = trx('showtimes')
-      .join('movies', 'movies.id', 'showtimes.movie_id')
-      .join('rooms', 'rooms.id', 'showtimes.room_id')
-      .join('cinemas', 'cinemas.id', 'rooms.cinema_id')
-      .joinRaw(`
-        join lateral (
-          select price as from_price from pricing_rules
-          where cinema_id = rooms.cinema_id and format = showtimes.format and is_active = true
-            and exists (
-              select 1 from seats
-              where seats.room_id = rooms.id and seats.seat_type = pricing_rules.seat_type
-                and seats.is_active = true
-            )
-          order by price
-          limit 1
-        ) as pricing on true
-      `)
-      .where({ 'showtimes.status': 'on_sale', 'rooms.is_active': true })
-      .where('showtimes.starts_at', '>', trx.fn.now())
-      .whereNot('movies.status', 'ended')
-      .whereRaw('showtimes.format = any(rooms.supported_formats)');
+    const rows = await buildEligibleShowtimesQuery(trx, filters)
+      .distinct('movies.id', 'movies.title', 'movies.status')
+      .orderBy('movies.title', 'asc')
+      .orderBy('movies.id', 'asc');
+    return { data: rows.map((row) => ({ id: row.id, title: row.title, status: row.status })) };
+  }, { isolationLevel: 'repeatable read', readOnly: true });
+}
 
-    if (movieId !== undefined) showtimes.where('showtimes.movie_id', movieId);
-    if (cinemaId !== undefined) showtimes.where('rooms.cinema_id', cinemaId);
-    if (format !== undefined) showtimes.where('showtimes.format', format);
-    filterStartTime(showtimes, date, timeFrom, timeTo);
-
+export function listShowtimes(db, { page, pageSize, ...filters }) {
+  return db.transaction(async (trx) => {
+    const showtimes = buildEligibleShowtimesQuery(trx, filters);
     const { total } = await showtimes.clone().count('* as total').first();
     const pagination = { page, pageSize, total: Number(total) };
     const offset = (page - 1) * pageSize;
