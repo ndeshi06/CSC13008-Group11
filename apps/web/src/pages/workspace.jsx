@@ -340,7 +340,7 @@ function Showtimes({ page, role }) {
     cinemas: cinemas.data?.data.filter((cinema) => role !== "manager" || cinema.id === user.cinemaId).map((cinema) => ({ value: cinema.id, label: cinema.name })),
     rooms: rooms.data?.data.filter((room) => room.cinemaId === draftCinemaId && room.isActive).map((room) => ({ value: room.id, label: room.name })),
   };
-  return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / VẬN HÀNH</p><h1>{page.title}</h1><p>{page.feature}</p></div>
+  return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / VẬN HÀNH</p><h1>{page.title}</h1><p>{page.feature}</p>{role !== "staff" && <p className="muted">Suất chiếu tự chuyển sang đang chiếu theo giờ bắt đầu và kết thúc theo lịch.</p>}</div>
     {notice && <p role="status" className="workspace-notice">{notice}</p>}
     {role !== "staff" && <details className="workspace-create"><summary>Lập suất chiếu nháp</summary>
       {movies.isError || cinemas.isError || rooms.isError ? <p role="alert" className="form-alert">Không tải được lựa chọn cho suất chiếu.</p> : <ResourceEditor
@@ -354,8 +354,6 @@ function Showtimes({ page, role }) {
     </details>}
     {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => <article className="workspace-record" key={item.id}><div className="workspace-record-head"><h2>{item.roomName} · {new Date(item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</h2><span className="booking-status">{labels[item.status] ?? item.status}</span></div><p>{item.movieId} · {item.format} · từ {money.format(item.fromPrice)} đ</p><p className="muted">{item.id}</p>
       {role !== "staff" && item.status === "draft" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "on_sale" } })}>Mở bán</Button>}
-      {role !== "staff" && item.status === "on_sale" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "started" } })}>Bắt đầu chiếu</Button>}
-      {role !== "staff" && item.status === "started" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "completed" } })}>Kết thúc suất chiếu</Button>}
       {(role === "staff" || role === "manager") && <button className="workspace-text-button" type="button" onClick={() => setSelected(item.id)}>Mở danh sách khách</button>}
       {selected === item.id && <Attendees showtimeId={item.id} />}
     </article>)}</div>{list.data.pagination.total > list.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang suất chiếu"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>}

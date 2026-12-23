@@ -10,6 +10,8 @@ Express 5 service for catalog, accounts, booking, checkout, payment confirmation
 - Operations: `/admin/*`, `/management/rooms`, `/management/showtimes`, `/management/bookings`, `/management/bookings/{bookingId}`, `/management/bookings/{bookingId}/cancel`, `/staff/*`, `/reports/summary`.
 - Payment callback: `/api/v1/internal/v1/payments/webhook`, HMAC signed by Payment Service.
 
+Showtimes opened for sale automatically move from `on_sale` to `started` at `starts_at`, then to `completed` at `ends_at`. The Core API checks due transitions every five seconds and once at startup; managers do not need to start or finish showtimes manually.
+
 Full request/response schemas are in [Core OpenAPI](../../docs/api/openapi.json). Database tables and constraints are in [ERD](../../docs/database-erd.md).
 
 ## Database and configuration

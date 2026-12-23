@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { loadApiEnv } from './config.js';
 import { createDatabase } from './db.js';
 import { createNotificationOutboxWorker } from './internal/notification-outbox.js';
+import { advanceShowtimeStatuses } from './management/showtime-status-worker.js';
 
 loadApiEnv();
 
@@ -33,6 +34,14 @@ if (db) {
 const processNotification = createNotificationOutboxWorker({ db, ticketQrSecret: process.env.TICKET_QR_SECRET });
 const notificationRetryTimer = db ? setInterval(() => { void processNotification().catch(() => {}); }, 1_000) : null;
 notificationRetryTimer?.unref();
+const syncShowtimeStatuses = () => {
+  void advanceShowtimeStatuses(db).catch((error) => {
+    console.error(JSON.stringify({ event: 'api.showtime_status_sync_error', code: error.code ?? error.name }));
+  });
+};
+if (db) syncShowtimeStatuses();
+const showtimeStatusTimer = db ? setInterval(syncShowtimeStatuses, 5_000) : null;
+showtimeStatusTimer?.unref();
 
 const server = app.listen(port, host);
 
@@ -48,6 +57,7 @@ server.once('error', async (error) => {
 
 server.once('close', async () => {
   if (notificationRetryTimer) clearInterval(notificationRetryTimer);
+  if (showtimeStatusTimer) clearInterval(showtimeStatusTimer);
   await db?.destroy();
 });
 

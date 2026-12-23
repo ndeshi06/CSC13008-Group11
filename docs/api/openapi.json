@@ -5466,7 +5466,7 @@
           "Management"
         ],
         "summary": "Chuyển trạng thái suất chiếu",
-        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. draft→on_sale→started→completed; draft/on_sale→cancelled. Kiểm tra thời điểm bắt đầu/kết thúc, giá và sơ đồ ghế trước mở bán; cancelled khi có vé confirmed trả 409 cần quy trình hủy/refund riêng.",
+        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. draft→on_sale; hệ thống tự chuyển on_sale→started tại startsAt và started→completed tại endsAt. draft/on_sale→cancelled. Kiểm tra thời điểm bắt đầu/kết thúc, giá và sơ đồ ghế trước mở bán; cancelled khi có vé confirmed trả 409 cần quy trình hủy/refund riêng.",
         "security": [
           {
             "bearerAuth": []
