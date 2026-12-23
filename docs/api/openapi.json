@@ -5183,7 +5183,7 @@
           "Management"
         ],
         "summary": "Danh sách suất chiếu để vận hành",
-        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404.",
+        "description": "admin/manager/staff; scopeToCinema bắt buộc tại server, manager và staff chỉ xem suất chiếu của rạp được phân công. Sai scope trả 404.",
         "security": [
           {
             "bearerAuth": []
