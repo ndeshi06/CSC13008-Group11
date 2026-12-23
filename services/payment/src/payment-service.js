@@ -58,10 +58,45 @@ export function resolveSePayRedirectUrl(
   }
 }
 
-function withCheckoutResult(rawUrl, result) {
+export function createPaymentReturnSignature({
+  bookingId,
+  paymentSessionId,
+  expiresAt,
+  secret,
+}) {
+  if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32) {
+    return null;
+  }
+
+  return createHmac('sha256', secret)
+    .update(
+      `sepay-cancel-return:v1\n${bookingId.toLowerCase()}\n${paymentSessionId.toLowerCase()}\n${expiresAt}`
+    )
+    .digest('hex');
+}
+
+function withPaymentReturnCapability(rawUrl, result, row, secret) {
   if (!rawUrl) return rawUrl;
+
   const url = new URL(rawUrl);
   url.searchParams.set('checkout', result);
+  url.searchParams.set('paymentSessionId', row.id);
+
+  if (result !== 'cancelled') return url.toString();
+
+  const expiresAt = String(Math.floor(Date.now() / 1000) + 60 * 60);
+  const signature = createPaymentReturnSignature({
+    bookingId: row.booking_id,
+    paymentSessionId: row.id,
+    expiresAt,
+    secret,
+  });
+
+  if (signature) {
+    url.searchParams.set('paymentReturnExpiresAt', expiresAt);
+    url.searchParams.set('paymentReturnSignature', signature);
+  }
+
   return url.toString();
 }
 
@@ -85,6 +120,7 @@ export function getCheckoutData(row, options = {}) {
     options.successUrl ?? config.sepay.successUrl
   );
 
+  const returnSecret = options.returnSecret ?? process.env.PAYMENT_WEBHOOK_SECRET;
   const fields = client.checkout.initOneTimePaymentFields({
     operation: 'PURCHASE',
     payment_method: 'BANK_TRANSFER',
@@ -92,9 +128,9 @@ export function getCheckoutData(row, options = {}) {
     order_amount: Number(row.amount),
     currency: 'VND',
     order_description: `Cinema booking ${row.booking_id}`,
-    success_url: withCheckoutResult(returnUrl, 'success'),
-    error_url: withCheckoutResult(returnUrl, 'error'),
-    cancel_url: withCheckoutResult(returnUrl, 'cancelled'),
+    success_url: withPaymentReturnCapability(returnUrl, 'success', row, returnSecret),
+    error_url: withPaymentReturnCapability(returnUrl, 'error', row, returnSecret),
+    cancel_url: withPaymentReturnCapability(returnUrl, 'cancelled', row, returnSecret),
   });
 
   // Preserve the exact field order generated and signed by the SePay SDK.
@@ -404,22 +440,36 @@ async function cancelSePayOrder(client, invoice) {
 }
 
 export async function cancelPaymentSession(db, id, { client = getSePayClient() } = {}) {
-  return db.transaction(async (trx) => {
-    const session = await trx('payment_sessions').where({ id }).forUpdate().first();
+  const session = await db('payment_sessions').where({ id }).first();
 
-    if (!session) {
+  if (!session) {
+    throw new ManagementError(404, 'PAYMENT_SESSION_NOT_FOUND', 'Payment session not found.');
+  }
+
+  if (session.status !== 'pending') return dto(session);
+
+  // Do not hold a database row lock during the SePay network request. An IPN
+  // for a payment captured at the same time must be able to commit first.
+  if (!await cancelSePayOrder(client, session.sepay_order_invoice_number)) {
+    throw new ManagementError(409, 'PAYMENT_CANCEL_REJECTED', 'SePay did not confirm the cancellation.');
+  }
+
+  return db.transaction(async (trx) => {
+    const current = await trx('payment_sessions')
+      .where({ id: session.id })
+      .forUpdate()
+      .first();
+
+    if (!current) {
       throw new ManagementError(404, 'PAYMENT_SESSION_NOT_FOUND', 'Payment session not found.');
     }
 
-    if (session.status !== 'pending') return dto(session);
-
-    if (!await cancelSePayOrder(client, session.sepay_order_invoice_number)) {
-      throw new ManagementError(409, 'PAYMENT_CANCEL_REJECTED', 'SePay did not confirm the cancellation.');
-    }
+    // The IPN or expiry worker may have committed while SePay handled cancel.
+    if (current.status !== 'pending') return dto(current);
 
     const now = new Date();
     const [updated] = await trx('payment_sessions')
-      .where({ id: session.id })
+      .where({ id: current.id })
       .update({ status: 'failed', updated_at: now })
       .returning('*');
 

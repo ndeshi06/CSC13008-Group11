@@ -23,6 +23,7 @@ import {
   fetchBooking,
   fetchBookingTickets,
   generateIdempotencyKey,
+  reconcileCancelledPaymentReturn,
 } from "../lib/api";
 import {
   BOOKING_CONFIRM_POLL_INTERVAL_MS,
@@ -41,17 +42,52 @@ import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 export function Component() {
   const { bookingId = "" } = useParams();
   const { search } = useLocation();
-  const checkout = new URLSearchParams(search).get("checkout");
+  const searchParams = new URLSearchParams(search);
+  const checkout = searchParams.get("checkout");
+  const paymentSessionId = searchParams.get("paymentSessionId");
+  const paymentReturnExpiresAt = searchParams.get("paymentReturnExpiresAt");
+  const paymentReturnSignature = searchParams.get("paymentReturnSignature");
+  const returnReconcileRef = useRef(null);
 
   useEffect(() => {
-    if (checkout !== "cancelled" || typeof BroadcastChannel === "undefined") {
+    if (checkout !== "cancelled") {
       return;
     }
 
-    const channel = new BroadcastChannel("sepay-checkout");
-    channel.postMessage({ bookingId: bookingId.toLowerCase() });
-    channel.close();
-  }, [bookingId, checkout]);
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel("sepay-checkout");
+      channel.postMessage({
+        bookingId: bookingId.toLowerCase(),
+        paymentSessionId,
+      });
+      channel.close();
+    }
+
+    if (
+      !paymentSessionId ||
+      !paymentReturnExpiresAt ||
+      !paymentReturnSignature
+    ) {
+      return;
+    }
+
+    const returnKey = `${bookingId}:${paymentSessionId}:${paymentReturnSignature}`;
+    if (returnReconcileRef.current === returnKey) return;
+    returnReconcileRef.current = returnKey;
+
+    void reconcileCancelledPaymentReturn(bookingId, paymentSessionId, {
+      expiresAt: paymentReturnExpiresAt,
+      signature: paymentReturnSignature,
+    }).catch(() => {
+      // Keep the return page usable if Core API is temporarily unavailable.
+    });
+  }, [
+    bookingId,
+    checkout,
+    paymentReturnExpiresAt,
+    paymentReturnSignature,
+    paymentSessionId,
+  ]);
 
   const checkoutTitle = {
     success: "Đã hoàn tất bước thanh toán",

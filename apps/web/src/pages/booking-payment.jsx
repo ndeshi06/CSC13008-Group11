@@ -604,11 +604,16 @@ export function Component() {
 
     const channel = new BroadcastChannel("sepay-checkout");
     channel.onmessage = ({ data }) => {
-      if (data?.bookingId === activeBookingId) cancelCheckout();
+      if (
+        data?.bookingId === activeBookingId &&
+        data?.paymentSessionId === paymentSessionId
+      ) {
+        cancelCheckout();
+      }
     };
 
     return () => channel.close();
-  }, [activeBookingId, cancelCheckout, paymentSessionStatus]);
+  }, [activeBookingId, cancelCheckout, paymentSessionId, paymentSessionStatus]);
 
   async function handleManualBookingStatusCheck() {
     if (!booking?.id) return;

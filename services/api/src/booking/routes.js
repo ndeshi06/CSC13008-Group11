@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
@@ -17,6 +17,10 @@ const checkoutSchema = z.object({
   }).strict(),
 }).strict();
 const lookupSchema = z.object({ bookingCode: z.string().trim().min(8).max(32), email: z.string().trim().email().max(254) }).strict();
+const paymentReturnSchema = z.object({
+  expiresAt: z.string().regex(/^\d{10}$/),
+  signature: z.string().regex(/^[0-9a-f]{64}$/i),
+}).strict();
 
 function fail(status, code, message, details) {
   throw new ManagementError(status, code, message, details);
@@ -88,6 +92,33 @@ function dtoPayment(row) {
   };
 }
 
+function hasValidPaymentReturnProof({
+  bookingId,
+  paymentSessionId,
+  expiresAt,
+  signature,
+  secret,
+}) {
+  const expiry = Number(expiresAt);
+  if (
+    !secret ||
+    Buffer.byteLength(secret) < 32 ||
+    !Number.isSafeInteger(expiry) ||
+    expiry * 1000 < Date.now()
+  ) {
+    return false;
+  }
+
+  const expected = createHmac('sha256', secret)
+    .update(
+      `sepay-cancel-return:v1\n${bookingId.toLowerCase()}\n${paymentSessionId.toLowerCase()}\n${expiresAt}`
+    )
+    .digest();
+  const provided = Buffer.from(signature, 'hex');
+
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
+
 function bodyDetails(error) {
   return error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message }));
 }
@@ -106,6 +137,7 @@ async function paymentCall(input, dependencies) {
 export function registerBookingRoutes(api, {
   jwtSecret = process.env.JWT_SECRET,
   ticketQrSecret = process.env.TICKET_QR_SECRET,
+  paymentReturnSecret = process.env.PAYMENT_WEBHOOK_SECRET,
   paymentClient = (input) => callInternalService({ ...paymentServiceConfig(), ...input }),
 } = {}) {
   const router = Router();
@@ -242,6 +274,53 @@ export function registerBookingRoutes(api, {
       }, { paymentClient });
     }
     return res.json(dtoPayment(session));
+  });
+
+  // The signed SePay return capability lets the redirect tab reconcile a
+  // cancelled order even when BroadcastChannel cannot reach the booking tab.
+  router.post('/:bookingId/payment-sessions/:paymentSessionId/cancel-return', rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+  }), async (req, res) => {
+    const { bookingId, paymentSessionId } = req.params;
+    if (!isUuid(bookingId) || !isUuid(paymentSessionId)) {
+      fail(400, 'BAD_REQUEST', 'Booking and payment session IDs must be UUIDs.');
+    }
+
+    const parsed = paymentReturnSchema.safeParse(req.body);
+    if (!parsed.success) fail(400, 'BAD_REQUEST', 'Payment return proof is invalid.');
+
+    const proof = parsed.data;
+    if (!hasValidPaymentReturnProof({
+      bookingId,
+      paymentSessionId,
+      expiresAt: proof.expiresAt,
+      signature: proof.signature,
+      secret: paymentReturnSecret,
+    })) {
+      fail(401, 'INVALID_PAYMENT_RETURN', 'Payment return proof is invalid or expired.');
+    }
+
+    const db = req.app.locals.db;
+    const session = await db('core_payment_sessions')
+      .where({ id: paymentSessionId.toLowerCase(), booking_id: bookingId.toLowerCase() })
+      .first();
+    if (!session) fail(404, 'NOT_FOUND', 'Payment session not found.');
+
+    if (session.status === 'pending') {
+      await paymentCall({
+        path: `/internal/v1/payment-sessions/${session.id}/cancel`,
+        method: 'POST',
+        audience: 'payment',
+        scope: 'payments:write',
+        apiKey: process.env.PAYMENT_SERVICE_API_KEY,
+        privateKey: process.env.CORE_SERVICE_PRIVATE_KEY,
+      }, { paymentClient });
+    }
+
+    return res.json({ accepted: true });
   });
 
   router.get('/:bookingId/tickets', async (req, res) => {

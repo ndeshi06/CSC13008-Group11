@@ -37,6 +37,14 @@ Copy `services/payment/.env.example` to `services/payment/.env` and configure th
 | `PUBLIC_APP_URL` | The frontend URL used by Core API for CORS. Compose defaults to `http://localhost:${WEB_PORT}`, with `WEB_PORT=8080` by default. |
 | `SEPAY_SUCCESS_URL` | Optional browser redirect after checkout. Defaults to the root of `PUBLIC_APP_URL`, or `http://localhost:5173/` when running directly without a configured frontend URL. |
 
+Set `PUBLIC_APP_URL` (or `SEPAY_SUCCESS_URL`) to the exact browser origin
+serving the React app. For Vite on port 5173, set
+`PUBLIC_APP_URL=http://127.0.0.1:5173` before starting Compose; the Compose
+default points to its built frontend on port 8080. SePay return URLs carry the
+payment session ID and a short-lived HMAC capability. A cancelled return uses
+that capability to ask Core API to reconcile the exact session, so cancellation
+does not depend on `BroadcastChannel` sharing an origin with the booking tab.
+
 **Important:** `SEPAY_SECRET_KEY` and `SEPAY_IPN_SECRET` are two different credentials. Do not use one in place of the other.
 
 For local standalone development (`npm run dev --workspace @cinema/payment-service`), configure these variables in `services/payment/.env`. When running the stack with **Docker Compose**, define `SEPAY_ENV`, `SEPAY_MERCHANT_ID`, `SEPAY_SECRET_KEY`, and `SEPAY_IPN_SECRET` in the repository root `.env` instead, and wrap any secret containing `$` in single quotes (`'...'`) so Docker Compose does not expand `$...` as a variable.
@@ -141,6 +149,10 @@ Other required service settings include:
 - `CORE_SERVICE_PUBLIC_KEY`
 - `PAYMENT_WEBHOOK_SECRET`
 - `CORE_API_INTERNAL_URL`
+
+`PAYMENT_WEBHOOK_SECRET` is shared with Core API and signs the browser return
+capability as well as payment webhook events. Keep it at least 32 bytes and
+unique per environment.
 
 The webhook outbox retries transient Core API failures with exponential backoff. Docker Compose supplies the local database and internal service URL.
 

@@ -10,7 +10,7 @@ const SESSION_IDS = [
 
 async function openPendingPayment(page, { statusAfterCancel = "failed" } = {}) {
   const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
-  const calls = { create: 0, cancel: 0, poll: 0 };
+  const calls = { create: 0, cancel: 0, poll: 0, returnCancel: [] };
   let status = "pending";
   calls.setStatus = (value) => {
     status = value;
@@ -39,7 +39,7 @@ async function openPendingPayment(page, { statusAfterCancel = "failed" } = {}) {
     checkoutFields: [{ name: "order_amount", value: "80000" }],
   });
 
-  await page.route("**/api/v1/**", (route) => {
+  await page.context().route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
     if (path === "/auth/refresh") {
       return route.fulfill({ status: 401, json: { error: { code: "UNAUTHENTICATED" } } });
@@ -62,6 +62,14 @@ async function openPendingPayment(page, { statusAfterCancel = "failed" } = {}) {
       calls.create += 1;
       status = "pending";
       return route.fulfill({ status: 201, json: session() });
+    }
+    if (path.endsWith("/cancel-return")) {
+      const requestedSessionId = path.split("/").at(-2);
+      calls.returnCancel.push(requestedSessionId);
+      if (requestedSessionId === SESSION_IDS[calls.create - 1]) {
+        status = statusAfterCancel;
+      }
+      return route.fulfill({ json: { accepted: true } });
     }
     if (path.endsWith("/cancel")) {
       calls.cancel += 1;
@@ -111,17 +119,41 @@ test("cancel redirect in another tab cancels the pending session", async ({ page
   const calls = await openPendingPayment(page);
   const checkoutTab = await page.context().newPage();
 
-  await checkoutTab.goto(`/bookings/${BOOKING_ID}/success?checkout=cancelled`);
+  await checkoutTab.goto(
+    `http://localhost:5173/bookings/${BOOKING_ID}/success?checkout=cancelled&paymentSessionId=${SESSION_IDS[0]}&paymentReturnExpiresAt=1893456000&paymentReturnSignature=${"a".repeat(64)}`,
+  );
 
   await expect(failedHeading(page)).toBeVisible();
-  expect(calls.cancel).toBeGreaterThan(0);
+  expect(calls.returnCancel).toContain(SESSION_IDS[0]);
+  expect(calls.cancel).toBe(0);
+});
+
+test("late redirect from an old session cannot cancel the new session across origins", async ({ page }) => {
+  const calls = await openPendingPayment(page);
+
+  await page.getByRole("button", { name: "Hủy phiên thanh toán này" }).click();
+  await expect(failedHeading(page)).toBeVisible();
+  await page.getByRole("button", { name: /Tạo phiên thanh toán mới/i }).click();
+  await expect(page.getByText(SESSION_IDS[1])).toBeVisible();
+
+  const checkoutTab = await page.context().newPage();
+  await checkoutTab.goto(
+    `http://localhost:5173/bookings/${BOOKING_ID}/success?checkout=cancelled&paymentSessionId=${SESSION_IDS[0]}&paymentReturnExpiresAt=1893456000&paymentReturnSignature=${"b".repeat(64)}`,
+  );
+
+  await expect.poll(() => calls.returnCancel).toContain(SESSION_IDS[0]);
+  await expect(page.getByText(SESSION_IDS[1])).toBeVisible();
+  expect(calls.cancel).toBe(1);
+  await expect(failedHeading(page)).toHaveCount(0);
 });
 
 test("late cancel redirect does not hide a succeeded payment", async ({ page }) => {
   await openPendingPayment(page, { statusAfterCancel: "succeeded" });
   const checkoutTab = await page.context().newPage();
 
-  await checkoutTab.goto(`/bookings/${BOOKING_ID}/success?checkout=cancelled`);
+  await checkoutTab.goto(
+    `/bookings/${BOOKING_ID}/success?checkout=cancelled&paymentSessionId=${SESSION_IDS[0]}&paymentReturnExpiresAt=1893456000&paymentReturnSignature=${"c".repeat(64)}`,
+  );
 
   await expect(page.getByText(/Thanh toán đã ghi nhận/)).toBeVisible();
   await expect(failedHeading(page)).toHaveCount(0);

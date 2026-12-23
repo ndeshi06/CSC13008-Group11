@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { SePayPgClient } from 'sepay-pg-node';
 import { paymentWebhookSchema } from '../../api/src/internal/payment-webhook.js';
+import { resolveSePaySuccessUrl } from '../src/config.js';
 import {
   cancelPaymentSession,
+  createPaymentReturnSignature,
   expirePaymentSessions,
   getCheckoutData,
   processSePayIpn,
@@ -14,18 +15,17 @@ import {
 
 test('SePay returns to the public app URL unless an override is provided', () => {
   const publicAppUrl = 'http://127.0.0.1:5174';
-  const readSuccessUrl = (successUrl) => execFileSync(process.execPath, [
-    '--input-type=module',
-    '--eval',
-    "import { config } from './src/config.js'; process.stdout.write(config.sepay.successUrl);",
-  ], {
-    cwd: new URL('../', import.meta.url),
-    encoding: 'utf8',
-    env: { ...process.env, PUBLIC_APP_URL: publicAppUrl, SEPAY_SUCCESS_URL: successUrl },
-  });
-
-  assert.equal(readSuccessUrl(''), `${publicAppUrl}/`);
-  assert.equal(readSuccessUrl(`${publicAppUrl}/checkout/return`), `${publicAppUrl}/checkout/return`);
+  assert.equal(
+    resolveSePaySuccessUrl({ PUBLIC_APP_URL: publicAppUrl, SEPAY_SUCCESS_URL: '' }),
+    `${publicAppUrl}/`
+  );
+  assert.equal(
+    resolveSePaySuccessUrl({
+      PUBLIC_APP_URL: publicAppUrl,
+      SEPAY_SUCCESS_URL: `${publicAppUrl}/checkout/return`,
+    }),
+    `${publicAppUrl}/checkout/return`
+  );
 });
 
 function expiredSessionDatabase() {
@@ -167,9 +167,9 @@ function ipnDatabase({
   };
 
   return {
-    db: {
+    db: Object.assign((table) => trx(table), {
       transaction: (callback) => callback(trx),
-    },
+    }),
     sessions: rows,
     outbox,
   };
@@ -343,6 +343,8 @@ test('resolveSePayRedirectUrl maps root origins and templates to the booking res
 
 test('getCheckoutData signs booking-scoped success_url, error_url, and cancel_url', () => {
   const bookingId = randomUUID();
+  const paymentSessionId = randomUUID();
+  const returnSecret = 'payment-return-test-secret-at-least-32-bytes';
   const client = new SePayPgClient({
     env: 'sandbox',
     merchant_id: 'SP-TEST-MERCHANT',
@@ -351,6 +353,7 @@ test('getCheckoutData signs booking-scoped success_url, error_url, and cancel_ur
 
   const checkout = getCheckoutData(
     {
+      id: paymentSessionId,
       booking_id: bookingId,
       amount: 125000,
       currency: 'VND',
@@ -358,6 +361,7 @@ test('getCheckoutData signs booking-scoped success_url, error_url, and cancel_ur
     },
     {
       client,
+      returnSecret,
       successUrl: 'http://localhost:8080/',
     }
   );
@@ -368,25 +372,38 @@ test('getCheckoutData signs booking-scoped success_url, error_url, and cancel_ur
   );
 
   assert.equal(checkout.checkoutUrl, 'https://pay-sandbox.sepay.vn/v1/checkout/init');
-  assert.equal(fieldsByName.success_url, `${expectedUrl}?checkout=success`);
-  assert.equal(fieldsByName.error_url, `${expectedUrl}?checkout=error`);
-  assert.equal(fieldsByName.cancel_url, `${expectedUrl}?checkout=cancelled`);
+  const cancelUrl = new URL(fieldsByName.cancel_url);
+  const returnExpiresAt = cancelUrl.searchParams.get('paymentReturnExpiresAt');
+  const returnSignature = cancelUrl.searchParams.get('paymentReturnSignature');
+  assert.equal(cancelUrl.origin + cancelUrl.pathname, expectedUrl);
+  assert.equal(cancelUrl.searchParams.get('checkout'), 'cancelled');
+  assert.equal(cancelUrl.searchParams.get('paymentSessionId'), paymentSessionId);
+  assert.equal(
+    returnSignature,
+    createPaymentReturnSignature({
+      bookingId,
+      paymentSessionId,
+      expiresAt: returnExpiresAt,
+      secret: returnSecret,
+    })
+  );
+
+  for (const result of ['success', 'error']) {
+    const url = new URL(fieldsByName[`${result}_url`]);
+    assert.equal(url.searchParams.get('checkout'), result);
+    assert.equal(url.searchParams.get('paymentSessionId'), paymentSessionId);
+    assert.equal(url.searchParams.has('paymentReturnSignature'), false);
+  }
   assert.ok(fieldsByName.signature && fieldsByName.signature.length > 10);
 });
 
 function cancelDatabase(status = 'pending') {
-  const state = expiredSessionDatabase();
-  Object.assign(state.session, { status, sepay_order_invoice_number: 'INV-TEST-001' });
-  const transaction = state.db.transaction;
-  state.db.transaction = (callback) => transaction((trx) => callback((table) => {
-    const query = trx(table);
-    query.first = () => Promise.resolve({ ...state.session });
-    query.update = (values) => {
-      Object.assign(state.session, values);
-      return { returning: () => Promise.resolve([{ ...state.session }]) };
-    };
-    return query;
-  }));
+  const state = ipnDatabase();
+  Object.assign(state.sessions[0], {
+    status,
+    sepay_order_invoice_number: 'INV-TEST-001',
+  });
+  state.session = state.sessions[0];
   return state;
 }
 
@@ -422,4 +439,44 @@ test('cancel never overwrites a succeeded session', async () => {
   const result = await cancelPaymentSession(db, session.id, { client: orderClient({ cancels: true }) });
   assert.equal(result.status, 'succeeded');
   assert.equal(outbox.length, 0);
+});
+
+test('a successful IPN commits while SePay cancellation is still in flight', async () => {
+  const state = cancelDatabase();
+  const session = state.sessions[0];
+  const transaction = state.db.transaction;
+  let transactionCount = 0;
+  state.db.transaction = (callback) => {
+    transactionCount += 1;
+    return transaction(callback);
+  };
+
+  let markCancelStarted;
+  const cancelStarted = new Promise((resolve) => { markCancelStarted = resolve; });
+  let confirmCancel;
+  const cancelConfirmation = new Promise((resolve) => { confirmCancel = resolve; });
+  const cancellation = cancelPaymentSession(state.db, session.id, {
+    client: {
+      order: {
+        cancel: () => {
+          markCancelStarted();
+          return cancelConfirmation;
+        },
+        all: async () => ({ data: { data: [] } }),
+      },
+    },
+  });
+
+  await cancelStarted;
+  assert.equal(transactionCount, 0, 'cancel should not open a transaction before the SePay response');
+
+  await processSePayIpn(state.db, sepayPayload());
+  assert.equal(session.status, 'succeeded');
+  assert.equal(state.outbox.length, 1);
+
+  confirmCancel();
+  const result = await cancellation;
+  assert.equal(result.status, 'succeeded');
+  assert.equal(session.status, 'succeeded');
+  assert.equal(state.outbox.length, 1, 'cancel must not enqueue a failed event over success');
 });

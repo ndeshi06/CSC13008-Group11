@@ -6,7 +6,7 @@ Express 5 service for catalog, accounts, booking, checkout, payment confirmation
 
 - Public catalog and seats: `/api/v1/movies`, `/cinemas`, `/showtimes`, `/combos`, `/showtimes/{id}/seats`.
 - Auth and account: `/auth/*`, `/me`, `/me/bookings`.
-- Booking: `/bookings/holds`, `/bookings/{id}`, payment sessions, tickets, lookup and cancellation.
+- Booking: `/bookings/holds`, `/bookings/{id}`, payment sessions, tickets, lookup and cancellation. SePay cancelled-return redirects use the signed `/bookings/{bookingId}/payment-sessions/{paymentSessionId}/cancel-return` route to reconcile the exact session across browser origins.
 - Operations: `/admin/*`, `/management/rooms`, `/management/showtimes`, `/management/bookings`, `/management/bookings/{bookingId}`, `/management/bookings/{bookingId}/cancel`, `/staff/*`, `/reports/summary`.
 - Payment callback: `/api/v1/internal/v1/payments/webhook`, HMAC signed by Payment Service.
 

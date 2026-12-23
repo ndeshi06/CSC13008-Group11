@@ -201,7 +201,11 @@ export function createApp({
     allowedOrigins,
     jwtSecret,
   });
-  registerBookingRoutes(api, { jwtSecret, ticketQrSecret });
+  registerBookingRoutes(api, {
+    jwtSecret,
+    ticketQrSecret,
+    paymentReturnSecret: paymentWebhookSecret,
+  });
   registerPaymentWebhook(api, { secret: paymentWebhookSecret, ticketQrSecret });
   registerAdminRoutes(api, { jwtSecret });
   registerShowtimeRoutes(api, { jwtSecret });

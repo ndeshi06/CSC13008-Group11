@@ -600,6 +600,17 @@ export function cancelPaymentSession(
   );
 }
 
+export function reconcileCancelledPaymentReturn(
+  bookingId,
+  paymentSessionId,
+  { expiresAt, signature } = {},
+) {
+  return apiPost(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/cancel-return`,
+    { body: { expiresAt, signature } },
+  );
+}
+
 export function simulatePayment(
   bookingId,
   paymentSessionId,
