@@ -1,4 +1,4 @@
-import { demoId, seedBaseCatalog } from '../seeds/001_demo_catalog.js';
+import { demoId, demoPosterUrl, seedBaseCatalog } from '../seeds/001_demo_catalog.js';
 
 const genres = ['Phiêu lưu', 'Tâm lý', 'Hành động', 'Hài', 'Kinh dị', 'Khoa học viễn tưởng', 'Hoạt hình', 'Lãng mạn'];
 const genreIds = [demoId(3), demoId(8), ...genres.slice(2).map((_, index) => demoId(100 + index))];
@@ -63,11 +63,11 @@ export async function seedMovies(trx, atLocalDay) {
     synopsis,
     duration_minutes: duration,
     age_rating: rating,
-    poster_url: 'https://placehold.co/600x900/png?text=' + encodeURIComponent(title),
+    poster_url: demoPosterUrl(slug),
     trailer_url: trailers[index % trailers.length],
     release_date: releaseDate(index < 14 ? -2 - index : index < 21 ? 2 + index - 14 : -60 - index),
     status: index < 14 ? 'now_showing' : index < 21 ? 'coming_soon' : 'ended',
-  }))).onConflict('id').ignore();
+  }))).onConflict('id').merge(['poster_url']);
   const links = films.flatMap((film, index) => {
     if (existingMovies.has(extraMovieIds[index])) return [];
     return film[5].map((genre) => ({

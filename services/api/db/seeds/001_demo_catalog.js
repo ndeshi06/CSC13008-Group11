@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 
 export const demoId = (number) => '5db5b71b-e7bd-4708-a970-' + String(number).padStart(12, '0');
+export const demoPosterUrl = (slug) => `https://picsum.photos/seed/${encodeURIComponent(slug)}/600/900`;
 
 const cinemaId = demoId(1);
 const roomId = demoId(2);
@@ -52,7 +53,7 @@ export async function seedBaseCatalog(trx, { movieOverrides = {}, preserveGenres
       synopsis: 'Một chuyến đi bất ngờ qua những ga tàu ven biển.',
       duration_minutes: durationMinutes,
       age_rating: 'P',
-      poster_url: 'https://placehold.co/600x900/png?text=Chuyen+tau+dem',
+      poster_url: demoPosterUrl('chuyen-tau-dem'),
       release_date: '2026-12-01',
       status: 'now_showing',
     },
@@ -63,7 +64,7 @@ export async function seedBaseCatalog(trx, { movieOverrides = {}, preserveGenres
       synopsis: 'Hai người bạn gặp lại nhau tại một ga tàu miền núi.',
       duration_minutes: 112,
       age_rating: 'T13',
-      poster_url: 'https://placehold.co/600x900/png?text=Ga+cuoi+mua+dong',
+      poster_url: demoPosterUrl('ga-cuoi-mua-dong'),
       release_date: '2026-12-20',
       status: 'coming_soon',
     },
@@ -74,11 +75,12 @@ export async function seedBaseCatalog(trx, { movieOverrides = {}, preserveGenres
       synopsis: 'Một nhiếp ảnh gia trở về quê nhà để tìm lại những bức ảnh cũ.',
       duration_minutes: 96,
       age_rating: 'P',
-      poster_url: 'https://placehold.co/600x900/png?text=Tram+ky+uc',
+      poster_url: demoPosterUrl('tram-ky-uc'),
       release_date: '2026-11-15',
       status: 'ended',
     },
-  ].map((movie) => ({ ...movie, ...movieOverrides[movie.id] }))).onConflict('id').ignore();
+  ].map((movie) => ({ ...movie, ...movieOverrides[movie.id] })))
+    .onConflict('id').merge(['poster_url']);
   const movieGenres = [
     { movie_id: movieId, genre_id: genreId },
     { movie_id: comingSoonId, genre_id: genreId },
