@@ -350,4 +350,30 @@ describe('payment webhook validation', () => {
     expect(conflict.calls.some(({ table }) => table === 'tickets')).toBe(false);
     expect(conflict.calls.some(({ table }) => table === 'notification_outbox')).toBe(false);
   });
+
+  it.each([
+    ['failed', -1_000],
+    ['expired', 120_000],
+  ])('releases seats or restores the hold for a %s event', async (status, offset) => {
+    const { api, calls } = setup({
+      payment_webhook_events: [{ firstValue: null }, {}],
+      'core_payment_sessions as ps': [{ firstValue: { booking_id: bookingId, showtime_id: '7ea820de-4ddd-4b9a-b276-9114b202ee04' } }],
+      core_payment_sessions: [{ firstValue: {
+        id: sessionId, booking_id: bookingId, amount: 85_000, currency: 'VND', status: 'pending',
+      } }, {}],
+      bookings: [{ firstValue: {
+        id: bookingId, status: 'pending_payment', expires_at: new Date(Date.now() + offset),
+      } }, {}],
+    });
+    const signed = signedHeaders({
+      eventId: randomUUID(), paymentSessionId: sessionId, bookingId,
+      status, amount: 85_000, currency: 'VND', occurredAt: new Date().toISOString(),
+    });
+
+    const response = await api.post('/api/v1/internal/v1/payments/webhook').set(signed.headers).send(signed.rawBody);
+
+    expect(response.status).toBe(204);
+    expect(calls.find(({ table, query }) => table === 'bookings' && query.update.mock.calls.length).query.update)
+      .toHaveBeenCalledWith({ status: offset < 0 ? 'expired' : 'held' });
+  });
 });
