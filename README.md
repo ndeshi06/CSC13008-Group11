@@ -16,7 +16,7 @@ Docker Compose.
 Chạy các lệnh sau từ thư mục gốc repository:
 
 ```bash
-# Chỉ chạy nếu chưa có file .env
+# Tạo các file cấu hình môi trường còn thiếu
 bash scripts/create-demo-env.sh
 
 # Khởi chạy hệ thống
@@ -143,11 +143,15 @@ triển. Backend vẫn được khởi chạy bằng Docker Compose.
 Từ thư mục gốc repository:
 
 ```
-# Chỉ chạy nếu root .env chưa tồn tại
 bash scripts/create-demo-env.sh
 
 docker compose up -d --build
 ```
+
+Script tạo `.env` cho Core API, Payment và Notification, cùng `apps/web/.env.local`
+cho Vite. Các service lấy khóa và mật khẩu database tương ứng từ `.env` ở
+thư mục gốc. Khi chạy lại, script bổ sung thông tin xác thực còn thiếu ở root
+và giữ các file cấu hình đã có của từng service.
 
 Nếu backend đã chạy thì có thể bỏ qua bước khởi động lại.
 
@@ -157,8 +161,6 @@ Mở một terminal khác:
 
 ```
 npm ci
-
-cp -n apps/web/.env.example apps/web/.env.local
 
 npm run dev
 ```

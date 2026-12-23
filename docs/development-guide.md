@@ -13,9 +13,8 @@ khác. Nếu chỉ muốn chạy toàn bộ ứng dụng để demo, xem [Runboo
 Cài dependency và tạo cấu hình Vite local. Dùng Core API và database từ Compose:
 
 ```bash
-bash scripts/create-demo-env.sh  # Chỉ chạy nếu root .env chưa có
+bash scripts/create-demo-env.sh
 npm ci
-cp -n apps/web/.env.example apps/web/.env.local
 docker compose up -d --build
 npm run dev
 ```
@@ -26,18 +25,16 @@ nền. Chờ `core-db-init` hiện `Exited (0)` và các service khác `healthy`
 
 Nếu chỉ cần mở bản Compose đã build, dùng `http://localhost:8080` và không cần
 chạy `npm run dev`. Nếu cần chạy Core API trực tiếp trên host, xem
-[hướng dẫn cấu hình API](../services/api/README.md); `services/api/.env` cần
-dùng credentials và service keys khớp với cấu hình local. Không đặt secret trong
+[hướng dẫn cấu hình API](../services/api/README.md). Script tạo `services/api/.env`
+với thông tin xác thực và service keys từ root `.env`. Không đặt secret trong
 `VITE_*`. Khi thử checkout từ Vite, đặt `PUBLIC_APP_URL=http://127.0.0.1:5173`
 trong root `.env` rồi chạy lại Compose để SePay quay về đúng frontend.
 
 ## Migration và seed
 
-Khi chạy database CLI trực tiếp trên máy, trước hết cấu hình
-`services/api/.env` theo danh sách biến trong
-[README Core API](../services/api/README.md). `DATABASE_URL` phải trỏ tới
-PostgreSQL đang chạy và dùng đúng credentials. Sau đó chạy các lệnh trong
-workspace Core API:
+Khi chạy database CLI trực tiếp trên máy, kiểm tra cấu hình `PG*` hoặc
+`DATABASE_URL` trong `services/api/.env` để kết nối đúng PostgreSQL. Sau đó chạy
+các lệnh trong workspace Core API:
 
 ```bash
 npm run db:check --workspace @cinema/api
@@ -46,7 +43,7 @@ npm run db:seed --workspace @cinema/api
 ```
 
 `db:check` kiểm tra kết nối và in `statement_timeout` (mặc định 5000 ms). Khi
-`DATABASE_URL` được cấu hình, API kiểm tra kết nối trước khi mở HTTP port.
+database được cấu hình, API kiểm tra kết nối trước khi mở HTTP port.
 
 `db:rollback` hoàn tác batch migration gần nhất. Một số migration xóa bảng và
 dữ liệu khi rollback; chỉ dùng trên database dev/test sau khi đã kiểm tra batch:
