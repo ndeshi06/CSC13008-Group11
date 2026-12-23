@@ -219,11 +219,21 @@ export function createAuthService({
         throw new AuthServiceError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
       }
       const timestamp = now();
-      return db.transaction(async (trx) => createSession(trx, user, {
-        now: timestamp,
-        refreshTtlMs,
-        jwtSecret,
-      }));
+      return db.transaction(async (trx) => {
+        const current = await trx('users')
+          .where({ id: user.id, is_active: true, password_hash: user.password_hash })
+          .whereNotNull('email_verified_at')
+          .forUpdate()
+          .first(userFields);
+        if (!current) {
+          throw new AuthServiceError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+        }
+        return createSession(trx, current, {
+          now: timestamp,
+          refreshTtlMs,
+          jwtSecret,
+        });
+      });
     },
 
     async refresh(db, token) {
@@ -232,6 +242,12 @@ export function createAuthService({
       const timestamp = now();
       const tokenHash = hashOpaqueToken(token);
       const result = await db.transaction(async (trx) => {
+        // Lock users before refresh_sessions so refresh, password changes, and
+        // session revocation share one global lock order and cannot deadlock or
+        // leave a concurrently rotated session unrevoked.
+        const reference = await trx('refresh_sessions').where({ token_hash: tokenHash }).first('user_id');
+        if (!reference) return { error: true };
+        const lockedUser = await trx('users').where({ id: reference.user_id }).forUpdate().first(userFields);
         const current = await trx('refresh_sessions').where({ token_hash: tokenHash }).forUpdate().first();
         if (!current) return { error: true };
         if (current.consumed_at || current.revoked_at || current.expires_at <= new Date(timestamp)) {
@@ -239,8 +255,7 @@ export function createAuthService({
             .update({ revoked_at: new Date(timestamp) });
           return { error: true };
         }
-        const user = await trx('users').where({ id: current.user_id, is_active: true })
-          .whereNotNull('email_verified_at').first(userFields);
+        const user = lockedUser && lockedUser.is_active && lockedUser.email_verified_at ? lockedUser : null;
         if (!user) {
           await trx('refresh_sessions').where({ family_id: current.family_id }).whereNull('revoked_at')
             .update({ revoked_at: new Date(timestamp) });
@@ -275,8 +290,12 @@ export function createAuthService({
     async logout(db, token) {
       if (!db || !token) return;
       const timestamp = new Date(now());
+      const tokenHash = hashOpaqueToken(token);
       await db.transaction(async (trx) => {
-        const current = await trx('refresh_sessions').where({ token_hash: hashOpaqueToken(token) }).forUpdate().first();
+        const reference = await trx('refresh_sessions').where({ token_hash: tokenHash }).first('user_id');
+        if (!reference) return;
+        await trx('users').where({ id: reference.user_id }).forUpdate().first('id');
+        const current = await trx('refresh_sessions').where({ token_hash: tokenHash }).forUpdate().first();
         if (current) {
           await trx('refresh_sessions').where({ family_id: current.family_id }).whereNull('revoked_at')
             .update({ revoked_at: timestamp });
@@ -290,7 +309,7 @@ export function createAuthService({
       const timestamp = now();
       return db.transaction(async (trx) => {
         const user = await trx('users').where({ email: normalizedEmail, is_active: true })
-          .whereNotNull('email_verified_at').first(userFields);
+          .whereNotNull('email_verified_at').forUpdate().first(userFields);
         if (!user) return { action: null };
         const token = await saveActionToken(trx, user.id, 'reset_password', timestamp, resetPasswordTtlMs);
         return {
@@ -321,13 +340,21 @@ export function createAuthService({
       const timestamp = new Date(now());
       const passwordHash = await passwordHasher.hash(password, 12);
       const updated = await db.transaction(async (trx) => {
+        // Lock user before action token and refresh sessions to maintain a
+        // single lock hierarchy across all credential/session mutations.
+        const tokenHash = hashOpaqueToken(token);
+        const reference = await trx('auth_action_tokens').where({
+          token_hash: tokenHash,
+          purpose: 'reset_password',
+        }).first('user_id');
+        if (!reference) return false;
+        const user = await trx('users').where({ id: reference.user_id, is_active: true })
+          .forUpdate().first(['id', 'full_name', 'password_hash', 'email_verified_at']);
         const action = await trx('auth_action_tokens').where({
-          token_hash: hashOpaqueToken(token),
+          token_hash: tokenHash,
           purpose: 'reset_password',
         }).forUpdate().first();
         if (!action || action.consumed_at || action.expires_at <= timestamp) return false;
-        const user = await trx('users').where({ id: action.user_id, is_active: true })
-          .forUpdate().first(['id', 'full_name', 'password_hash', 'email_verified_at']);
         if (!user?.email_verified_at) return false;
         if (!user.password_hash && !normalizedName) {
           throw new AuthServiceError(422, 'VALIDATION_ERROR', 'A name is required to complete account setup.', [
@@ -339,13 +366,66 @@ export function createAuthService({
           password_hash: passwordHash,
           updated_at: timestamp,
         });
-        await trx('auth_action_tokens').where({ user_id: action.user_id, purpose: 'reset_password' })
+        await trx('auth_action_tokens').where({ user_id: user.id, purpose: 'reset_password' })
           .whereNull('consumed_at').update({ consumed_at: timestamp });
-        await trx('refresh_sessions').where({ user_id: action.user_id }).whereNull('revoked_at')
+        await trx('refresh_sessions').where({ user_id: user.id }).whereNull('revoked_at')
           .update({ revoked_at: timestamp });
         return true;
       });
       if (!updated) throw new AuthServiceError(401, 'INVALID_ACTION_TOKEN', 'Reset link is invalid or expired.');
+    },
+
+    async changePassword(db, userId, { currentPassword, newPassword }) {
+      requireDatabase(db);
+      const passwordBytes = Buffer.byteLength(newPassword, 'utf8');
+      if (passwordBytes < 12 || passwordBytes > 72) {
+        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'Password must contain 12–72 UTF-8 bytes.', [
+          { field: 'newPassword', message: 'Password must contain 12–72 UTF-8 bytes.' },
+        ]);
+      }
+      if (newPassword === currentPassword) {
+        throw new AuthServiceError(422, 'VALIDATION_ERROR', 'New password must be different from the current password.', [
+          { field: 'newPassword', message: 'New password must be different from the current password.' },
+        ]);
+      }
+      const timestamp = new Date(now());
+      const nextPasswordHash = await passwordHasher.hash(newPassword, 12);
+      await db.transaction(async (trx) => {
+        const user = await trx('users').where({ id: userId }).forUpdate()
+          .first([...userFields, 'password_hash']);
+        if (!user || !user.is_active || !user.email_verified_at) {
+          throw new AuthServiceError(401, 'UNAUTHENTICATED', 'The account is unavailable.');
+        }
+        const passwordMatches = user.password_hash
+          ? await passwordHasher.compare(currentPassword, user.password_hash)
+          : await passwordHasher.compare(currentPassword, dummyPasswordHash);
+        if (!user.password_hash || !passwordMatches) {
+          throw new AuthServiceError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+        }
+        await trx('users').where({ id: user.id, is_active: true }).update({
+          password_hash: nextPasswordHash,
+          updated_at: timestamp,
+        });
+        await trx('auth_action_tokens').where({ user_id: user.id, purpose: 'reset_password' })
+          .whereNull('consumed_at').update({ consumed_at: timestamp });
+        await trx('auth_action_tokens').where({ user_id: user.id, purpose: 'set_password' })
+          .whereNull('consumed_at').update({ consumed_at: timestamp });
+        await trx('refresh_sessions').where({ user_id: user.id }).whereNull('revoked_at')
+          .update({ revoked_at: timestamp });
+      });
+    },
+
+    async revokeSessions(db, userId) {
+      requireDatabase(db);
+      const timestamp = new Date(now());
+      await db.transaction(async (trx) => {
+        const user = await trx('users').where({ id: userId }).forUpdate().first(userFields);
+        if (!user || !user.is_active || !user.email_verified_at) {
+          throw new AuthServiceError(401, 'UNAUTHENTICATED', 'The account is unavailable.');
+        }
+        await trx('refresh_sessions').where({ user_id: user.id }).whereNull('revoked_at')
+          .update({ revoked_at: timestamp });
+      });
     },
   };
 }

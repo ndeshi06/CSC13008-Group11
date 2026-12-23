@@ -6,14 +6,17 @@ import {
   CheckCircle2,
   Clock,
   KeyRound,
+  LayoutDashboard,
   Mail,
   RotateCcw,
   Search,
   ShieldCheck,
   Ticket,
+  UserRound,
   XCircle,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { StatePanel } from "../components/ui/state-panel";
 import { StatusBadge } from "../components/ui/status-badge";
 import { TicketList } from "../components/booking/ticket-list";
 import {
@@ -31,9 +34,112 @@ import {
 } from "../lib/booking-flow";
 import { formatCurrencyVnd } from "../lib/seat-booking";
 import { validateBookingLookupForm } from "../lib/validation";
+import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
+const operationalDestinations = {
+  admin: { to: "/admin/bookings", label: "Mở Quản lý đặt chỗ (Admin)" },
+  manager: { to: "/manager/bookings", label: "Mở Quản lý đặt chỗ (Quản lý rạp)" },
+  staff: { to: "/staff", label: "Mở Không gian soát vé" },
+};
+
 export function Component() {
+  const { user, status: authStatus } = useAuth();
+
+  if (authStatus === "checking") {
+    return (
+      <div className="container seat-booking-page">
+        <div className="page-heading seat-page-heading">
+          <p className="eyebrow">CINEMA / TRA CỨU VÉ</p>
+          <h1>Tra cứu vé</h1>
+          <p>Đang kiểm tra trạng thái phiên đăng nhập…</p>
+        </div>
+        <section className="booking-card" role="status" aria-label="Đang kiểm tra quyền truy cập">
+          <div className="skeleton-line short" aria-hidden="true" />
+          <div className="skeleton-line title" aria-hidden="true" />
+          <div className="skeleton-line" aria-hidden="true" />
+        </section>
+      </div>
+    );
+  }
+
+  if (user?.role === "customer") {
+    return (
+      <div className="container seat-booking-page">
+        <div className="page-heading seat-page-heading">
+          <p className="eyebrow">CINEMA / TÀI KHOẢN KHÁCH HÀNG</p>
+          <h1>Tra cứu vé</h1>
+          <p>
+            Chức năng tra cứu bằng mã đặt chỗ và email chỉ dành cho khách đặt vé vãng lai chưa đăng
+            nhập.
+          </p>
+        </div>
+
+        <StatePanel
+          role="status"
+          tone="neutral"
+          icon={<Ticket size={28} aria-hidden="true" />}
+          title="Xem vé của bạn trong Lịch sử đặt vé"
+          description={`Bạn đang đăng nhập bằng tài khoản ${user.fullName} (${user.email}). Toàn bộ đơn đặt vé, trạng thái thanh toán và mã QR vé điện tử thuộc tài khoản được quản lý trực tiếp trong Lịch sử đặt vé.`}
+          actions={
+            <>
+              <Button asChild>
+                <Link to="/account/bookings">
+                  <Ticket size={16} aria-hidden="true" /> Đi tới Lịch sử đặt vé
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/account/profile">
+                  <UserRound size={16} aria-hidden="true" /> Hồ sơ cá nhân
+                </Link>
+              </Button>
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (user && operationalDestinations[user.role]) {
+    const destination = operationalDestinations[user.role];
+    return (
+      <div className="container seat-booking-page">
+        <div className="page-heading seat-page-heading">
+          <p className="eyebrow">CINEMA / PHÂN QUYỀN VẬN HÀNH</p>
+          <h1>Tra cứu vé</h1>
+          <p>
+            Biểu mẫu tra cứu công khai chỉ phục vụ khách vãng lai (Guest). Tài khoản vận hành sử
+            dụng không gian làm việc theo quyền được cấp.
+          </p>
+        </div>
+
+        <StatePanel
+          role="status"
+          tone="neutral"
+          icon={<LayoutDashboard size={28} aria-hidden="true" />}
+          title="Sử dụng không gian nghiệp vụ được phân quyền"
+          description={`Tài khoản ${user.fullName} (${user.role}) được cấp công cụ nghiệp vụ riêng để kiểm tra vé hoặc quản lý đặt chỗ trong phạm vi phân công.`}
+          actions={
+            <>
+              <Button asChild>
+                <Link to={destination.to}>
+                  <LayoutDashboard size={16} aria-hidden="true" /> {destination.label}
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/account/bookings">Lịch sử đặt vé cá nhân</Link>
+              </Button>
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
+  return <GuestBookingLookup />;
+}
+
+function GuestBookingLookup() {
   const queryClient = useQueryClient();
   const { state, dispatch } = useBooking();
   const lookupSession = state.lookupSession;

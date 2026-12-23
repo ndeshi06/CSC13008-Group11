@@ -24,6 +24,7 @@ export function Component() {
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState("");
+  const notice = typeof location.state?.notice === "string" ? location.state.notice : "";
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(schema),
   });
@@ -54,6 +55,7 @@ export function Component() {
         <p>Đăng nhập để xem lịch sử đặt vé và không gian vận hành của bạn.</p>
       </div>
       <form className="auth-form" onSubmit={handleSubmit(submit)} noValidate>
+        {notice && !serverError && <p className="form-success" role="status">{notice}</p>}
         {serverError && <p className="form-alert" role="alert">{serverError}</p>}
         <div className="filter-field">
           <label htmlFor="login-email">Email</label>

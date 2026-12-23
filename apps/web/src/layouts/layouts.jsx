@@ -1,14 +1,21 @@
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useRouteError } from "react-router";
 import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
+import { AccountMenu } from "../components/account/account-menu";
 import { Button } from "../components/ui/button";
 import { useAuth } from "../state/auth-context";
-const nav = [
+const baseNav = [
   ["/movies", "Phim"],
   ["/showtimes", "Lịch chiếu"],
   ["/cinemas", "Rạp chiếu"],
-  ["/booking-lookup", "Tra cứu vé"],
 ];
 const roleLabels = { admin: "Quản trị viên", manager: "Quản lý rạp", staff: "Nhân viên", customer: "Khách hàng" };
+function roleBookingNav(user) {
+  if (!user) return ["/booking-lookup", "Tra cứu vé"];
+  if (user.role === "admin") return ["/admin/bookings", "Quản lý đặt chỗ"];
+  if (user.role === "manager") return ["/manager/bookings", "Quản lý đặt chỗ"];
+  if (user.role === "staff") return ["/staff", "Soát vé"];
+  return ["/account/bookings", "Lịch sử đặt vé"];
+}
 function Brand() {
   return (
     <Link to="/" className="brand" aria-label="Cinema · Trang chủ">
@@ -20,7 +27,10 @@ function Brand() {
   );
 }
 export function PublicLayout() {
-  const { user } = useAuth();
+  const { user, status } = useAuth();
+  const secondaryNav = status === "checking" ? null : roleBookingNav(user);
+  const operationalRole = user && ["staff", "manager", "admin"].includes(user.role);
+  if (operationalRole) return <Navigate to={`/${user.role}`} replace />;
 
   return (
     <>
@@ -32,14 +42,8 @@ export function PublicLayout() {
         <div className="header-inner">
           <Brand />
           <nav aria-label="Điều hướng chính">
-            {nav.map(([to, label]) => (
-              <NavLink key={to} to={to}>
-                {label}
-              </NavLink>
-            ))}
-            {user && (
-              <NavLink to="/account/bookings">Lịch sử đặt vé</NavLink>
-            )}
+            {baseNav.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+            {secondaryNav && <NavLink to={secondaryNav[0]}>{secondaryNav[1]}</NavLink>}
           </nav>
           <AuthHeaderAction />
         </div>
@@ -53,18 +57,13 @@ export function PublicLayout() {
           <p>Điện ảnh kết nối những khoảnh khắc.</p>
           <span>Đồ án CSC13008 · Nhóm 11</span>
         </div>
-        <nav className="workspace-links" aria-label="Không gian làm việc">
-          <Link to="/admin">Quản trị</Link>
-          <Link to="/manager">Quản lý rạp</Link>
-          <Link to="/staff">Nhân viên</Link>
-        </nav>
       </footer>
     </>
   );
 }
 
 function AuthHeaderAction() {
-  const { user, status, signOut } = useAuth();
+  const { user, status } = useAuth();
   if (status === "checking") return <span className="workspace-label">Đang kiểm tra phiên…</span>;
   if (!user) {
     return (
@@ -75,12 +74,7 @@ function AuthHeaderAction() {
       </Button>
     );
   }
-  return (
-    <div className="account-actions">
-      <Link to="/account/profile" className="account-name">{user.fullName}</Link>
-      <Button variant="outline" onClick={() => signOut()}>Đăng xuất</Button>
-    </div>
-  );
+  return <AccountMenu />;
 }
 
 export function WorkspaceLayout({ base, label, pages }) {
@@ -115,9 +109,7 @@ export function WorkspaceLayout({ base, label, pages }) {
         <div className="header-inner">
           <Brand />
           <span className="workspace-label">{label}</span>
-          <Link to="/" className="back-link">
-            <ArrowLeft size={16} /> Về trang khách hàng
-          </Link>
+          <span className="workspace-label">{roleLabels[user.role]}</span>
         </div>
       </header>
       <div className="workspace">

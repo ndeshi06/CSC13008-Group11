@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
+import { optionalAuthenticate } from '../auth/middleware.js';
 import { verifyAccessToken, hashOpaqueToken, createOpaqueToken } from '../auth/security.js';
 import { ManagementError } from '../management/errors.js';
 import { createTicketQrPayload } from '../management/ticket-security.js';
@@ -350,7 +351,13 @@ export function registerBookingRoutes(api, {
       error: { code: 'RATE_LIMITED', message: 'Too many booking lookup attempts.' },
       requestId: res.locals.requestId,
     }),
-  }), async (req, res) => {
+  }), optionalAuthenticate({ secret: jwtSecret }), async (req, res) => {
+    if (req.user) {
+      if (req.user.role === 'customer') {
+        fail(403, 'FORBIDDEN', 'Customer accounts must use personal booking history instead of guest lookup.');
+      }
+      fail(403, 'FORBIDDEN', 'Authenticated operational accounts must use workspace booking tools instead of guest lookup.');
+    }
     const parsed = lookupSchema.safeParse(req.body);
     if (!parsed.success) fail(422, 'VALIDATION_ERROR', 'Invalid lookup request.', bodyDetails(parsed.error));
     const booking = await req.app.locals.db('bookings').where({ booking_code: parsed.data.bookingCode.toUpperCase(), customer_email: parsed.data.email.toLowerCase() })

@@ -23,6 +23,49 @@ const setPasswordSchema = z.object({
   password: z.string().min(12).max(72),
 }).strict();
 const profileSchema = z.object({ fullName: z.string().trim().min(2).max(100) }).strict();
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(256),
+  newPassword: z.string().min(1).max(256),
+}).strict();
+const ACCOUNT_BOOKING_CATEGORIES = new Set(['all', 'active', 'used', 'cancelled', 'expired']);
+
+const FULLY_USED_SQL = `b.status = 'confirmed'
+  and exists (select 1 from tickets t where t.booking_id = b.id)
+  and not exists (select 1 from tickets t where t.booking_id = b.id and t.checked_in_at is null)`;
+
+const USABLE_CONFIRMED_SQL = `b.status = 'confirmed'
+  and st.ends_at > ?
+  and (not exists (select 1 from tickets t where t.booking_id = b.id)
+    or exists (select 1 from tickets t where t.booking_id = b.id and t.checked_in_at is null))`;
+
+function parseStrictPositiveInt(raw, fallback) {
+  if (raw === undefined) return fallback;
+  if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function applyBookingCategoryFilter(query, db, category, asOf) {
+  if (category === 'active') {
+    return query.where(db.raw(
+      `((b.status in ('held', 'pending_payment') and b.expires_at > ?) or (${USABLE_CONFIRMED_SQL}))`,
+      [asOf, asOf],
+    ));
+  }
+  if (category === 'used') {
+    return query.where(db.raw(`(${FULLY_USED_SQL})`));
+  }
+  if (category === 'cancelled') {
+    return query.where('b.status', 'cancelled');
+  }
+  if (category === 'expired') {
+    return query.where(db.raw(
+      `(b.status = 'expired' or (b.status in ('held', 'pending_payment') and b.expires_at <= ?))`,
+      [asOf],
+    ));
+  }
+  return query;
+}
 
 function details(error) {
   return error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message }));
@@ -189,54 +232,181 @@ export function registerAuthRoutes(api, {
       isActive: user.is_active,
     });
   });
+  account.post('/me/password', noStore, requireUser, actionLimit, async (req, res) => {
+    const input = validateBody(changePasswordSchema, req, res, sendError);
+    if (!input) return;
+    await authService.changePassword(req.app.locals.db, req.user.id, input);
+    return res.json({ message: 'Password updated. Sign in again with the new password.' });
+  });
+  account.post('/me/sessions/revoke', noStore, requireUser, actionLimit, async (req, res) => {
+    await authService.revokeSessions(req.app.locals.db, req.user.id);
+    return res.status(204).end();
+  });
   account.get('/me/bookings', noStore, requireUser, async (req, res) => {
-    const page = Number.parseInt(req.query.page ?? '1', 10);
-    const pageSize = Number.parseInt(req.query.pageSize ?? '20', 10);
-    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
-      return sendError(res, 400, 'BAD_REQUEST', 'Invalid pagination query.');
+    const page = parseStrictPositiveInt(req.query.page, 1);
+    const pageSize = parseStrictPositiveInt(req.query.pageSize, 20);
+    const category = req.query.category === undefined ? 'all' : req.query.category;
+    if (
+      page === null ||
+      pageSize === null ||
+      pageSize > 100 ||
+      typeof category !== 'string' ||
+      !ACCOUNT_BOOKING_CATEGORIES.has(category)
+    ) {
+      return sendError(res, 400, 'BAD_REQUEST', 'Invalid pagination or category query.');
     }
     const db = req.app.locals.db;
-    const totalRow = await db('bookings').where({ user_id: req.user.id }).count({ total: '*' }).first();
-    const rows = await db('bookings as b')
-      .leftJoin('booking_seats as bs', 'bs.booking_id', 'b.id')
-      .leftJoin('tickets as t', 't.booking_id', 'b.id')
-      .join('showtimes as st', 'st.id', 'b.showtime_id')
-      .where('b.user_id', req.user.id)
-      .groupBy('b.id', 'st.starts_at')
-      .orderBy('b.created_at', 'desc')
-      .limit(pageSize)
-      .offset((page - 1) * pageSize)
-      .select(
-        'b.id', 'b.booking_code', 'b.showtime_id', 'b.status', 'b.total_amount',
-        'b.currency', 'b.expires_at', 'b.created_at', 'st.starts_at',
-        db.raw('coalesce(json_agg(distinct bs.seat_id) filter (where bs.seat_id is not null), \'[]\') as seat_ids'),
-        db.raw(`coalesce((
-          select json_agg(json_build_object(
-            'comboId', bc.combo_id, 'name', c.name, 'quantity', bc.quantity, 'unitPrice', bc.unit_price
-            ) order by c.name)
-          from booking_combos bc join combos c on c.id = bc.combo_id
-          where bc.booking_id = b.id
-        ), '[]'::json) as combos`),
-        db.raw('coalesce(bool_or(t.checked_in_at is not null), false) as has_checkin'),
-      );
-    const now = new Date();
-    const data = rows.map((row) => ({
-      id: row.id,
-      bookingCode: row.booking_code,
-      showtimeId: row.showtime_id,
-      status: row.status,
-      seatIds: row.seat_ids,
-      combos: (row.combos ?? []).map((combo) => ({ ...combo, unitPrice: Number(combo.unitPrice) })),
-      total: Number(row.total_amount),
-      currency: row.currency,
-      expiresAt: row.expires_at?.toISOString() ?? null,
-      canCancel: (['held', 'pending_payment'].includes(row.status) && row.expires_at > now) ||
-        (row.status === 'confirmed' && !row.has_checkin && row.starts_at > new Date(now.getTime() + 60 * 60_000)),
-      createdAt: row.created_at.toISOString(),
-    }));
+    const asOf = new Date();
+
+    const { summary, totalCount, rows } = await db.transaction(async (trx) => {
+      const summaryRow = await trx('bookings as b')
+        .join('showtimes as st', 'st.id', 'b.showtime_id')
+        .where('b.user_id', req.user.id)
+        .select(
+          db.raw('count(*)::int as all_count'),
+          db.raw(
+            `count(*) filter (where (b.status in ('held', 'pending_payment') and b.expires_at > ?) or (${USABLE_CONFIRMED_SQL}))::int as active_count`,
+            [asOf, asOf],
+          ),
+          db.raw(`count(*) filter (where ${FULLY_USED_SQL})::int as used_count`),
+          db.raw(`count(*) filter (where b.status = 'cancelled')::int as cancelled_count`),
+          db.raw(
+            `count(*) filter (where b.status = 'expired' or (b.status in ('held', 'pending_payment') and b.expires_at <= ?))::int as expired_count`,
+            [asOf],
+          ),
+        )
+        .first();
+      const computedSummary = {
+        all: Number(summaryRow?.all_count ?? 0),
+        active: Number(summaryRow?.active_count ?? 0),
+        used: Number(summaryRow?.used_count ?? 0),
+        cancelled: Number(summaryRow?.cancelled_count ?? 0),
+        expired: Number(summaryRow?.expired_count ?? 0),
+      };
+
+      let rowsBuilder = trx('bookings as b')
+        .join('showtimes as st', 'st.id', 'b.showtime_id')
+        .join('movies as m', 'm.id', 'st.movie_id')
+        .join('rooms as r', 'r.id', 'st.room_id')
+        .join('cinemas as c', 'c.id', 'r.cinema_id')
+        .where('b.user_id', req.user.id);
+      rowsBuilder = applyBookingCategoryFilter(rowsBuilder, db, category, asOf);
+
+      const selectedRows = await rowsBuilder
+        .orderBy(
+          db.raw(
+            `case
+              when (${USABLE_CONFIRMED_SQL}) then 1
+              when b.status in ('held', 'pending_payment') and b.expires_at > ? then 2
+              when b.status = 'confirmed' then 3
+              when b.status = 'cancelled' then 4
+              else 5
+            end`,
+            [asOf, asOf],
+          ),
+        )
+        .orderBy('b.created_at', 'desc')
+        .orderBy('b.id', 'desc')
+        .limit(pageSize)
+        .offset((page - 1) * pageSize)
+        .select(
+          'b.id',
+          'b.booking_code',
+          'b.showtime_id',
+          'b.status',
+          'b.total_amount',
+          'b.currency',
+          'b.expires_at',
+          'b.created_at',
+          'st.starts_at',
+          'st.ends_at',
+          'st.format',
+          'm.id as movie_id',
+          'm.title as movie_title',
+          'm.poster_url',
+          'm.age_rating',
+          'c.id as cinema_id',
+          'c.name as cinema_name',
+          'c.city as cinema_city',
+          'r.id as room_id',
+          'r.name as room_name',
+          db.raw(`coalesce((
+            select json_agg(bs.seat_id order by bs.seat_id)
+            from booking_seats bs
+            where bs.booking_id = b.id
+          ), '[]'::json) as seat_ids`),
+          db.raw(`coalesce((
+            select json_agg(json_build_object(
+              'comboId', bc.combo_id, 'name', c2.name, 'quantity', bc.quantity, 'unitPrice', bc.unit_price
+              ) order by c2.name)
+            from booking_combos bc join combos c2 on c2.id = bc.combo_id
+            where bc.booking_id = b.id
+          ), '[]'::json) as combos`),
+          db.raw('(select count(*)::int from tickets t where t.booking_id = b.id) as ticket_count'),
+          db.raw('(select count(*)::int from tickets t where t.booking_id = b.id and t.checked_in_at is not null) as checked_in_count'),
+        );
+
+      return {
+        summary: computedSummary,
+        totalCount: computedSummary[category] ?? computedSummary.all,
+        rows: selectedRows,
+      };
+    }, { isolationLevel: 'repeatable read', readOnly: true });
+
+    const data = rows.map((row) => {
+      const isElapsedHold =
+        ['held', 'pending_payment'].includes(row.status) &&
+        row.expires_at != null &&
+        row.expires_at <= asOf;
+      const effectiveStatus = isElapsedHold ? 'expired' : row.status;
+      const ticketCount = Number(row.ticket_count ?? 0);
+      const checkedInCount = Number(row.checked_in_count ?? 0);
+      const hasCheckin = checkedInCount > 0;
+      const usageStatus =
+        row.status !== 'confirmed' || checkedInCount === 0
+          ? 'unused'
+          : (ticketCount > 0 && checkedInCount >= ticketCount ? 'used' : 'partial');
+      return {
+        id: row.id,
+        bookingCode: row.booking_code,
+        showtimeId: row.showtime_id,
+        status: row.status,
+        effectiveStatus,
+        usageStatus,
+        ticketCount,
+        checkedInCount,
+        seatIds: row.seat_ids ?? [],
+        combos: (row.combos ?? []).map((combo) => ({ ...combo, unitPrice: Number(combo.unitPrice) })),
+        total: Number(row.total_amount),
+        currency: row.currency,
+        expiresAt: row.expires_at?.toISOString() ?? null,
+        canCancel:
+          (['held', 'pending_payment'].includes(row.status) && row.expires_at > asOf) ||
+          (row.status === 'confirmed' && !hasCheckin && row.starts_at > new Date(asOf.getTime() + 60 * 60_000)),
+        createdAt: row.created_at.toISOString(),
+        showtime: row.movie_title
+          ? {
+              id: row.showtime_id,
+              movieId: row.movie_id,
+              movieTitle: row.movie_title,
+              posterUrl: row.poster_url ?? null,
+              ageRating: row.age_rating ?? null,
+              cinemaId: row.cinema_id,
+              cinemaName: row.cinema_name,
+              city: row.cinema_city,
+              roomId: row.room_id,
+              roomName: row.room_name,
+              startsAt: row.starts_at.toISOString(),
+              endsAt: row.ends_at.toISOString(),
+              format: row.format,
+            }
+          : null,
+      };
+    });
     return res.json({
       data,
-      pagination: { page, pageSize, total: Number(totalRow.total) },
+      pagination: { page, pageSize, total: totalCount },
+      summary,
     });
   });
   api.use(account);

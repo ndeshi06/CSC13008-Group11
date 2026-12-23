@@ -95,14 +95,20 @@ export const customerPages = [
   {
     path: "account/profile",
     title: "Hồ sơ cá nhân",
-    description: "Quản lý thông tin của bạn.",
-    feature: "Trang tài khoản; sẽ được bảo vệ khi tích hợp xác thực.",
+    description: "Xem và cập nhật thông tin tài khoản của bạn.",
+    feature: "Thông tin định danh, trạng thái xác thực email và cập nhật tên hiển thị.",
   },
   {
     path: "account/bookings",
     title: "Lịch sử đặt vé",
     description: "Những buổi chiếu đã đặt của bạn.",
-    feature: "Danh sách đặt vé cá nhân và chi tiết vé điện tử.",
+    feature: "Danh sách đặt vé cá nhân, phân nhóm trạng thái và chi tiết vé điện tử.",
+  },
+  {
+    path: "account/settings",
+    title: "Cài đặt hồ sơ",
+    description: "Bảo mật tài khoản và quản lý phiên đăng nhập.",
+    feature: "Đổi mật khẩu và quản lý phiên đăng nhập đang hoạt động.",
   },
 ];
 export const adminPages = [
