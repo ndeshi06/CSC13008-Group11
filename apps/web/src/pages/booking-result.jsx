@@ -40,6 +40,39 @@ import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
 export function Component() {
   const { bookingId = "" } = useParams();
+  const { search } = useLocation();
+  const checkout = new URLSearchParams(search).get("checkout");
+
+  useEffect(() => {
+    if (checkout !== "cancelled" || typeof BroadcastChannel === "undefined") {
+      return;
+    }
+
+    const channel = new BroadcastChannel("sepay-checkout");
+    channel.postMessage({ bookingId: bookingId.toLowerCase() });
+    channel.close();
+  }, [bookingId, checkout]);
+
+  if (checkout === "cancelled" || checkout === "error") {
+    return (
+      <div className="container seat-booking-page">
+        <div className="booking-card" role="status">
+          <h1>
+            {checkout === "cancelled"
+              ? "Bạn đã rời cổng thanh toán"
+              : "Cổng thanh toán báo lỗi"}
+          </h1>
+          <p>Hãy quay lại tab đặt vé để xem trạng thái mới nhất.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return <BookingResult />;
+}
+
+function BookingResult() {
+  const { bookingId = "" } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
   const { accessToken, status: authStatus } = useAuth();

@@ -45,6 +45,47 @@
         }
       }
     },
+    "/internal/v1/payment-sessions/{paymentSessionId}/cancel": {
+      "post": {
+        "operationId": "cancelPaymentSessionInternal",
+        "summary": "Cancel a pending SePay order",
+        "security": [
+          {
+            "coreApiKey": [],
+            "coreServiceJwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PaymentSessionId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current payment state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/ServiceError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ServiceError"
+          },
+          "400": {
+            "$ref": "#/components/responses/ServiceError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ServiceError"
+          }
+        }
+      }
+    },
     "/internal/v1/payment-sessions/{paymentSessionId}/simulate": {
       "post": {
         "operationId": "simulatePaymentInternal",

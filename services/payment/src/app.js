@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { z } from 'zod';
 import { authenticateCore } from './security.js';
 import {
+  cancelPaymentSession,
   createPaymentSession,
   processSePayIpn,
 } from './payment-service.js';
@@ -179,6 +180,33 @@ app.get('/internal/v1/payment-sessions/:paymentSessionId', async (req, res, next
       currency: row.currency,
       expiresAt: row.expires_at.toISOString(),
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/internal/v1/payment-sessions/:paymentSessionId/cancel', async (req, res, next) => {
+  if (!await authenticateCore(req, 'payments:write')) {
+    return next(new ManagementError(
+      401,
+      'INVALID_SERVICE_CREDENTIALS',
+      'Service credentials are invalid.'
+    ));
+  }
+
+  if (!z.string().uuid().safeParse(req.params.paymentSessionId).success) {
+    return next(new ManagementError(
+      400,
+      'INVALID_REQUEST',
+      'Payment session ID must be a UUID.'
+    ));
+  }
+
+  try {
+    return res.json(await cancelPaymentSession(
+      req.app.locals.db,
+      req.params.paymentSessionId.toLowerCase()
+    ));
   } catch (error) {
     return next(error);
   }

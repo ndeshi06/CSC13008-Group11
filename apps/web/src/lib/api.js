@@ -588,6 +588,18 @@ export function fetchPaymentSession(
   );
 }
 
+export function cancelPaymentSession(
+  bookingId,
+  paymentSessionId,
+  { accessToken, guestToken, authMode } = {},
+) {
+  const auth = resolveBookingAuthOptions({ accessToken, guestToken, authMode });
+  return postWithIdempotencyRetry(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-sessions/${encodeURIComponent(paymentSessionId)}/cancel`,
+    { ...auth, idempotencyKey: generateIdempotencyKey(), maxRetries: 0 },
+  );
+}
+
 export function simulatePayment(
   bookingId,
   paymentSessionId,

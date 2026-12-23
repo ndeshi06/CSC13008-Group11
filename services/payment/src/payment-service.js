@@ -58,6 +58,13 @@ export function resolveSePayRedirectUrl(
   }
 }
 
+function withCheckoutResult(rawUrl, result) {
+  if (!rawUrl) return rawUrl;
+  const url = new URL(rawUrl);
+  url.searchParams.set('checkout', result);
+  return url.toString();
+}
+
 export function getCheckoutData(row, options = {}) {
   const client = options.client ?? getSePayClient();
 
@@ -86,8 +93,8 @@ export function getCheckoutData(row, options = {}) {
     currency: 'VND',
     order_description: `Cinema booking ${row.booking_id}`,
     success_url: returnUrl,
-    error_url: returnUrl,
-    cancel_url: returnUrl,
+    error_url: withCheckoutResult(returnUrl, 'error'),
+    cancel_url: withCheckoutResult(returnUrl, 'cancelled'),
   });
 
   // Preserve the exact field order generated and signed by the SePay SDK.
@@ -367,6 +374,59 @@ export async function expirePaymentSessions(db) {
   });
 
   return sessions.length;
+}
+
+function withTimeout(promise, ms = 2_000) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('SePay request timed out.')), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+async function cancelSePayOrder(client, invoice) {
+  if (!client || !invoice) return false;
+
+  try {
+    await withTimeout(client.order.cancel(invoice));
+    return true;
+  } catch {
+    try {
+      const response = await withTimeout(client.order.all({ q: invoice }));
+      return Boolean(response?.data?.data?.some((order) =>
+        order.order_invoice_number === invoice && order.order_status === 'CANCELLED'));
+    } catch {
+      return false;
+    }
+  }
+}
+
+export async function cancelPaymentSession(db, id, { client = getSePayClient() } = {}) {
+  return db.transaction(async (trx) => {
+    const session = await trx('payment_sessions').where({ id }).forUpdate().first();
+
+    if (!session) {
+      throw new ManagementError(404, 'PAYMENT_SESSION_NOT_FOUND', 'Payment session not found.');
+    }
+
+    if (session.status !== 'pending') return dto(session);
+
+    if (!await cancelSePayOrder(client, session.sepay_order_invoice_number)) {
+      throw new ManagementError(409, 'PAYMENT_CANCEL_REJECTED', 'SePay did not confirm the cancellation.');
+    }
+
+    const now = new Date();
+    const [updated] = await trx('payment_sessions')
+      .where({ id: session.id })
+      .update({ status: 'failed', updated_at: now })
+      .returning('*');
+
+    await makeEvent(trx, updated, 'failed', now);
+
+    return dto(updated);
+  });
 }
 
 function safeIpnLogValue(value) {

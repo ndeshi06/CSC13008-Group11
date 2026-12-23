@@ -225,6 +225,25 @@ export function registerBookingRoutes(api, {
     return res.json(dtoPayment(session));
   });
 
+  router.post('/:bookingId/payment-sessions/:paymentSessionId/cancel', async (req, res) => {
+    const db = req.app.locals.db;
+    const booking = await ownedBooking(db, req, req.params.bookingId, jwtSecret);
+    if (!isUuid(req.params.paymentSessionId)) fail(400, 'BAD_REQUEST', 'paymentSessionId must be a UUID.');
+    const session = await db('core_payment_sessions').where({ id: req.params.paymentSessionId.toLowerCase(), booking_id: booking.id }).first();
+    if (!session) fail(404, 'NOT_FOUND', 'Payment session not found.');
+    if (session.status === 'pending') {
+      await paymentCall({
+        path: `/internal/v1/payment-sessions/${session.id}/cancel`,
+        method: 'POST',
+        audience: 'payment',
+        scope: 'payments:write',
+        apiKey: process.env.PAYMENT_SERVICE_API_KEY,
+        privateKey: process.env.CORE_SERVICE_PRIVATE_KEY,
+      }, { paymentClient });
+    }
+    return res.json(dtoPayment(session));
+  });
+
   router.get('/:bookingId/tickets', async (req, res) => {
     const db = req.app.locals.db;
     const booking = await ownedBooking(db, req, req.params.bookingId, jwtSecret);

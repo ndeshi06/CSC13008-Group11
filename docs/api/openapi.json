@@ -2073,6 +2073,83 @@
         ]
       }
     },
+    "/bookings/{bookingId}/payment-sessions/{paymentSessionId}/cancel": {
+      "post": {
+        "operationId": "cancelPaymentSession",
+        "tags": [
+          "Payment"
+        ],
+        "summary": "Hủy phiên thanh toán đang chờ",
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "429": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "guestBookingToken": []
+          }
+        ],
+        "description": "Yêu cầu SePay hủy đơn. Trạng thái failed được cập nhật bất đồng bộ qua webhook; tiếp tục polling GET.",
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "paymentSessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
     "/bookings/{bookingId}/payment-sessions/{paymentSessionId}/simulate": {
       "post": {
         "operationId": "simulatePayment",

@@ -5,6 +5,7 @@ import test from 'node:test';
 import { SePayPgClient } from 'sepay-pg-node';
 import { paymentWebhookSchema } from '../../api/src/internal/payment-webhook.js';
 import {
+  cancelPaymentSession,
   expirePaymentSessions,
   getCheckoutData,
   processSePayIpn,
@@ -368,7 +369,57 @@ test('getCheckoutData signs booking-scoped success_url, error_url, and cancel_ur
 
   assert.equal(checkout.checkoutUrl, 'https://pay-sandbox.sepay.vn/v1/checkout/init');
   assert.equal(fieldsByName.success_url, expectedUrl);
-  assert.equal(fieldsByName.error_url, expectedUrl);
-  assert.equal(fieldsByName.cancel_url, expectedUrl);
+  assert.equal(fieldsByName.error_url, `${expectedUrl}?checkout=error`);
+  assert.equal(fieldsByName.cancel_url, `${expectedUrl}?checkout=cancelled`);
   assert.ok(fieldsByName.signature && fieldsByName.signature.length > 10);
+});
+
+function cancelDatabase(status = 'pending') {
+  const state = expiredSessionDatabase();
+  Object.assign(state.session, { status, sepay_order_invoice_number: 'INV-TEST-001' });
+  const transaction = state.db.transaction;
+  state.db.transaction = (callback) => transaction((trx) => callback((table) => {
+    const query = trx(table);
+    query.first = () => Promise.resolve({ ...state.session });
+    query.update = (values) => {
+      Object.assign(state.session, values);
+      return { returning: () => Promise.resolve([{ ...state.session }]) };
+    };
+    return query;
+  }));
+  return state;
+}
+
+function orderClient({ cancels, status }) {
+  return {
+    order: {
+      cancel: async () => { if (!cancels) throw new Error('rejected'); },
+      all: async () => ({ data: { data: [{ order_invoice_number: 'INV-TEST-001', order_status: status }] } }),
+    },
+  };
+}
+
+test('cancel marks the session failed only when SePay confirms it', async () => {
+  for (const client of [orderClient({ cancels: true }), orderClient({ cancels: false, status: 'CANCELLED' })]) {
+    const { db, outbox, session } = cancelDatabase();
+    await cancelPaymentSession(db, session.id, { client });
+    assert.equal(session.status, 'failed');
+    assert.equal(outbox.length, 1);
+    assert.deepEqual(paymentWebhookSchema.parse(outbox[0].payload), outbox[0].payload);
+  }
+
+  const { db, outbox, session } = cancelDatabase();
+  await assert.rejects(
+    cancelPaymentSession(db, session.id, { client: orderClient({ cancels: false, status: 'CAPTURED' }) }),
+    { code: 'PAYMENT_CANCEL_REJECTED' },
+  );
+  assert.equal(session.status, 'pending');
+  assert.equal(outbox.length, 0);
+});
+
+test('cancel never overwrites a succeeded session', async () => {
+  const { db, outbox, session } = cancelDatabase('succeeded');
+  const result = await cancelPaymentSession(db, session.id, { client: orderClient({ cancels: true }) });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(outbox.length, 0);
 });
