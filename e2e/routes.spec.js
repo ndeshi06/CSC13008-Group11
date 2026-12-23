@@ -714,6 +714,20 @@ test("movies list, search/filter URL persistence, detail and showtimes link", as
   page,
 }) => {
   await mockMoviesApi(page);
+
+  await page.route("**/api/v1/showtimes/movies**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [{
+          id: DEMO_MOVIE_ID,
+          title: "Chuyến tàu đêm",
+          status: "now_showing",
+        }],
+      }),
+    });
+  });
   await page.goto("/movies");
 
   await expect(
@@ -759,6 +773,19 @@ test("showtimes deep link preserves movieId after reload", async ({
   page,
 }, testInfo) => {
   await mockMoviesApi(page);
+  await page.route("**/api/v1/showtimes/movies**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [{
+          id: DEMO_MOVIE_ID,
+          title: "Chuyến tàu đêm",
+          status: "now_showing",
+        }],
+      }),
+    });
+  });
 
   const showtimesUrl = `/showtimes?movieId=${DEMO_MOVIE_ID}`;
 
@@ -786,6 +813,72 @@ test("showtimes deep link preserves movieId after reload", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Lịch chiếu" }),
   ).toBeVisible();
+});
+
+test("showtimes movie filter only lists movies with matching showtimes", async ({ page }) => {
+  await mockMoviesApi(page);
+
+  await page.route("**/api/v1/cinemas**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [{ id: DEMO_CINEMA_ID, name: "Rạp mẫu", city: "TP. Hồ Chí Minh" }],
+        pagination: { page: 1, pageSize: 100, total: 1 },
+      }),
+    });
+  });
+
+  await page.route("**/api/v1/showtimes/movies**", async (route) => {
+    const url = new URL(route.request().url());
+    const cinemaId = url.searchParams.get("cinemaId");
+    const date = url.searchParams.get("date");
+    let data = MOCK_MOVIES.filter((movie) => movie.status !== "ended");
+    if (date === "2026-12-25") data = [MOCK_MOVIES[0]];
+    if (cinemaId === DEMO_CINEMA_ID) data = [MOCK_MOVIES[1]];
+    if (date === "2026-12-25" && cinemaId === DEMO_CINEMA_ID) data = [];
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: data.map(({ id, title, status }) => ({ id, title, status })) }),
+    });
+  });
+
+  await page.route(/\/api\/v1\/showtimes(?:\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], pagination: { page: 1, pageSize: 20, total: 0 } }),
+    });
+  });
+
+  await page.goto("/showtimes");
+  const movieFilter = page.getByLabel("Phim", { exact: true });
+  await expect(movieFilter.locator("option")).toHaveCount(3);
+
+  await page.getByLabel("Ngày chiếu", { exact: true }).fill("2026-12-25");
+  await expect(movieFilter.locator("option")).toHaveCount(2);
+  await expect(movieFilter.locator("option").nth(1)).toHaveText(MOCK_MOVIES[0].title);
+
+  await page.getByLabel("Rạp chiếu", { exact: true }).selectOption(DEMO_CINEMA_ID);
+  await expect(movieFilter.locator("option")).toHaveCount(1);
+  await expect(
+    page.getByRole("heading", {
+      level: 2,
+      name: "Không tìm thấy phim có suất chiếu phù hợp với bộ lọc hiện tại.",
+    }),
+  ).toBeVisible();
+
+  // Repeatedly change the active filters and ensure the options follow the latest combination.
+  await page.getByLabel("Rạp chiếu", { exact: true }).selectOption("");
+  await expect(movieFilter.locator("option")).toHaveCount(2);
+  await expect(movieFilter.locator("option").nth(1)).toHaveText(MOCK_MOVIES[0].title);
+
+  await page.getByLabel("Ngày chiếu", { exact: true }).fill("2026-12-26");
+  await expect(movieFilter.locator("option")).toHaveCount(3);
+
+  await page.getByLabel("Ngày chiếu", { exact: true }).fill("");
+  await expect(movieFilter.locator("option")).toHaveCount(3);
 });
 
 test("movies keyboard autocomplete, pagination recovery, invalid UUID and ended movie", async ({

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import {
@@ -19,6 +19,7 @@ import {
   fetchAllCinemas,
   fetchAllMovies,
   fetchMovie,
+  fetchShowtimeMovies,
   fetchShowtimes,
 } from "../lib/api";
 import {
@@ -179,6 +180,22 @@ export function Component() {
     staleTime: 5 * 60_000,
   });
 
+  const showtimeMovieFilters = {
+    cinemaId: filters.cinemaId || undefined,
+    date: filters.date || undefined,
+    format: filters.format || undefined,
+    timeFrom: filters.timeFrom || undefined,
+    timeTo: filters.timeTo || undefined,
+  };
+  const showtimeMoviesQuery = useQuery({
+    queryKey: ["showtime-movies", showtimeMovieFilters],
+    queryFn: ({ signal }) => fetchShowtimeMovies(showtimeMovieFilters, { signal }),
+    enabled: !hasUrlErrors,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+
   const showtimes = showtimesQuery.data?.data ?? [];
   const catalogMovies = moviesCatalogQuery.data ?? [];
   const catalogMoviesById = new Map(catalogMovies.map((movie) => [movie.id, movie]));
@@ -218,6 +235,10 @@ export function Component() {
   }
 
   const selectedMovie = filters.movieId ? (moviesById.get(filters.movieId) ?? null) : null;
+  const availableShowtimeMovies = useMemo(
+    () => showtimeMoviesQuery.data?.data ?? [],
+    [showtimeMoviesQuery.data?.data],
+  );
 
   const pagination = showtimesQuery.data?.pagination ?? {
     page: filters.page,
@@ -241,6 +262,20 @@ export function Component() {
       replace: true,
     });
   }, [filters, isOutOfRangePage, setSearchParams, totalPages]);
+
+  useEffect(() => {
+    if (!filters.movieId || showtimeMoviesQuery.isPending || showtimeMoviesQuery.isError) return;
+    if (availableShowtimeMovies.some((movie) => movie.id === filters.movieId)) return;
+    setSearchParams(buildShowtimeSearchParams({ ...filters, movieId: "", page: 1 }), {
+      replace: true,
+    });
+  }, [
+    availableShowtimeMovies,
+    filters,
+    setSearchParams,
+    showtimeMoviesQuery.isError,
+    showtimeMoviesQuery.isPending,
+  ]);
 
   function handleApplyFilters(nextFilters) {
     setSearchParams(buildShowtimeSearchParams(nextFilters));
@@ -291,8 +326,10 @@ export function Component() {
         appliedFilters={filters}
         urlErrors={urlErrors}
         apiFieldErrors={apiFieldErrors}
-        movies={Array.from(moviesById.values())}
-        selectedMovie={selectedMovie}
+        movies={availableShowtimeMovies}
+        moviesLoading={showtimeMoviesQuery.isPending && !hasUrlErrors}
+        moviesError={showtimeMoviesQuery.isError}
+        onRetryMovies={() => showtimeMoviesQuery.refetch()}
         cinemas={cinemas}
         discoveredCinemaIds={discoveredCinemaIds}
         cinemasUnavailable={cinemasUnavailable}
@@ -384,10 +421,10 @@ export function Component() {
           <span className="empty-icon">
             <CalendarDays size={28} aria-hidden="true" />
           </span>
-          <h2>Không có suất chiếu phù hợp</h2>
+          <h2>Không tìm thấy phim có suất chiếu phù hợp với bộ lọc hiện tại.</h2>
           <p>
             {hasActiveFilters
-              ? "Thử đổi ngày chiếu, định dạng, khung giờ hoặc bỏ bớt bộ lọc để xem thêm suất."
+              ? "Thử đổi ngày chiếu, rạp, định dạng hoặc khung giờ để xem thêm suất chiếu."
               : "Hiện chưa có suất chiếu nào đang mở bán."}
           </p>
           <div className="state-actions">

@@ -1246,6 +1246,30 @@
         ]
       }
     },
+    "/showtimes/movies": {
+      "get": {
+        "operationId": "listMoviesWithShowtimes",
+        "tags": ["Catalog"],
+        "summary": "Liệt kê phim có suất chiếu phù hợp",
+        "description": "Trả về mỗi phim một lần nếu có ít nhất một suất chiếu thỏa mãn các bộ lọc. Dùng cùng điều kiện khả dụng với GET /showtimes: suất on_sale chưa bắt đầu, phim chưa ended, phòng hoạt động, định dạng được hỗ trợ và có giá áp dụng. Không áp dụng bộ lọc movieId để danh sách vẫn cho phép chọn một phim khác. Ngày và giờ được hiểu theo Asia/Ho_Chi_Minh. Kết quả sắp xếp theo tên phim.",
+        "parameters": [
+          {"name": "cinemaId", "in": "query", "schema": {"type": "string", "format": "uuid"}, "description": "UUID rạp chiếu."},
+          {"name": "date", "in": "query", "schema": {"type": "string", "format": "date"}, "description": "Ngày chiếu theo YYYY-MM-DD tại Asia/Ho_Chi_Minh."},
+          {"name": "format", "in": "query", "schema": {"type": "string", "enum": ["2D", "3D", "IMAX"]}, "description": "Định dạng suất chiếu."},
+          {"name": "timeFrom", "in": "query", "schema": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}, "description": "Giờ bắt đầu từ HH:mm, bao gồm."},
+          {"name": "timeTo", "in": "query", "schema": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}, "description": "Giờ bắt đầu đến HH:mm, bao gồm."}
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách phim có ít nhất một suất chiếu phù hợp.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ShowtimeMovieList"}, "example": {"data": [{"id": "5db5b71b-e7bd-4708-a970-000000000004", "title": "Phim ví dụ", "status": "now_showing"}]}}}
+          },
+          "400": {"description": "Tham số truy vấn không hợp lệ.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "500": {"$ref": "#/components/responses/ApiError"}
+        },
+        "security": []
+      }
+    },
     "/showtimes/{showtimeId}/seats": {
       "get": {
         "operationId": "getSeatMap",
@@ -6618,6 +6642,27 @@
           "data",
           "pagination"
         ]
+      },
+      "ShowtimeMovieList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/ShowtimeMovie"}
+          }
+        },
+        "required": ["data"]
+      },
+      "ShowtimeMovie": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "format": "uuid"},
+          "title": {"type": "string"},
+          "status": {"type": "string", "enum": ["coming_soon", "now_showing"]}
+        },
+        "required": ["id", "title", "status"]
       },
       "ShowtimeList": {
         "type": "object",
