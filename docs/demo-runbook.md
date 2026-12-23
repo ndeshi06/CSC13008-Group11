@@ -9,31 +9,22 @@ PR, ảnh chụp màn hình hoặc log.
 Yêu cầu Docker Compose v2, Bash và OpenSSL. Từ thư mục gốc repository:
 
 ```bash
-# Chỉ tạo lần đầu nếu root .env chưa có
+# Tạo các file cấu hình môi trường còn thiếu
 bash scripts/create-demo-env.sh
 
-# Chạy bộ dữ liệu mở rộng, gồm customer và payment fixtures
-DEMO_SEED_ENABLED=true docker compose -p cinema-demo \
-  -f compose.yaml -f compose.demo.yaml up -d --build --wait --wait-timeout 180
-
-docker compose -p cinema-demo -f compose.yaml -f compose.demo.yaml ps -a
-```
-
-Với `.env` cũ, kiểm tra có `DEMO_CUSTOMER_PASSWORD` dài 12–72 byte. Nếu thiếu,
-sinh giá trị ngẫu nhiên local và thêm vào `.env`; không dùng chung mật khẩu giữa
-các máy. Ví dụ chỉ chạy nếu biến còn thiếu:
-
-```bash
-printf '\nDEMO_CUSTOMER_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> .env
-chmod 600 .env
+# Khởi chạy demo và chờ các service sẵn sàng
+bash scripts/demo-compose.sh
+bash scripts/demo-compose.sh ps -a
 ```
 
 Giữ cùng Compose project và volume để booking, tài khoản và kết quả check-in
-được bảo toàn. Không dùng `down --volumes` trên project demo đang dùng.
+được bảo toàn. Nếu đã chạy với `-p cinema-demo`, đặt
+`COMPOSE_PROJECT_NAME=cinema-demo` cho các lệnh trên. Dùng
+`bash scripts/demo-compose.sh down --remove-orphans` khi cần dừng demo và giữ dữ
+liệu.
 
-`core-db-init` và `payment-demo-init` cần có trạng thái `Exited (0)`; các
-container chạy dài cần `healthy`. Khi restart hoặc chạy lại `up`, giữ
-`DEMO_SEED_ENABLED=true` ở đầu lệnh để Compose truyền cờ seed cho init jobs.
+`core-db-init` và `payment-demo-init` cần có trạng thái `Exited (0)`, còn các
+container chạy dài cần `healthy`.
 
 ## URL và tài khoản
 

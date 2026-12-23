@@ -139,7 +139,7 @@ jobs:
       COMPOSE_PROJECT_NAME: core-db-ci
       CORE_DB_PORT: "55432"
       COMPOSE_FILE: ${{ matrix.compose-files }}
-      DEMO_SEED_ENABLED: ${{ matrix.demo-enabled }}
+      CHECK_DEMO_DATASET: ${{ matrix.demo-enabled }}
 
     steps:
       - uses: actions/checkout@v4
@@ -170,7 +170,7 @@ jobs:
               | grep -iF 'Access-Control-Allow-Origin: http://localhost:8080'
             curl -fsS http://localhost:8080/docs/openapi.json | jq -e '.openapi == "3.1.0"'
             curl -fsS http://localhost:8025/readyz
-            if [[ "$DEMO_SEED_ENABLED" == "true" ]]; then
+            if [[ "$CHECK_DEMO_DATASET" == "true" ]]; then
               test "$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$(docker compose ps -aq payment-demo-init)")" = exited:0
               curl -fsS 'http://localhost:8080/api/v1/movies?pageSize=100' | jq -e '.pagination.total == 30 and ([.data[] | .trailerUrl != null] | all)'
               curl -fsS 'http://localhost:8080/api/v1/showtimes' | jq -e '.pagination.total == 42'
