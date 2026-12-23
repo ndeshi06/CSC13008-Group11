@@ -421,7 +421,7 @@ async function checkApi(t, databaseUrl) {
     durationMinutes: 105,
     ageRating: 'P',
     genres: ['Phiêu lưu'],
-    posterUrl: 'https://placehold.co/600x900/png?text=Chuyen+tau+dem',
+    posterUrl: 'https://picsum.photos/seed/chuyen-tau-dem/600/900',
     trailerUrl: null,
     releaseDate: '2026-12-01',
     status: 'now_showing',
