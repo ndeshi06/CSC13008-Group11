@@ -76,29 +76,24 @@ cập nhật giá trị tương ứng hoặc để trống để sử dụng c�
 
 #### **Cấu hình SePay**
 
-Khi kiểm thử thanh toán qua SePay trong Docker Compose, cần khai báo các biến\
-sau trực tiếp trong file `.env` ở thư mục gốc:
+Script `scripts/create-demo-env.sh` thêm các dòng cấu hình SePay còn thiếu vào
+`.env` ở thư mục gốc. Để thử thanh toán Sandbox qua Docker Compose, điền Merchant
+ID, Secret Key và IPN Secret từ cấu hình SePay Sandbox của bạn:
 
 ```
-SEPAY_ENV=
+SEPAY_ENV=sandbox
 SEPAY_MERCHANT_ID=
 SEPAY_SECRET_KEY=
 SEPAY_IPN_SECRET=
 ```
 
-Không chỉ khai báo các biến này trong `services/payment/.env`, vì cấu hình\
-Compose cần truyền chúng vào Payment Service.
+Compose đọc các biến này từ `.env` ở thư mục gốc và truyền chúng vào Payment Service.
 
 Nếu secret chứa ký tự `$`, hãy bọc giá trị trong dấu nháy đơn `'...'` để tránh\
 Docker Compose nội suy biến ngoài ý muốn.
 
-Sau khi thay đổi `.env`, chạy lại:
-
-```
-docker compose up -d --build
-```
-
-để áp dụng cấu hình mới.
+Sau khi thay đổi `.env`, chạy lại `bash scripts/demo-compose.sh` cho stack demo
+hoặc `docker compose up -d --build` cho stack mặc định.
 
 Payment Service và Notification Service chạy nội bộ trong Docker Compose.
 
@@ -130,8 +125,7 @@ Không thêm `--volumes` trừ khi muốn xóa dữ liệu được lưu trong v
 Compose project hiện tại.
 
 Lưu ý: Lệnh trên chỉ dừng project Compose mặc định. Các project được khởi chạy\
-với tên riêng như `cinema-dataset` hoặc `csc13008-w405-integration` cần được\
-dừng bằng đúng project name và cấu hình Compose tương ứng.
+với tên riêng cần được dừng bằng đúng project name và cấu hình Compose tương ứng.
 
 ## **2. Phát triển trên máy**
 
@@ -295,44 +289,31 @@ SEED_PROFILE=none
 
 để chỉ chạy migration Core mà không sử dụng bộ seed mặc định.
 
-Khi cần dataset đầy đủ cho buổi demo, sử dụng cấu hình mở rộng với một\
-Docker Compose project riêng.
+Khi cần dataset đầy đủ cho buổi demo, dùng script nạp cả hai file Compose.
 
 ### **Chuẩn bị môi trường**
 
-Nếu chưa có file `.env`, tạo bằng:
+Tạo cấu hình môi trường và bổ sung thông tin xác thực demo còn thiếu:
 
 ```
 bash scripts/create-demo-env.sh
 ```
 
-Với `.env` cũ, cần bổ sung `DEMO_CUSTOMER_PASSWORD` bằng giá trị được tạo từ:
-
-```
-openssl rand -hex 32
-```
-
-Đồng thời giữ nguyên các mật khẩu admin, manager, staff và `TICKET_QR_SECRET`\
-đang được sử dụng.
-
 ### **Khởi chạy dataset demo**
 
-```
-DEMO_SEED_ENABLED=true docker compose \
-  -p cinema-dataset \
-  -f compose.yaml \
-  -f compose.demo.yaml \
-  up -d --build --wait
+```bash
+bash scripts/demo-compose.sh
 ```
 
-Kiểm tra log của các bước khởi tạo:
+Script bật dataset demo và chờ các service sẵn sàng. Script dùng project
+Compose hiện tại. Nếu đã chạy demo với tên riêng, dùng cùng
+`COMPOSE_PROJECT_NAME` để tiếp tục sử dụng các volume đó.
 
-```
-docker compose \
-  -p cinema-dataset \
-  -f compose.yaml \
-  -f compose.demo.yaml \
-  logs core-db-init payment-demo-init
+Xem trạng thái và log của các bước khởi tạo bằng các lệnh sau.
+
+```bash
+bash scripts/demo-compose.sh ps -a
+bash scripts/demo-compose.sh logs core-db-init payment-demo-init
 ```
 
 ### **Dữ liệu được khởi tạo**
@@ -427,8 +408,7 @@ minh API, inventory, payment và khả năng chạy lại seed trên các schema
 
 ### **Reset dataset demo**
 
-Reset project demo sẽ xóa toàn bộ dữ liệu trong các volume thuộc Compose project\
-`cinema-dataset`.
+Reset project demo sẽ xóa toàn bộ dữ liệu trong các volume của project đó.
 
 Chỉ thực hiện khi chắc chắn project này có thể bị xóa.
 
