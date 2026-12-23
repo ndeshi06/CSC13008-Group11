@@ -30,6 +30,7 @@ export function PublicLayout() {
   const { user, status } = useAuth();
   const secondaryNav = status === "checking" ? null : roleBookingNav(user);
   const operationalRole = user && ["staff", "manager", "admin"].includes(user.role);
+  if (operationalRole) return <Navigate to={`/${user.role}`} replace />;
 
   return (
     <>
@@ -40,15 +41,11 @@ export function PublicLayout() {
       <header className="site-header">
         <div className="header-inner">
           <Brand />
-          {operationalRole ? (
-            <nav aria-label="Điều hướng nghiệp vụ">
-              <NavLink to={`/${user.role}`}>{user.role === "admin" ? "Quản trị hệ thống" : user.role === "manager" ? "Quản lý rạp" : "Nghiệp vụ nhân viên"}</NavLink>
-            </nav>
-          ) : <nav aria-label="Điều hướng chính">
+          <nav aria-label="Điều hướng chính">
             {baseNav.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
             {secondaryNav && <NavLink to={secondaryNav[0]}>{secondaryNav[1]}</NavLink>}
-          </nav>}
-          {operationalRole ? <OperationalHeaderAction /> : <AuthHeaderAction />}
+          </nav>
+          <AuthHeaderAction />
         </div>
       </header>
       <main id="main" tabIndex={-1}>
@@ -63,11 +60,6 @@ export function PublicLayout() {
       </footer>
     </>
   );
-}
-
-function OperationalHeaderAction() {
-  const { signOut } = useAuth();
-  return <Button variant="outline" onClick={() => signOut()}>Đăng xuất</Button>;
 }
 
 function AuthHeaderAction() {
