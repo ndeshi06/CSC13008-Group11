@@ -8,12 +8,12 @@ The demo snapshots record `docker compose ps -a`, dataset counts, matched paymen
 NAME                                    IMAGE                                 COMMAND                  SERVICE                CREATED         STATUS                     PORTS
 cinema-57-demo-core-api-1               cinema-57-demo-core-api               "docker-entrypoint.s…"   core-api               2 minutes ago   Up 2 minutes (healthy)     127.0.0.1:13000->3000/tcp
 cinema-57-demo-core-db-1                postgres:17                           "docker-entrypoint.s…"   core-db                2 minutes ago   Up 2 minutes (healthy)     127.0.0.1:15433->5432/tcp
-cinema-57-demo-core-db-init-1           cinema-57-demo-core-db-init           "docker-entrypoint.s…"   core-db-init           2 minutes ago   Exited (0) 2 minutes ago   
+cinema-57-demo-core-db-init-1           cinema-57-demo-core-db-init           "docker-entrypoint.s…"   core-db-init           2 minutes ago   Exited (0) 2 minutes ago
 cinema-57-demo-mailpit-1                axllent/mailpit:v1.27                 "/mailpit"               mailpit                2 minutes ago   Up 2 minutes (healthy)     127.0.0.1:18025->8025/tcp
 cinema-57-demo-notification-db-1        postgres:17                           "docker-entrypoint.s…"   notification-db        2 minutes ago   Up 2 minutes (healthy)     5432/tcp
-cinema-57-demo-notification-service-1   cinema-57-demo-notification-service   "docker-entrypoint.s…"   notification-service   2 minutes ago   Up 2 minutes (healthy)     
+cinema-57-demo-notification-service-1   cinema-57-demo-notification-service   "docker-entrypoint.s…"   notification-service   2 minutes ago   Up 2 minutes (healthy)
 cinema-57-demo-payment-db-1             postgres:17                           "docker-entrypoint.s…"   payment-db             2 minutes ago   Up 2 minutes (healthy)     5432/tcp
-cinema-57-demo-payment-demo-init-1      cinema-57-demo-payment-demo-init      "docker-entrypoint.s…"   payment-demo-init      2 minutes ago   Exited (0) 2 minutes ago   
+cinema-57-demo-payment-demo-init-1      cinema-57-demo-payment-demo-init      "docker-entrypoint.s…"   payment-demo-init      2 minutes ago   Exited (0) 2 minutes ago
 cinema-57-demo-payment-service-1        cinema-57-demo-payment-service        "docker-entrypoint.s…"   payment-service        2 minutes ago   Up 2 minutes (healthy)     127.0.0.1:13001->3001/tcp
 cinema-57-demo-web-1                    cinema-57-demo-web                    "/docker-entrypoint.…"   web                    2 minutes ago   Up 2 minutes (healthy)     127.0.0.1:9080->80/tcp
 30|2|6|576|48|4608|24|15
@@ -32,12 +32,12 @@ Matching payment rows: 20
 NAME                                    IMAGE                                 COMMAND                  SERVICE                CREATED          STATUS                      PORTS
 cinema-57-demo-core-api-1               cinema-57-demo-core-api               "docker-entrypoint.s…"   core-api               23 seconds ago   Up 12 seconds (healthy)     127.0.0.1:13000->3000/tcp
 cinema-57-demo-core-db-1                postgres:17                           "docker-entrypoint.s…"   core-db                24 seconds ago   Up 22 seconds (healthy)     127.0.0.1:15433->5432/tcp
-cinema-57-demo-core-db-init-1           cinema-57-demo-core-db-init           "docker-entrypoint.s…"   core-db-init           24 seconds ago   Exited (0) 17 seconds ago   
+cinema-57-demo-core-db-init-1           cinema-57-demo-core-db-init           "docker-entrypoint.s…"   core-db-init           24 seconds ago   Exited (0) 17 seconds ago
 cinema-57-demo-mailpit-1                axllent/mailpit:v1.27                 "/mailpit"               mailpit                24 seconds ago   Up 22 seconds (healthy)     127.0.0.1:18025->8025/tcp
 cinema-57-demo-notification-db-1        postgres:17                           "docker-entrypoint.s…"   notification-db        24 seconds ago   Up 22 seconds (healthy)     5432/tcp
-cinema-57-demo-notification-service-1   cinema-57-demo-notification-service   "docker-entrypoint.s…"   notification-service   24 seconds ago   Up 19 seconds (healthy)     
+cinema-57-demo-notification-service-1   cinema-57-demo-notification-service   "docker-entrypoint.s…"   notification-service   24 seconds ago   Up 19 seconds (healthy)
 cinema-57-demo-payment-db-1             postgres:17                           "docker-entrypoint.s…"   payment-db             24 seconds ago   Up 22 seconds (healthy)     5432/tcp
-cinema-57-demo-payment-demo-init-1      cinema-57-demo-payment-demo-init      "docker-entrypoint.s…"   payment-demo-init      23 seconds ago   Exited (0) 12 seconds ago   
+cinema-57-demo-payment-demo-init-1      cinema-57-demo-payment-demo-init      "docker-entrypoint.s…"   payment-demo-init      23 seconds ago   Exited (0) 12 seconds ago
 cinema-57-demo-payment-service-1        cinema-57-demo-payment-service        "docker-entrypoint.s…"   payment-service        24 seconds ago   Up 19 seconds (healthy)     127.0.0.1:13001->3001/tcp
 cinema-57-demo-web-1                    cinema-57-demo-web                    "/docker-entrypoint.…"   web                    23 seconds ago   Up 6 seconds (healthy)      127.0.0.1:9080->80/tcp
 30|2|6|576|48|4608|24|15
@@ -56,12 +56,12 @@ Matching payment rows: 20
 NAME                                    IMAGE                                 COMMAND                  SERVICE                CREATED          STATUS                      PORTS
 cinema-57-demo-core-api-1               cinema-57-demo-core-api               "docker-entrypoint.s…"   core-api               28 seconds ago   Up 12 seconds (healthy)     127.0.0.1:13000->3000/tcp
 cinema-57-demo-core-db-1                postgres:17                           "docker-entrypoint.s…"   core-db                29 seconds ago   Up 26 seconds (healthy)     127.0.0.1:15433->5432/tcp
-cinema-57-demo-core-db-init-1           cinema-57-demo-core-db-init           "docker-entrypoint.s…"   core-db-init           28 seconds ago   Exited (0) 16 seconds ago   
+cinema-57-demo-core-db-init-1           cinema-57-demo-core-db-init           "docker-entrypoint.s…"   core-db-init           28 seconds ago   Exited (0) 16 seconds ago
 cinema-57-demo-mailpit-1                axllent/mailpit:v1.27                 "/mailpit"               mailpit                29 seconds ago   Up 26 seconds (healthy)     127.0.0.1:18025->8025/tcp
 cinema-57-demo-notification-db-1        postgres:17                           "docker-entrypoint.s…"   notification-db        29 seconds ago   Up 26 seconds (healthy)     5432/tcp
-cinema-57-demo-notification-service-1   cinema-57-demo-notification-service   "docker-entrypoint.s…"   notification-service   28 seconds ago   Up 21 seconds (healthy)     
+cinema-57-demo-notification-service-1   cinema-57-demo-notification-service   "docker-entrypoint.s…"   notification-service   28 seconds ago   Up 21 seconds (healthy)
 cinema-57-demo-payment-db-1             postgres:17                           "docker-entrypoint.s…"   payment-db             29 seconds ago   Up 26 seconds (healthy)     5432/tcp
-cinema-57-demo-payment-demo-init-1      cinema-57-demo-payment-demo-init      "docker-entrypoint.s…"   payment-demo-init      28 seconds ago   Exited (0) 12 seconds ago   
+cinema-57-demo-payment-demo-init-1      cinema-57-demo-payment-demo-init      "docker-entrypoint.s…"   payment-demo-init      28 seconds ago   Exited (0) 12 seconds ago
 cinema-57-demo-payment-service-1        cinema-57-demo-payment-service        "docker-entrypoint.s…"   payment-service        28 seconds ago   Up 19 seconds (healthy)     127.0.0.1:13001->3001/tcp
 cinema-57-demo-web-1                    cinema-57-demo-web                    "/docker-entrypoint.…"   web                    28 seconds ago   Up 6 seconds (healthy)      127.0.0.1:9080->80/tcp
 30|2|6|576|48|4608|24|15

@@ -1,0 +1,25 @@
+SePay Sandbox / cinema-57-demo / 2026-12-24
+
+Tunnel smoke
+- GET to a path outside the policy: HTTP 404
+- POST /webhooks/sepay without X-Secret-Key: HTTP 401
+
+Successful Sandbox transaction after the merchant updated the IPN URL
+- Checkout origin: https://pay-sandbox.sepay.vn
+- Browser return: /bookings/<booking>/success?checkout=success (HTTP 200)
+- Payment log: success PAYMENT_PROCESSED
+- Payment status: succeeded
+- Core booking status: confirmed
+- One QR ticket and one email received in Mailpit
+
+Replayed IPN for the same transaction
+- Invalid IPN secret: HTTP 401 / rejected INVALID_IPN_SECRET
+- Valid duplicate IPN: HTTP 200 / duplicate TRANSACTION_ALREADY_PROCESSED
+- Core counts before and after: confirmed booking, 1 ticket, 1 notification, 1 webhook event
+
+Cancelled Sandbox transaction on a separate booking
+- Browser return: /bookings/<booking>/success?checkout=cancelled (HTTP 200)
+- Cancellation API: HTTP 200
+- Payment status: failed
+- Core booking status: held
+- 0 tickets and 0 notifications

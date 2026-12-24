@@ -28,24 +28,34 @@ nguyên. [Issue #57](https://github.com/ndeshi06/CSC13008-Group11/issues/57)
   công (HTTP 200) và lần thứ hai bị từ chối (HTTP 409).
 - Từ lịch chiếu, chọn ghế, giữ ghế, thêm combo, nhập thông tin checkout và tạo
   phiên thanh toán `pending` qua giao diện.
-- `npm run test:db:demo` đạt 2/2 và `npm run test:e2e:integration` đạt 18/18.
-  `npm run test:e2e:compose-integration` đạt
-  9/9, gồm xác nhận booking bằng IPN giả lập, email vé QR qua Mailpit, webhook
+- `npm run test:db` đạt 49/49 khi chạy lại sau lần đầu timeout lúc khởi động
+  Core API. `npm run test:db:demo` đạt 2/2 và `npm run test:e2e:integration`
+  đạt 18/18. `npm run test:e2e:compose-integration` đạt 9/9, gồm xác nhận
+  booking bằng IPN giả lập, email vé QR qua Mailpit, webhook
   sai chữ ký hoặc gửi trùng, retry, hết hạn và khôi phục Payment Service.
 
 ## SePay Sandbox và ngrok
 
 - Ngrok chuyển được POST đến đúng route IPN. POST thiếu secret được Payment
   Service từ chối với HTTP 401. Request tới đường dẫn ngoài policy trả HTTP 404.
-- Checkout mở được tại `pay-sandbox.sepay.vn`. Sau khi bấm giả lập thanh toán
-  thành công, trình duyệt quay về trang kết quả demo với `checkout=success`.
-- Payment Service chưa ghi nhận IPN từ giao dịch Sandbox này trong lần kiểm thử.
-  Booking vẫn `pending_payment`. Việc xác minh booking `confirmed`, vé và
-  email từ giao dịch Sandbox đang chờ xác nhận cấu hình IPN trên merchant.
-  Kết quả của IPN giả lập trong W4-05 được ghi riêng ở trên.
+- Checkout mở tại `pay-sandbox.sepay.vn`. Sau khi merchant cập nhật URL IPN,
+  chạy một giao dịch giả lập mới. Trình duyệt quay về trang kết quả demo với
+  `checkout=success`. Payment Service nhận IPN qua ngrok và ghi
+  `PAYMENT_PROCESSED`. Core API trả payment `succeeded`, booking `confirmed`
+  và một vé QR. Mailpit nhận đúng một email.
+- Gửi lại IPN cho giao dịch đã xác nhận. Secret sai trả HTTP 401. IPN trùng
+  trả HTTP 200 và ghi `TRANSACTION_ALREADY_PROCESSED`. Core giữ đúng một vé,
+  một thông báo email và một webhook event.
+- Với booking thử riêng, xác nhận hủy trên SePay. Trình duyệt quay về frontend
+  với `checkout=cancelled`. API trả HTTP 200. Payment chuyển sang `failed`,
+  booking quay về `held`, không có vé hoặc thông báo email.
+
+[Xem kết quả Sandbox và log IPN đã lọc](../evidence/issue-57/sepay-sandbox.txt).
 
 ## Phát hiện khi triển khai
 
 - Seed với file `.env` cũ dừng ở job `core-db-init` do cặp cấu hình admin
   không đạt điều kiện seed. Lần kiểm thử dùng bộ thông tin xác thực mới từ
   `create-demo-env.sh`. Runbook đã ghi rõ yêu cầu của seed và cách giữ cấu hình cũ.
+- Lần thanh toán Sandbox đầu tiên quay về frontend nhưng chưa có IPN. Sau khi
+  cập nhật URL IPN trên merchant, giao dịch mới xác nhận thành công qua tunnel.
