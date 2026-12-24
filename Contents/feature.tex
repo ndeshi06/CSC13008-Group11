@@ -1,1 +1,62 @@
-\chapter{Chức năng}
+\chapter{Mô tả các chức năng chính}
+
+Hệ thống được xây dựng để hỗ trợ khách hàng tìm phim, chọn suất chiếu và đặt vé trực tuyến. Thay vì phải đến quầy để hỏi lịch chiếu và chọn ghế, khách có thể thực hiện các bước này trên website. Hệ thống cũng có các chức năng để khách xem lại vé và để nhân viên rạp quản lý những công việc thuộc phạm vi được phân quyền.
+
+\section{Xem phim và tìm suất chiếu}
+Khi truy cập website, khách có thể xem danh sách phim đang được giới thiệu và chọn một phim để xem thông tin chi tiết. Trang chi tiết giúp khách nắm được nội dung cơ bản của phim trước khi quyết định đặt vé. Từ đây, khách có thể tiếp tục chọn rạp và ngày muốn xem để tìm các suất chiếu phù hợp.
+
+Chức năng tìm kiếm và lọc giúp khách thu hẹp danh sách khi có nhiều phim hoặc nhiều suất chiếu. Thay vì phải xem lần lượt toàn bộ dữ liệu, khách có thể tìm theo tên phim và chọn rạp, ngày chiếu hoặc các điều kiện liên quan để xem kết quả phù hợp hơn. Sau khi chọn được suất, khách chuyển sang bước chọn ghế để tiếp tục đặt vé.
+
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: trang danh sách phim hoặc trang chi tiết phim. Thay bằng ảnh chụp giao diện desktop.}}
+\caption{Trang xem danh sách và thông tin phim}
+\end{figure}
+
+\section{Chọn ghế và đặt vé}
+Sau khi chọn suất chiếu, khách được chuyển đến sơ đồ phòng chiếu. Sơ đồ giúp khách quan sát vị trí các ghế và chọn những ghế còn trống cho suất mình đã chọn. Việc hiển thị trạng thái ghế ngay trong bước này giúp khách tránh chọn nhầm ghế đã được đặt. Sau khi chọn xong, khách có thể tiếp tục sang bước chọn bắp nước nếu muốn mua thêm combo.
+
+Ở bước tiếp theo, khách nhập thông tin liên hệ và xem lại nội dung đơn trước khi xác nhận. Thông tin đơn bao gồm suất chiếu, ghế đã chọn và các lựa chọn đi kèm. Việc cho khách kiểm tra lại trước khi thanh toán giúp hạn chế nhầm lẫn về ngày giờ, rạp hoặc vị trí ghế. Nếu phát hiện thông tin chưa đúng, khách có thể quay lại điều chỉnh trước khi hoàn tất.
+
+Hệ thống hỗ trợ cả khách đã đăng nhập và khách vãng lai. Khách vãng lai có thể nhập thông tin cần thiết để tiếp tục mà không phải tạo tài khoản. Với khách đã đăng nhập, thông tin đặt vé được gắn với tài khoản để thuận tiện xem lại lịch sử sau này. Như vậy, người dùng có thể chọn cách đặt vé phù hợp với nhu cầu của mình.
+
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: sơ đồ chọn ghế và màn hình nhập thông tin đặt vé. Có thể dùng ảnh mobile cho một trong hai màn hình.}}
+\caption{Các bước chọn ghế và nhập thông tin đặt vé}
+\end{figure}
+
+\section{Thanh toán và nhận vé}
+Sau khi kiểm tra đơn, khách chuyển sang bước thanh toán. Trong phạm vi đồ án, thanh toán được thực hiện qua dịch vụ giả lập để mô phỏng quá trình giao dịch mà không cần kết nối cổng thanh toán thật. Dịch vụ trả về kết quả cho hệ thống để đơn đặt vé được cập nhật tương ứng.
+
+Khi thanh toán thành công, khách nhìn thấy thông báo hoàn tất và thông tin vé để sử dụng khi đến rạp. Vé điện tử có mã đặt chỗ và mã QR theo luồng nghiệp vụ của hệ thống. Khách nên lưu lại thông tin này để tiện tra cứu hoặc xuất trình khi cần. Trong buổi demo, nhóm cũng trình bày trường hợp khách hủy thanh toán để minh họa cách giao diện phản hồi khi giao dịch không đi đến bước hoàn tất.
+
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: kết quả thanh toán thành công và vé điện tử có mã QR.}}
+\caption{Thông báo kết quả và thông tin vé sau thanh toán}
+\end{figure}
+
+\section{Tra cứu vé và xem lịch sử đặt vé}
+Sau khi rời khỏi màn hình đặt vé, khách vãng lai vẫn có thể tìm lại vé bằng mã đặt chỗ. Khách nhập mã đã nhận được để tra cứu thông tin tương ứng. Cách này phù hợp với người không đăng nhập khi đặt vé, vì họ không có trang lịch sử tài khoản để xem lại các giao dịch.
+
+Đối với khách đã đăng nhập, hệ thống có chức năng xem lịch sử đặt vé theo tài khoản. Khách có thể mở danh sách những vé đã đặt để tìm lại thông tin cần thiết mà không phải ghi nhớ từng mã đặt chỗ. Hai hình thức tra cứu này phục vụ cả khách vãng lai lẫn khách có tài khoản, giúp họ xem lại thông tin sau khi hoàn tất giao dịch.
+
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: màn hình tra cứu vé bằng mã đặt chỗ hoặc trang lịch sử vé của khách đã đăng nhập.}}
+\caption{Tra cứu vé và xem lại lịch sử đặt vé}
+\end{figure}
+
+\section{Chức năng dành cho nhân viên và quản lý}
+Ngoài các chức năng dành cho khách hàng, hệ thống còn có khu vực phục vụ vận hành rạp. Nhân viên rạp có thể xem danh sách khách hàng của các suất chiếu thuộc cụm rạp được phân công. Phạm vi dữ liệu được giới hạn theo cụm rạp để nhân viên chỉ thao tác với thông tin liên quan đến công việc của mình.
+
+Quản lý rạp có các quyền của nhân viên và có thể quản lý suất chiếu, xem thông tin đặt chỗ và báo cáo trong cụm rạp phụ trách. Quản trị viên có phạm vi quản lý toàn hệ thống, bao gồm dữ liệu cụm rạp, phòng chiếu, phim, bảng giá, suất chiếu, đặt chỗ và người dùng. Cách chia vai trò này giúp phân biệt thao tác vận hành hằng ngày với các thao tác cấu hình chung của toàn hệ thống.
+
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: màn hình quản lý suất chiếu, danh sách đặt chỗ hoặc trang quản trị.}}
+\caption{Khu vực chức năng dành cho nhân viên và quản lý}
+\end{figure}
+
+\noindent\textit{Ghi chú:} Thay các khung placeholder bằng ảnh chụp ứng dụng đang chạy. Nên có ảnh giao diện trên desktop và mobile; cần che thông tin cá nhân hoặc mã đặt chỗ thật trước khi đưa ảnh vào báo cáo.

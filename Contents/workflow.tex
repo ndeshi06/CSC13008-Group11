@@ -1,1 +1,45 @@
 \chapter{Quy trình làm việc nhóm}
+
+\section{Phân công công việc}
+Nhóm chia việc theo các chức năng sẽ trình bày trong buổi demo. Mỗi bạn phụ trách một nhóm chức năng để khi ghép lại có thể chạy các luồng chính của hệ thống.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|p{2.3cm}|X|X|}
+\hline
+\rowcolor{headerblue} Thành viên & Phần phụ trách & Phần demo \\ \hline
+Thịnh & Admin, manager và staff. & Các chức năng quản lý và vận hành rạp. \\ \hline
+Khoa & Giao diện chính và luồng khách vãng lai đặt vé. & Đặt vé thành công và xem vé. \\ \hline
+Nguyên & Lọc/tìm phim theo rạp, lịch sử vé và tra cứu vé. & Tìm phim, xem vé đã mua và tra cứu bằng mã đặt chỗ. \\ \hline
+Tuấn & Luồng đặt vé, payment và notification. & Thanh toán thành công hoặc hủy; xem email tại Mailpit cổng 8025; demo đăng ký, đặt vé và hủy vé. \\ \hline
+\end{tabularx}
+\caption{Phân công phần việc và nội dung demo}
+\end{table}
+
+\section{Quá trình phối hợp}
+Vì một lượt đặt vé liên quan đến giao diện, dịch vụ đặt vé, thanh toán và thông báo, nhóm cần thống nhất dữ liệu trao đổi giữa các phần trước khi ghép. Khi sửa một chức năng, nhóm cần chạy lại luồng liên quan để kiểm tra những phần khác có bị ảnh hưởng không. Dữ liệu demo cũng cần được chuẩn bị trước để các thành viên trình bày được cùng một kịch bản.
+
+\section{Commit và Pull Request}
+Nhóm theo dõi phần việc bằng commit và Pull Request để tiện trao đổi, review và ghép code. Thống kê đóng góp được trình bày trong Bảng\ \ref{tab:contributions}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|p{2cm}|p{2.1cm}|p{2.4cm}|X|}
+\hline
+\rowcolor{headerblue} Thành viên & Số commit & Số PR đã merge & Ví dụ phần việc/PR \\ \hline
+Thịnh & & & \\ \hline
+Khoa & & & \\ \hline
+Nguyên & & & \\ \hline
+Tuấn & & & \\ \hline
+\end{tabularx}
+\caption{Thống kê đóng góp của các thành viên}
+\label{tab:contributions}
+\end{table}
+
+\section{Khó khăn và kinh nghiệm}
+Một khó khăn của hệ thống là các bước đặt vé phụ thuộc nhau: suất chiếu phải còn hoạt động, ghế phải còn trống và kết quả thanh toán cần được cập nhật đúng. Vì vậy, nhóm nên kiểm tra cả trường hợp thành công lẫn trường hợp khách hủy hoặc thao tác không hợp lệ. Qua quá trình làm, nhóm thấy việc chia chức năng rõ ràng giúp dễ theo dõi tiến độ; việc ghép và chạy thử sớm giúp phát hiện lỗi tích hợp trước buổi demo.
+
+% TODO: Điền số commit, PR đã merge và ví dụ phần việc từ repository GitHub chính.
+% TODO: Chỉnh đoạn khó khăn/kinh nghiệm theo đúng trải nghiệm thực tế của nhóm.

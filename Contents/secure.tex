@@ -1,1 +1,32 @@
 \chapter{Bảo mật}
+
+Khi làm hệ thống đặt vé, nhóm cần chú ý bảo vệ tài khoản, thông tin đặt vé và các thao tác quản trị. Phần này trình bày các nội dung bảo mật được nhóm quan tâm khi xây dựng hệ thống đặt vé.
+
+\section{Các nội dung cần bảo vệ}
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|p{3cm}|X|X|}
+\hline
+\rowcolor{headerblue} Nội dung & Cách hệ thống cần xử lý & Ca kiểm tra \\ \hline
+Đăng nhập & Access token có thời hạn 15 phút, kiểm tra chữ ký, issuer, audience và thời hạn. Token chỉ được giữ trong bộ nhớ của client. & Kết quả test token hết hạn hoặc token sai thông tin. \\ \hline
+Refresh token & Lưu hash trong database, đặt cookie HttpOnly/Secure/SameSite=Strict và đổi token sau mỗi lần refresh. Token cũ bị dùng lại cần bị phát hiện. & Test refresh token cũ và đăng xuất. \\ \hline
+Quyền truy cập & Server kiểm tra vai trò và quyền sở hữu booking. Staff/manager chỉ xem dữ liệu trong cụm rạp được giao. & Test truy cập booking của người khác và suất chiếu ngoài cụm rạp. \\ \hline
+Dữ liệu đầu vào & Validate params, query và body; giới hạn độ dài; chỉ cho phép sort/filter theo trường định trước. & Test input sai, page size quá giới hạn và sort field không hợp lệ. \\ \hline
+CORS và request dùng cookie & Chỉ chấp nhận Origin được cấu hình ở endpoint dùng cookie; không dùng wildcard khi bật credentials. & Test request từ Origin lạ phải bị từ chối. \\ \hline
+Giới hạn request & Rate limit các API nhạy cảm, giới hạn kích thước body, timeout truy vấn và lời gọi giữa dịch vụ. & Ghi kết quả 429 khi vượt ngưỡng và 413 khi body quá lớn. \\ \hline
+Giao tiếp dịch vụ & Dùng API key, chữ ký HMAC cho webhook và service token Ed25519 thời hạn ngắn theo yêu cầu. & Test chữ ký sai, token hết hạn và request replay. \\ \hline
+Thông tin trả về & Response chỉ chứa trường cần thiết; không trả password hash/token hash; không ghi secret vào log; dữ liệu cá nhân dùng no-store. & Kiểm tra response, header bảo mật và kết quả npm audit. \\ \hline
+\end{tabularx}
+\caption{Các nội dung bảo mật nhóm cần kiểm tra}
+\end{table}
+
+\section{Số liệu coverage hiện có}
+Line coverage của API là 70,18\% (1.212/1.727 dòng), còn branch coverage là 54,92\% (743/1.353 nhánh). Line coverage cao hơn mức tối thiểu 60\% trong đề bài.
+
+\section{Một số cách xác thực giữa các dịch vụ}
+API key dễ triển khai khi cần nhận diện một dịch vụ gọi API, nhưng cần giữ kín và thay được khi bị lộ. HMAC phù hợp với webhook vì bên nhận có thể kiểm tra request được ký bằng shared secret; timestamp và mã sự kiện giúp hạn chế gửi lại request cũ. Service token Ed25519 dùng cặp khóa: dịch vụ cấp token giữ private key, dịch vụ nhận chỉ cần public key để xác minh. Token nên có audience, scope và thời hạn ngắn để giới hạn quyền.
+
+% TODO: Chạy các test bảo mật trong bảng, rồi ghi kết quả thực tế và commit được kiểm tra.
+% TODO: Bổ sung kết quả npm audit và ảnh/log CI nếu nhóm có.
+% TODO: Xác nhận coverage lấy từ đúng commit cuối trước khi chốt số liệu.
