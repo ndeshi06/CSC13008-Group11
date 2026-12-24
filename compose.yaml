@@ -1,4 +1,19 @@
+name: cinema-dev
+
 x-public-app-url: &public-app-url ${PUBLIC_APP_URL:-http://localhost:${WEB_PORT:-8080}}
+
+x-core-db-env: &core-db-env
+  PGHOST: core-db
+  PGPORT: "5432"
+  PGUSER: cinema
+  PGDATABASE: cinema_core
+  PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+
+x-postgres-healthcheck: &postgres-healthcheck
+  test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+  interval: 2s
+  timeout: 3s
+  retries: 20
 
 services:
   web:
@@ -26,11 +41,7 @@ services:
       - "127.0.0.1:${CORE_DB_PORT:-5432}:5432"
     volumes:
       - core-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cinema", "-d", "cinema_core"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
+    healthcheck: *postgres-healthcheck
 
   core-db-init:
     build:
@@ -40,11 +51,7 @@ services:
       core-db:
         condition: service_healthy
     environment:
-      PGHOST: core-db
-      PGPORT: "5432"
-      PGUSER: cinema
-      PGDATABASE: cinema_core
-      PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
+      <<: *core-db-env
       NODE_ENV: ${NODE_ENV:-development}
       SEED_PROFILE: ${SEED_PROFILE:-minimal}
       DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
@@ -62,11 +69,7 @@ services:
       POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in the root .env}
     volumes:
       - payment-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cinema", "-d", "cinema_payment"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
+    healthcheck: *postgres-healthcheck
 
   notification-db:
     image: postgres:17
@@ -76,11 +79,7 @@ services:
       POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in the root .env}
     volumes:
       - notification-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cinema", "-d", "cinema_notification"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
+    healthcheck: *postgres-healthcheck
 
   mailpit:
     image: axllent/mailpit:v1.27
@@ -101,13 +100,9 @@ services:
       notification-service:
         condition: service_healthy
     environment:
+      <<: *core-db-env
       HOST: 0.0.0.0
       PORT: "3000"
-      PGHOST: core-db
-      PGPORT: "5432"
-      PGUSER: cinema
-      PGDATABASE: cinema_core
-      PGPASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the root .env}
       GUEST_TOKEN_SECRET: ${GUEST_TOKEN_SECRET:-}
       JWT_SECRET: ${JWT_SECRET:-}
       REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-2592000}

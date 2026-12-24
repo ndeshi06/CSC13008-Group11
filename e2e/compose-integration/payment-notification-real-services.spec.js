@@ -3,11 +3,14 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 
 const createdBookingIds = new Set();
-const MAILPIT_BASE = process.env.W405_MAILPIT_BASE ?? "http://127.0.0.1:18026";
+const MAILPIT_BASE = process.env.W405_MAILPIT_BASE
+  ?? `http://127.0.0.1:${process.env.W405_MAILPIT_PORT ?? 18026}`;
 const MOVIE_ID = "5db5b71b-e7bd-4708-a970-000000000004";
-const COMPOSE_PROJECT = process.env.W405_COMPOSE_PROJECT ?? "csc13008-w405-integration";
-const COMPOSE_ARGS = ["-p", COMPOSE_PROJECT];
-const PAYMENT_BASE = process.env.W405_PAYMENT_BASE ?? "http://127.0.0.1:3001";
+const COMPOSE_PROJECT = process.env.W405_COMPOSE_PROJECT
+  ?? process.env.COMPOSE_PROJECT_NAME ?? "csc13008-w405-integration";
+const COMPOSE_ARGS = ["-f", "compose.yaml", "-f", "compose.integration.yaml", "-p", COMPOSE_PROJECT];
+const PAYMENT_BASE = process.env.W405_PAYMENT_BASE
+  ?? `http://127.0.0.1:${process.env.W405_PAYMENT_PORT ?? 13301}`;
 const dropTriggerSql = `
   DROP TRIGGER IF EXISTS w405_reject_payment_webhook_event_trigger
   ON payment_webhook_events;
