@@ -18,6 +18,11 @@ const comboNames = [
 ];
 
 export async function seedVenues(trx) {
+  // Keep this venue outside the scheduling and booking fixtures for the admin demo.
+  await trx('cinemas').insert({
+    id: demoId(63), name: 'Cinema Demo Thủ Đức', address: '123 Võ Văn Ngân', city: 'TP. Hồ Chí Minh',
+    phone: '02812345679', email: 'thuduc@cinema.example',
+  }).onConflict('id').ignore();
   await trx('rooms').insert(extraRooms).onConflict('id').ignore();
   const seats = roomIds.flatMap((roomId, roomIndex) => Array.from({ length: 96 }, (_, index) => {
     const row = Math.floor(index / 12);

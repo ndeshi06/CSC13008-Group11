@@ -23,8 +23,14 @@ export async function lockDemoSeed(trx) {
 
 export async function seedBaseCatalog(trx, { movieOverrides = {}, preserveGenres = false } = {}) {
   await trx('cinemas').insert([
-    { id: cinemaId, name: 'Cinema Demo', address: '12 Nguyễn Văn Cừ', city: 'TP. Hồ Chí Minh' },
-    { id: secondCinemaId, name: 'Cinema Demo Đà Nẵng', address: '45 Bạch Đằng', city: 'Đà Nẵng' },
+    {
+      id: cinemaId, name: 'Cinema Demo', address: '12 Nguyễn Văn Cừ', city: 'TP. Hồ Chí Minh',
+      phone: '02812345678', email: 'hcm@cinema.example',
+    },
+    {
+      id: secondCinemaId, name: 'Cinema Demo Đà Nẵng', address: '45 Bạch Đằng', city: 'Đà Nẵng',
+      phone: '02361234567', email: 'danang@cinema.example',
+    },
   ]).onConflict('id').ignore();
   await trx('rooms').insert([
     { id: roomId, cinema_id: cinemaId, name: 'Phòng 1', supported_formats: formats },
