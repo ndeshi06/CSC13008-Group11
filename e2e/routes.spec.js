@@ -425,7 +425,8 @@ test("manager creates a showtime from scoped cinema and room choices", async ({ 
   await page.goto("/manager/showtimes");
   await page.getByText("Lập suất chiếu nháp", { exact: true }).click();
   await page.getByLabel("Phim").selectOption(movieId);
-  await expect(page.getByLabel("Cụm rạp")).toHaveValue(cinemaId);
+  await expect(page.getByText("Rạp Quận 1", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Cụm rạp")).toHaveCount(0);
   await page.getByLabel("Phòng chiếu").selectOption(roomId);
   await page.getByLabel("Giờ bắt đầu").fill("2026-12-23T20:00");
   await page.getByLabel("Định dạng").selectOption("2D");

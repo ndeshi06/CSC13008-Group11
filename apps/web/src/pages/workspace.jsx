@@ -103,7 +103,7 @@ function RecordDetails({ item, pageKey, choices }) {
   return <dl className="workspace-record-details">{visibleRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-function ResourceEditor({ pageKey, initial, choices, onSave, onValueChange, saveLabel = "Lưu" }) {
+function ResourceEditor({ pageKey, initial, choices, onSave, onValueChange, fixedCinemaId, saveLabel = "Lưu" }) {
   const [values, setValues] = useState(initial);
   const [error, setError] = useState("");
   const mutation = useMutation({ mutationFn: onSave, onError: (e) => setError(e.message) });
@@ -130,6 +130,10 @@ function ResourceEditor({ pageKey, initial, choices, onSave, onValueChange, save
       const id = `${pageKey}-${field.key}`;
       const choiceItems = field.choices ? choices[field.choices] ?? [] : field.options?.map((value) => ({ value, label: value })) ?? [];
       const loadingChoices = field.choices && !choices[field.choices];
+      if (pageKey === "showtimes" && field.key === "cinemaId" && fixedCinemaId) {
+        const cinema = choiceItems.find((option) => option.value.toLowerCase() === fixedCinemaId.toLowerCase());
+        return <div className="workspace-fixed-value" key={field.key}><span>{field.label} được phân công</span><strong>{cinema?.label ?? "Cụm rạp được phân công"}</strong></div>;
+      }
       if (field.type === "checkbox") return <label key={field.key} htmlFor={id}>
         <input id={id} type="checkbox" checked={Boolean(values[field.key])} onChange={(event) => setValue(field.key, event.target.checked)} /> {field.label}
       </label>;
@@ -336,10 +340,15 @@ function Showtimes({ page, role }) {
   const [selected, setSelected] = useState("");
   const mutation = useMutation({ mutationFn: ({ id, data, method }) => apiMutation(id ? `/management/showtimes/${id}${method === "PATCH_STATUS" ? "/status" : ""}` : "/management/showtimes", { method: method === "PATCH_STATUS" ? "PATCH" : method, body: data }),
     onSuccess: () => { setNotice("Đã cập nhật suất chiếu."); void client.invalidateQueries({ queryKey: ["workspace", ...scope, "showtimes"] }); }, onError: (error) => setNotice(error.message) });
+  const assignedCinema = cinemas.data?.data.find((cinema) => cinema.id.toLowerCase() === user?.cinemaId?.toLowerCase());
   const choices = {
     movies: movies.data?.data.filter((movie) => movie.status !== "ended").map((movie) => ({ value: movie.id, label: movie.title })),
-    cinemas: cinemas.data?.data.filter((cinema) => role !== "manager" || cinema.id === user.cinemaId).map((cinema) => ({ value: cinema.id, label: cinema.name })),
-    rooms: rooms.data?.data.filter((room) => room.cinemaId === draftCinemaId && room.isActive).map((room) => ({ value: room.id, label: room.name })),
+    cinemas: cinemas.data ? role === "manager"
+      ? user?.cinemaId ? [{ value: assignedCinema?.id ?? user.cinemaId, label: assignedCinema?.name ?? "Cụm rạp được phân công" }] : []
+      : cinemas.data.data.map((cinema) => ({ value: cinema.id, label: cinema.name })) : undefined,
+    rooms: rooms.data?.data.filter((room) => room.isActive && (role === "manager"
+      ? room.cinemaId.toLowerCase() === user?.cinemaId?.toLowerCase()
+      : room.cinemaId.toLowerCase() === draftCinemaId.toLowerCase())).map((room) => ({ value: room.id, label: room.name })),
   };
   return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / VẬN HÀNH</p><h1>{page.title}</h1><p>{page.feature}</p>{role !== "staff" && <p className="muted">Suất chiếu tự chuyển sang đang chiếu theo giờ bắt đầu và kết thúc theo lịch.</p>}</div>
     {notice && <p role="status" className="workspace-notice">{notice}</p>}
@@ -348,6 +357,7 @@ function Showtimes({ page, role }) {
         pageKey="showtimes"
         initial={{ movieId: "", cinemaId: user?.cinemaId ?? "", roomId: "", startsAt: "", format: "2D" }}
         choices={choices}
+        fixedCinemaId={role === "manager" ? user?.cinemaId : undefined}
         saveLabel="Tạo suất chiếu"
         onValueChange={(key, value) => { if (key === "cinemaId") setDraftCinemaId(value); }}
         onSave={(data) => mutation.mutateAsync({ data, method: "POST" })}
