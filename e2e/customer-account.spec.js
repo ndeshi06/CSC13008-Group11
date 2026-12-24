@@ -264,6 +264,53 @@ test("Issue #61: customer profile update syncs header menu, distinguishes histor
       });
     }
 
+    if (url.pathname === "/api/v1/genres" && method === "GET") {
+      return json(route, 200, {
+        data: [
+          { id: "genre-1", name: "Hành động" },
+          { id: "genre-2", name: "Tâm lý" },
+        ],
+        pagination: { page: 1, pageSize: 50, total: 2 },
+      });
+    }
+
+    if (url.pathname === "/api/v1/movies" && method === "GET") {
+      const genreFilter = url.searchParams.get("genre") ?? "";
+      const catalog = [
+        {
+          id: "5db5b71b-e7bd-4708-a970-000000000004",
+          title: "Chuyến Tàu Đêm",
+          slug: "chuyen-tau-dem",
+          synopsis: "Phim hành động kịch tính.",
+          durationMinutes: 110,
+          ageRating: "T13",
+          genres: ["Hành động"],
+          posterUrl: null,
+          releaseDate: "2026-12-20",
+          status: "now_showing",
+        },
+        {
+          id: "5db5b71b-e7bd-4708-a970-000000000006",
+          title: "Ga Cuối Mùa Đông",
+          slug: "ga-cuoi-mua-dong",
+          synopsis: "Phim tâm lý nhẹ nhàng.",
+          durationMinutes: 100,
+          ageRating: "P",
+          genres: ["Tâm lý"],
+          posterUrl: null,
+          releaseDate: "2026-12-22",
+          status: "now_showing",
+        },
+      ];
+      const filtered = genreFilter
+        ? catalog.filter((m) => m.genres.includes(genreFilter))
+        : catalog;
+      return json(route, 200, {
+        data: filtered,
+        pagination: { page: 1, pageSize: 12, total: filtered.length },
+      });
+    }
+
     if (url.pathname === `/api/v1/bookings/${OTHER_BOOKING_ID}`) {
       return json(route, 404, {
         error: { code: "NOT_FOUND", message: "Booking not found." },
@@ -277,17 +324,39 @@ test("Issue #61: customer profile update syncs header menu, distinguishes histor
     });
   });
 
-  // 1. Truy cập trang chủ & kiểm tra phân biệt điều hướng Customer vs Guest
+  // 1. Truy cập trang chủ & kiểm tra phân biệt điều hướng Customer vs Guest + hover dropdown Phim
   await page.goto("/");
   const mainNav = page.getByRole("navigation", { name: "Điều hướng chính" });
   await expect(mainNav.getByRole("link", { name: "Lịch sử đặt vé" })).toBeVisible();
   await expect(mainNav.getByRole("link", { name: "Tra cứu vé" })).toHaveCount(0);
 
-  // 2. Mở dropdown menu tài khoản bằng bàn phím (Enter -> focus mục đầu, ArrowDown -> mục tiếp theo, Escape -> khôi phục focus về trigger)
+  await mainNav.getByRole("link", { name: "Phim", exact: true }).hover();
+  const moviesMenu = page.getByRole("menu", { name: "Menu Phim" });
+  await expect(moviesMenu).toBeVisible();
+  await expect(moviesMenu.getByRole("menuitem", { name: "Tất cả phim" })).toBeVisible();
+  await expect(moviesMenu.getByRole("menuitem", { name: "Phim đang chiếu" })).toBeVisible();
+  await expect(moviesMenu.getByRole("menuitem", { name: "Phim sắp chiếu" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(moviesMenu).toHaveCount(0);
+
+  await mainNav.getByRole("button", { name: "Thể loại", exact: true }).hover();
+  const genresMenu = page.getByRole("menu", { name: "Menu Thể loại" });
+  await expect(genresMenu).toBeVisible();
+  await genresMenu.getByRole("menuitem", { name: "Hành động" }).click();
+  await expect(page).toHaveURL(/\/movies\?genre=H%C3%A0nh(%20|\+)%C4%91%E1%BB%99ng/);
+  await expect(page.getByRole("heading", { level: 2, name: "Chuyến Tàu Đêm" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Ga Cuối Mùa Đông" })).toHaveCount(0);
+
+  // 2. Mở dropdown menu tài khoản bằng hover và bàn phím (Enter -> focus mục đầu, ArrowDown -> mục tiếp theo, Escape -> khôi phục focus về trigger)
   const trigger = page.getByRole("button", { name: "Khách demo 12" });
+  await trigger.hover();
+  const menu = page.getByRole("menu", { name: /Menu tài khoản/i });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
   await trigger.focus();
   await page.keyboard.press("Enter");
-  const menu = page.getByRole("menu", { name: /Menu tài khoản/i });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Hồ sơ cá nhân" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -300,7 +369,7 @@ test("Issue #61: customer profile update syncs header menu, distinguishes histor
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Hồ sơ cá nhân" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Lịch sử đặt vé" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Cài đặt hồ sơ" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Cài đặt tài khoản" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Đăng xuất" })).toBeVisible();
   await expect(menu.getByText(/yêu thích/i)).toHaveCount(0);
 

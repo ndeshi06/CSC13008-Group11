@@ -17,7 +17,7 @@ import {
 import { Button } from "../components/ui/button";
 import { FeaturedMoviesCarousel } from "../components/movies/featured-movies-carousel";
 import { MoviePosterArt } from "../components/movies/movie-poster";
-import { fetchAllMovies, fetchMovies, fetchShowtimes } from "../lib/api";
+import { fetchAllMovies, fetchGenres, fetchMovies, fetchShowtimes } from "../lib/api";
 import { isLocalDate, limitCodePoints, parsePositivePage } from "../lib/validation";
 import {
   MOVIE_STATUS_OPTIONS,
@@ -33,11 +33,13 @@ const ALLOWED_STATUSES = new Set(["now_showing", "coming_soon"]);
 function readMovieFilters(searchParams) {
   const rawQuery = limitCodePoints((searchParams.get("q") ?? "").trim(), 100);
   const rawStatus = searchParams.get("status") ?? "";
+  const rawGenre = limitCodePoints((searchParams.get("genre") ?? "").trim(), 100);
   const rawDate = (searchParams.get("date") ?? "").trim();
 
   return {
     q: rawQuery,
     status: ALLOWED_STATUSES.has(rawStatus) ? rawStatus : "",
+    genre: rawGenre,
     date: isLocalDate(rawDate) ? rawDate : "",
     page: parsePositivePage(searchParams.get("page") ?? "1"),
   };
@@ -159,12 +161,20 @@ export function Component() {
   const queryParams = {
     q: filters.q || undefined,
     status: filters.status || undefined,
+    genre: filters.genre || undefined,
     sort: "releaseDate",
     page: filters.page,
     pageSize: PAGE_SIZE,
   };
 
   const hasDateFilter = Boolean(filters.date);
+
+  const genresQuery = useQuery({
+    queryKey: ["public-genres"],
+    queryFn: ({ signal }) => fetchGenres({ page: 1, pageSize: 50 }, { signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["movies", queryParams],
@@ -193,6 +203,7 @@ export function Component() {
   const autocompleteParams = {
     q: debouncedInput,
     status: filters.status || undefined,
+    genre: filters.genre || undefined,
     page: 1,
     pageSize: 5,
   };
@@ -257,14 +268,32 @@ export function Component() {
   const rawMovies = useMemo(() => {
     if (!hasDateFilter) return data?.data ?? [];
     const normalizedQ = filters.q.toLocaleLowerCase("vi");
+    const normalizedGenre = filters.genre.toLocaleLowerCase("vi");
     return (allMoviesForDateQuery.data ?? []).filter((movie) => {
       if (filters.status && movie.status !== filters.status) return false;
+      if (
+        normalizedGenre &&
+        !(movie.genres ?? []).some((g) => g.toLocaleLowerCase("vi") === normalizedGenre)
+      ) {
+        return false;
+      }
       if (normalizedQ && !(movie.title ?? "").toLocaleLowerCase("vi").includes(normalizedQ)) {
         return false;
       }
       return true;
     });
-  }, [hasDateFilter, data, allMoviesForDateQuery.data, filters.q, filters.status]);
+  }, [hasDateFilter, data, allMoviesForDateQuery.data, filters.q, filters.status, filters.genre]);
+
+  const genreOptions = useMemo(() => {
+    const names = new Set((genresQuery.data?.data ?? []).map((g) => g.name).filter(Boolean));
+    for (const movie of rawMovies) {
+      for (const g of movie.genres ?? []) {
+        if (g) names.add(g);
+      }
+    }
+    if (filters.genre) names.add(filters.genre);
+    return Array.from(names).sort((a, b) => a.localeCompare(b, "vi"));
+  }, [genresQuery.data, rawMovies, filters.genre]);
 
   const customerMovies = useMemo(
     () => filterCustomerMovies(rawMovies, { days: 7 }),
@@ -296,7 +325,7 @@ export function Component() {
   const totalPages = Math.max(1, Math.ceil(pagination.total / (pagination.pageSize || PAGE_SIZE)));
   const isOutOfRangePage =
     !hasDateFilter && !isPending && !isError && pagination.total > 0 && filters.page > totalPages;
-  const hasActiveFilters = Boolean(filters.q || filters.status || filters.date);
+  const hasActiveFilters = Boolean(filters.q || filters.status || filters.genre || filters.date);
   const isLoadingResults = hasDateFilter
     ? allMoviesForDateQuery.isPending || dateShowtimesQuery.isPending
     : isPending || isOutOfRangePage;
@@ -477,6 +506,25 @@ export function Component() {
               ))}
             </select>
           </div>
+
+          {genreOptions.length > 0 && (
+            <div className="filter-field">
+              <label htmlFor="movie-genre">Thể loại</label>
+              <select
+                id="movie-genre"
+                name="genre"
+                value={filters.genre}
+                onChange={(e) => updateUrlParams({ genre: e.target.value, page: 1 })}
+              >
+                <option value="">Tất cả thể loại</option>
+                {genreOptions.map((genreName) => (
+                  <option key={genreName} value={genreName}>
+                    {genreName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="filter-submit-group">
             <Button type="submit">Tìm kiếm</Button>

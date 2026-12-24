@@ -1,10 +1,11 @@
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useRouteError } from "react-router";
 import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
 import { AccountMenu } from "../components/account/account-menu";
+import { GenresMenu } from "../components/movies/genres-menu";
+import { MoviesMenu } from "../components/movies/movies-menu";
 import { Button } from "../components/ui/button";
 import { useAuth } from "../state/auth-context";
 const baseNav = [
-  ["/movies", "Phim"],
   ["/showtimes", "Lịch chiếu"],
   ["/cinemas", "Rạp chiếu"],
 ];
@@ -42,6 +43,8 @@ export function PublicLayout() {
         <div className="header-inner">
           <Brand />
           <nav aria-label="Điều hướng chính">
+            <MoviesMenu />
+            <GenresMenu />
             {baseNav.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
             {secondaryNav && <NavLink to={secondaryNav[0]}>{secondaryNav[1]}</NavLink>}
           </nav>

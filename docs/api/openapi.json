@@ -1039,6 +1039,15 @@
             "description": "Chỉ lấy phim có trạng thái được chỉ định. Bỏ qua tham số để lấy mọi trạng thái."
           },
           {
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Lọc phim theo tên thể loại (không phân biệt hoa thường)."
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -1113,6 +1122,58 @@
             }
           }
         ]
+      }
+    },
+    "/genres": {
+      "get": {
+        "operationId": "listPublicGenres",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Danh sách thể loại phim công khai",
+        "security": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
       }
     },
     "/cinemas": {
