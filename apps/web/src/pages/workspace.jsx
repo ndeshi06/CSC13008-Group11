@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useMatches } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, UsersRound } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { apiGet, apiMutation, generateIdempotencyKey } from "../lib/api";
 import { useAuth } from "../state/auth-context";
@@ -102,7 +103,7 @@ function RecordDetails({ item, pageKey, choices }) {
   return <dl className="workspace-record-details">{visibleRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-function ResourceEditor({ pageKey, initial, choices, onSave, onValueChange, saveLabel = "Lưu" }) {
+function ResourceEditor({ pageKey, initial, choices, onSave, onValueChange, fixedCinemaId, saveLabel = "Lưu" }) {
   const [values, setValues] = useState(initial);
   const [error, setError] = useState("");
   const mutation = useMutation({ mutationFn: onSave, onError: (e) => setError(e.message) });
@@ -129,6 +130,10 @@ function ResourceEditor({ pageKey, initial, choices, onSave, onValueChange, save
       const id = `${pageKey}-${field.key}`;
       const choiceItems = field.choices ? choices[field.choices] ?? [] : field.options?.map((value) => ({ value, label: value })) ?? [];
       const loadingChoices = field.choices && !choices[field.choices];
+      if (pageKey === "showtimes" && field.key === "cinemaId" && fixedCinemaId) {
+        const cinema = choiceItems.find((option) => option.value.toLowerCase() === fixedCinemaId.toLowerCase());
+        return <div className="workspace-fixed-value" key={field.key}><span>{field.label} được phân công</span><strong>{cinema?.label ?? "Cụm rạp được phân công"}</strong></div>;
+      }
       if (field.type === "checkbox") return <label key={field.key} htmlFor={id}>
         <input id={id} type="checkbox" checked={Boolean(values[field.key])} onChange={(event) => setValue(field.key, event.target.checked)} /> {field.label}
       </label>;
@@ -335,30 +340,34 @@ function Showtimes({ page, role }) {
   const [selected, setSelected] = useState("");
   const mutation = useMutation({ mutationFn: ({ id, data, method }) => apiMutation(id ? `/management/showtimes/${id}${method === "PATCH_STATUS" ? "/status" : ""}` : "/management/showtimes", { method: method === "PATCH_STATUS" ? "PATCH" : method, body: data }),
     onSuccess: () => { setNotice("Đã cập nhật suất chiếu."); void client.invalidateQueries({ queryKey: ["workspace", ...scope, "showtimes"] }); }, onError: (error) => setNotice(error.message) });
+  const assignedCinema = cinemas.data?.data.find((cinema) => cinema.id.toLowerCase() === user?.cinemaId?.toLowerCase());
   const choices = {
     movies: movies.data?.data.filter((movie) => movie.status !== "ended").map((movie) => ({ value: movie.id, label: movie.title })),
-    cinemas: cinemas.data?.data.filter((cinema) => role !== "manager" || cinema.id === user.cinemaId).map((cinema) => ({ value: cinema.id, label: cinema.name })),
-    rooms: rooms.data?.data.filter((room) => room.cinemaId === draftCinemaId && room.isActive).map((room) => ({ value: room.id, label: room.name })),
+    cinemas: cinemas.data ? role === "manager"
+      ? user?.cinemaId ? [{ value: assignedCinema?.id ?? user.cinemaId, label: assignedCinema?.name ?? "Cụm rạp được phân công" }] : []
+      : cinemas.data.data.map((cinema) => ({ value: cinema.id, label: cinema.name })) : undefined,
+    rooms: rooms.data?.data.filter((room) => room.isActive && (role === "manager"
+      ? room.cinemaId.toLowerCase() === user?.cinemaId?.toLowerCase()
+      : room.cinemaId.toLowerCase() === draftCinemaId.toLowerCase())).map((room) => ({ value: room.id, label: room.name })),
   };
-  return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / VẬN HÀNH</p><h1>{page.title}</h1><p>{page.feature}</p></div>
+  return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / VẬN HÀNH</p><h1>{page.title}</h1><p>{page.feature}</p>{role !== "staff" && <p className="muted">Suất chiếu tự chuyển sang đang chiếu theo giờ bắt đầu và kết thúc theo lịch.</p>}</div>
     {notice && <p role="status" className="workspace-notice">{notice}</p>}
     {role !== "staff" && <details className="workspace-create"><summary>Lập suất chiếu nháp</summary>
       {movies.isError || cinemas.isError || rooms.isError ? <p role="alert" className="form-alert">Không tải được lựa chọn cho suất chiếu.</p> : <ResourceEditor
         pageKey="showtimes"
         initial={{ movieId: "", cinemaId: user?.cinemaId ?? "", roomId: "", startsAt: "", format: "2D" }}
         choices={choices}
+        fixedCinemaId={role === "manager" ? user?.cinemaId : undefined}
         saveLabel="Tạo suất chiếu"
         onValueChange={(key, value) => { if (key === "cinemaId") setDraftCinemaId(value); }}
         onSave={(data) => mutation.mutateAsync({ data, method: "POST" })}
       />}
     </details>}
-    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => <article className="workspace-record" key={item.id}><div className="workspace-record-head"><h2>{item.roomName} · {new Date(item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</h2><span className="booking-status">{labels[item.status] ?? item.status}</span></div><p>{item.movieId} · {item.format} · từ {money.format(item.fromPrice)} đ</p><p className="muted">{item.id}</p>
-      {item.status === "draft" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "on_sale" } })}>Mở bán</Button>}
-      {item.status === "on_sale" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "started" } })}>Bắt đầu chiếu</Button>}
-      {item.status === "started" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "completed" } })}>Kết thúc suất chiếu</Button>}
-      {(role === "staff" || role === "manager") && <button className="workspace-text-button" type="button" onClick={() => setSelected(item.id)}>Mở danh sách khách</button>}
-      {selected === item.id && <Attendees showtimeId={item.id} />}
-    </article>)}</div>{list.data.pagination.total > list.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang suất chiếu"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>}
+    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => { const attendeesOpen = selected === item.id; return <article className="workspace-record" key={item.id}><div className="workspace-record-head"><h2>{item.roomName} · {new Date(item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</h2><span className={`booking-status workspace-showtime-status status-${item.status}`}>{labels[item.status] ?? item.status}</span></div><p>{item.movieId} · {item.format} · từ {money.format(item.fromPrice)} đ</p><p className="muted">{item.id}</p>
+      {role !== "staff" && item.status === "draft" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "on_sale" } })}>Mở bán</Button>}
+      {(role === "staff" || role === "manager") && <Button className={`attendees-toggle${attendeesOpen ? " is-open" : ""}`} variant="outline" type="button" aria-expanded={attendeesOpen} aria-controls={`attendees-${item.id}`} onClick={() => setSelected((current) => current === item.id ? "" : item.id)}><UsersRound size={17} aria-hidden="true" /><span>{attendeesOpen ? "Ẩn danh sách khách" : "Danh sách khán giả"}</span><ChevronDown className="attendees-chevron" size={16} aria-hidden="true" /></Button>}
+      {attendeesOpen && <div className="attendees-panel" id={`attendees-${item.id}`}><Attendees showtimeId={item.id} /></div>}
+    </article>; })}</div>{list.data.pagination.total > list.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang suất chiếu"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>}
   </section>;
 }
 
@@ -445,7 +454,7 @@ function Attendees({ showtimeId }) {
   const result = useQuery({ queryKey: ["workspace", ...scope, "attendees", showtimeId, pageNumber], queryFn: ({ signal }) => apiGet(`/staff/showtimes/${showtimeId}/attendees`, { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
   if (result.isPending) return <p role="status">Đang tải danh sách khách…</p>;
   if (result.isError) return <p role="alert" className="form-alert">{result.error.message}</p>;
-  return <><div className="attendee-list">{result.data.data.map((guest) => <p key={guest.ticketId}>{guest.customerName ?? "Khách"} · {guest.seat} · {guest.checkedInAt ? "Đã check-in" : "Chưa check-in"}</p>)}</div>{result.data.pagination.total > result.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang khán giả"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>;
+  return <>{result.data.data.length ? <div className="attendee-list">{result.data.data.map((guest) => <p key={guest.ticketId}>{guest.customerName ?? "Khách"} · {guest.seat} · {guest.checkedInAt ? "Đã check-in" : "Chưa check-in"}</p>)}</div> : <p className="attendee-empty">Chưa có vé xác nhận cho suất chiếu này.</p>}{result.data.pagination.total > result.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang khán giả"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>;
 }
 
 function Reports({ page }) {
@@ -474,16 +483,10 @@ export function Component() {
   const manager = pathname.startsWith("/manager");
   const admin = pathname.startsWith("/admin");
   if (staff && pathname === "/staff") return <CheckIn page={page} />;
-  if (staff && pathname.includes("attendees")) return <section className="workspace-section"><div className="page-heading"><h1>{page.title}</h1><p>{page.feature}</p></div><AttendeeLookup /></section>;
   if (pathKey === "showtimes" || manager && pathname === "/manager") return <Showtimes page={page} role={staff ? "staff" : manager ? "manager" : "admin"} />;
   if (pathKey === "reports" || admin && !pathKey) return <Reports page={page} />;
   if (pathKey === "bookings") return <BookingRecords page={page} />;
   if (pathKey === "users") return <JsonRecords pageKey="users" page={page} endpoint="/admin/users" canEdit={true} editSuffix="/access" allowDelete={false} allowCreate={false} />;
   if (resources[pathKey]) return <JsonRecords pageKey={pathKey} page={page} endpoint={resources[pathKey].endpoint} />;
   return <JsonRecords pageKey={null} page={page} endpoint="/management/bookings" canEdit={false} />;
-}
-
-function AttendeeLookup() {
-  const [id, setId] = useState(""); const [activeId, setActiveId] = useState("");
-  return <div className="workspace-section"><form className="workspace-filters" onSubmit={(e) => { e.preventDefault(); setActiveId(id.trim()); }}><label>Showtime ID<input required value={id} onChange={(e) => setId(e.target.value)} /></label><Button type="submit">Xem khán giả</Button></form>{activeId && <Attendees showtimeId={activeId} />}</div>;
 }

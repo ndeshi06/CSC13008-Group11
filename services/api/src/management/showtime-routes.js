@@ -95,8 +95,12 @@ async function readShowtime(db, user, showtimeId) {
 
 export function registerShowtimeRoutes(api, { jwtSecret = process.env.JWT_SECRET } = {}) {
   const router = Router();
-  const managementAccess = [authenticate({ secret: jwtSecret }), authorize('admin', 'manager')];
-  router.use(...managementAccess);
+  const showtimeAccess = [authenticate({ secret: jwtSecret }), authorize('admin', 'manager', 'staff')];
+  const managementOnly = (req, _res, next) => {
+    if (req.user.role === 'staff') return next(new ManagementError(403, 'FORBIDDEN', 'Staff may only view showtimes.'));
+    return next();
+  };
+  router.use(...showtimeAccess);
 
   router.get('/', async (req, res) => {
     const pageResult = parsePageQuery({ page: req.query.page, pageSize: req.query.pageSize });
@@ -114,7 +118,7 @@ export function registerShowtimeRoutes(api, { jwtSecret = process.env.JWT_SECRET
     });
   });
 
-  router.post('/', async (req, res) => {
+  router.post('/', managementOnly, async (req, res) => {
     const parsed = showtimeInput.safeParse(req.body);
     if (!parsed.success) return errorDetails(res, parsed.error);
     if (req.user.role !== 'admin' && parsed.data.cinemaId !== req.user.cinemaId) {
@@ -146,7 +150,7 @@ export function registerShowtimeRoutes(api, { jwtSecret = process.env.JWT_SECRET
     return res.json(await readShowtime(req.app.locals.db, req.user, id));
   });
 
-  router.patch('/:showtimeId', async (req, res) => {
+  router.patch('/:showtimeId', managementOnly, async (req, res) => {
     const id = parseId(req, res, 'showtimeId');
     if (!id) return;
     const parsed = showtimeUpdate.safeParse(req.body);
@@ -184,7 +188,7 @@ export function registerShowtimeRoutes(api, { jwtSecret = process.env.JWT_SECRET
     }
   });
 
-  router.patch('/:showtimeId/status', async (req, res) => {
+  router.patch('/:showtimeId/status', managementOnly, async (req, res) => {
     const id = parseId(req, res, 'showtimeId');
     if (!id) return;
     const parsed = showtimeStatusInput.safeParse(req.body);

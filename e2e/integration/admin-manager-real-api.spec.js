@@ -1142,8 +1142,11 @@ test.describe("Admin and Manager real API + PostgreSQL E2E", () => {
         "/admin/rooms",
     ];
 
-    const managerEndpoints = [
+    const showtimeReadEndpoints = [
         "/management/showtimes",
+    ];
+
+    const managerEndpoints = [
         "/management/rooms",
         "/management/bookings",
         "/reports/summary?from=2026-12-01&to=2026-12-02",
@@ -1170,14 +1173,17 @@ test.describe("Admin and Manager real API + PostgreSQL E2E", () => {
 
     await expectAccess(adminAccessToken, adminEndpoints, 200, "Admin");
     await expectAccess(adminAccessToken, managerEndpoints, 200, "Admin");
+    await expectAccess(adminAccessToken, showtimeReadEndpoints, 200, "Admin");
     await expectAccess(adminAccessToken, staffEndpoints, 200, "Admin");
 
     await expectAccess(managerAccessToken, adminEndpoints, 403, "Manager");
     await expectAccess(managerAccessToken, managerEndpoints, 200, "Manager");
+    await expectAccess(managerAccessToken, showtimeReadEndpoints, 200, "Manager");
     await expectAccess(managerAccessToken, staffEndpoints, 200, "Manager");
 
     await expectAccess(staffAccessToken, adminEndpoints, 403, "Staff");
     await expectAccess(staffAccessToken, managerEndpoints, 403, "Staff");
+    await expectAccess(staffAccessToken, showtimeReadEndpoints, 200, "Staff");
     await expectAccess(staffAccessToken, staffEndpoints, 200, "Staff");
   });
 });
