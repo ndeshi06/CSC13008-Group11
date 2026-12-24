@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useMatches } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, UsersRound } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { apiGet, apiMutation, generateIdempotencyKey } from "../lib/api";
 import { useAuth } from "../state/auth-context";
@@ -352,11 +353,11 @@ function Showtimes({ page, role }) {
         onSave={(data) => mutation.mutateAsync({ data, method: "POST" })}
       />}
     </details>}
-    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => <article className="workspace-record" key={item.id}><div className="workspace-record-head"><h2>{item.roomName} · {new Date(item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</h2><span className="booking-status">{labels[item.status] ?? item.status}</span></div><p>{item.movieId} · {item.format} · từ {money.format(item.fromPrice)} đ</p><p className="muted">{item.id}</p>
+    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => { const attendeesOpen = selected === item.id; return <article className="workspace-record" key={item.id}><div className="workspace-record-head"><h2>{item.roomName} · {new Date(item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</h2><span className={`booking-status workspace-showtime-status status-${item.status}`}>{labels[item.status] ?? item.status}</span></div><p>{item.movieId} · {item.format} · từ {money.format(item.fromPrice)} đ</p><p className="muted">{item.id}</p>
       {role !== "staff" && item.status === "draft" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "on_sale" } })}>Mở bán</Button>}
-      {(role === "staff" || role === "manager") && <button className="workspace-text-button" type="button" onClick={() => setSelected(item.id)}>Mở danh sách khách</button>}
-      {selected === item.id && <Attendees showtimeId={item.id} />}
-    </article>)}</div>{list.data.pagination.total > list.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang suất chiếu"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>}
+      {(role === "staff" || role === "manager") && <Button className={`attendees-toggle${attendeesOpen ? " is-open" : ""}`} variant="outline" type="button" aria-expanded={attendeesOpen} aria-controls={`attendees-${item.id}`} onClick={() => setSelected((current) => current === item.id ? "" : item.id)}><UsersRound size={17} aria-hidden="true" /><span>{attendeesOpen ? "Ẩn danh sách khách" : "Danh sách khán giả"}</span><ChevronDown className="attendees-chevron" size={16} aria-hidden="true" /></Button>}
+      {attendeesOpen && <div className="attendees-panel" id={`attendees-${item.id}`}><Attendees showtimeId={item.id} /></div>}
+    </article>; })}</div>{list.data.pagination.total > list.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang suất chiếu"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>}
   </section>;
 }
 
@@ -443,7 +444,7 @@ function Attendees({ showtimeId }) {
   const result = useQuery({ queryKey: ["workspace", ...scope, "attendees", showtimeId, pageNumber], queryFn: ({ signal }) => apiGet(`/staff/showtimes/${showtimeId}/attendees`, { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
   if (result.isPending) return <p role="status">Đang tải danh sách khách…</p>;
   if (result.isError) return <p role="alert" className="form-alert">{result.error.message}</p>;
-  return <><div className="attendee-list">{result.data.data.map((guest) => <p key={guest.ticketId}>{guest.customerName ?? "Khách"} · {guest.seat} · {guest.checkedInAt ? "Đã check-in" : "Chưa check-in"}</p>)}</div>{result.data.pagination.total > result.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang khán giả"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>;
+  return <>{result.data.data.length ? <div className="attendee-list">{result.data.data.map((guest) => <p key={guest.ticketId}>{guest.customerName ?? "Khách"} · {guest.seat} · {guest.checkedInAt ? "Đã check-in" : "Chưa check-in"}</p>)}</div> : <p className="attendee-empty">Chưa có vé xác nhận cho suất chiếu này.</p>}{result.data.pagination.total > result.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang khán giả"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(result.data.pagination.total / result.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}</>;
 }
 
 function Reports({ page }) {

@@ -2541,7 +2541,21 @@ footer {
 .booking-detail h4 { margin: 1rem 0 .4rem; }
 .workspace-actions { justify-content: flex-start; }
 .workspace-notice { padding: .75rem 1rem; border-radius: .7rem; background: #edf4ed; color: #183e39; }
-.workspace-text-button { border: 0; padding: .6rem 0; color: #176b57; background: none; text-decoration: underline; cursor: pointer; }
+.workspace-showtime-status { border: 1px solid transparent; }
+.workspace-showtime-status.status-draft { background: #fff5df; color: #80520f; border-color: #f0d79e; }
+.workspace-showtime-status.status-on_sale { background: #e5f0ff; color: #164c85; border-color: #b7d2f3; }
+.workspace-showtime-status.status-started { background: #ddf3e8; color: #14563d; border-color: #acd9c0; }
+.workspace-showtime-status.status-completed { background: #edf0f4; color: #485568; border-color: #d2d8e1; }
+.workspace-showtime-status.status-cancelled { background: #ffebeb; color: #922d31; border-color: #f0c2c4; }
+.attendees-toggle { display: inline-flex; align-items: center; gap: .55rem; margin-top: .35rem; padding: .62rem .85rem; border-color: #b8d7ca; border-radius: .75rem; color: #145a49; background: linear-gradient(135deg, #f4fbf7, #e8f5ee); box-shadow: 0 2px 5px rgb(19 74 58 / 8%); }
+.attendees-toggle:hover { border-color: #6eaa92; background: #e0f1e7; }
+.attendees-toggle:focus-visible { outline: 3px solid #83b8e8; outline-offset: 2px; }
+.attendees-toggle.is-open { color: #fff; border-color: #155e4c; background: #176b57; }
+.attendees-chevron { margin-left: .15rem; transition: transform .18s ease; }
+.attendees-toggle.is-open .attendees-chevron { transform: rotate(180deg); }
+.attendees-panel { margin-top: .85rem; padding-top: .85rem; border-top: 1px solid #e0e8e2; }
+.workspace-records .attendee-list { margin-top: 0; }
+.attendee-empty { margin: 0; padding: 1rem; border-radius: .75rem; color: #53645a; background: #f5f8f5; }
 .workspace-filters { display: flex; align-items: end; gap: 1rem; padding: 1rem; margin: 1.25rem 0; flex-wrap: wrap; }
 .workspace-filters label { min-width: 12rem; }
 .report-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
