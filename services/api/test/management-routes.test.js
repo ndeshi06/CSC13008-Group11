@@ -61,14 +61,17 @@ function expectError(response, status, code) {
 }
 
 describe('server-side management authorization and validation', () => {
-  it('returns 401 for admin routes without a bearer access token', async () => {
-    const { api } = await setup();
-    expectError(await api.get('/api/v1/admin/cinemas'), 401, 'UNAUTHENTICATED');
-  });
-
-  it('returns 403 for a customer attempting an admin route', async () => {
-    const { api, token } = await setup({ role: 'customer' });
-    expectError(await api.get('/api/v1/admin/cinemas').set('Authorization', `Bearer ${token}`), 403, 'FORBIDDEN');
+  it.each(['guest', 'customer', 'staff', 'manager'])('denies all cinema management endpoints to %s', async (role) => {
+    const guest = role === 'guest';
+    const assignedCinema = ['manager', 'staff'].includes(role) ? cinemaId : null;
+    const { api, token, app } = await setup({ role: guest ? 'customer' : role, assignedCinema });
+    const path = '/api/v1/admin/cinemas';
+    const detail = `${path}/${cinemaId}`;
+    for (const req of [api.get(path), api.post(path), api.get(detail), api.patch(detail), api.delete(detail)]) {
+      if (!guest) req.set('Authorization', `Bearer ${token}`);
+      expectError(await req, guest ? 401 : 403, guest ? 'UNAUTHENTICATED' : 'FORBIDDEN');
+    }
+    expect(app.locals.db).not.toHaveBeenCalledWith('cinemas');
   });
 
   it('validates admin pagination on the server', async () => {
@@ -87,6 +90,22 @@ describe('server-side management authorization and validation', () => {
       expect.objectContaining({ field: 'address' }),
       expect.objectContaining({ field: 'city' }),
     ]));
+  });
+
+  it('validates cinema contacts, status and read-only fields before writing', async () => {
+    const { api, token, app } = await setup({ role: 'admin' });
+    const path = '/api/v1/admin/cinemas';
+    const auth = { Authorization: `Bearer ${token}` };
+    const response = await api.post(path).set(auth).send({
+      name: 'Test', city: 'Hà Nội', address: '1 Road', phone: 'invalid', email: 'no-at',
+    });
+    expectError(response, 422, 'VALIDATION_ERROR');
+    expect(response.body.error.details.map(({ field }) => field)).toEqual(['phone', 'email']);
+    for (const body of [{}, { name: '   ' }, { phone: '1234' }, { email: '' }, { isActive: 'false' }, { roomCount: 1 }]) {
+      expectError(await api.patch(`${path}/${cinemaId}`).set(auth).send(body), 422, 'VALIDATION_ERROR');
+    }
+    expectError(await api.delete(`${path}/bad-id`).set(auth), 400, 'BAD_REQUEST');
+    expect(app.locals.db).not.toHaveBeenCalledWith('cinemas');
   });
 
   it('hides a requested cinema outside a manager assignment with 404', async () => {

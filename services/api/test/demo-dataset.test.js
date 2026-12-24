@@ -58,7 +58,7 @@ test('full demo dataset is complete and preserves changes made through the API',
   const db = await isolatedDatabase(t, coreDatabase);
   const paymentDb = await isolatedDatabase(t, paymentDatabase);
   const targets = {
-    movies: 30, genres: 8, cinemas: 2, rooms: 6, seats: 576, showtimes: 48,
+    movies: 30, genres: 8, cinemas: 3, rooms: 6, seats: 576, showtimes: 48,
     showtime_seats: 4608, combos: 10, bookings: 24, users: 15,
     core_payment_sessions: 20, notification_outbox: 0,
   };
@@ -156,6 +156,11 @@ test('full demo dataset is complete and preserves changes made through the API',
     return `Bearer ${response.body.accessToken}`;
   }
   const customer = await login('customer07@example.test');
+  const admin = await login('admin@example.test');
+  const cinemas = await api.get('/api/v1/admin/cinemas').set('Authorization', admin).expect(200);
+  assert.deepEqual(cinemas.body.data.map(({ roomCount }) => roomCount), [3, 3, 0]);
+  assert.ok(cinemas.body.data.every(({ phone, email, isActive }) => phone && email && isActive));
+  await api.delete(`/api/v1/admin/cinemas/${demoId(63)}`).set('Authorization', admin).expect(204);
   const staff = await login('staff@example.test');
   const manager = await login('manager@example.test');
   const bookingId = demoId(4006);
@@ -196,6 +201,7 @@ test('full demo dataset is complete and preserves changes made through the API',
   const originalShowtimes = await db('showtimes').orderBy('id');
   await seedDemo(db, { env, now: new Date(now.getTime() + 8 * dayMs) });
   await counts(db, { ...targets, notification_outbox: 1 });
+  assert.equal((await db('cinemas').where({ id: demoId(63) }).first()).is_active, false);
   assert.deepEqual(await db('showtimes').orderBy('id'), originalShowtimes);
   assert.equal((await db('users').where({ email: 'customer07@example.test' }).first()).password_hash, changedPasswordHash);
   assert.deepEqual((await db('tickets').where({ id: ticket.id }).first()).checked_in_at, checkedInAt);

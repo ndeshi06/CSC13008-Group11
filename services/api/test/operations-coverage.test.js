@@ -20,7 +20,7 @@ function makeQuery(config = {}, sharedCalls = {}, selectConfig = () => {}) {
   const chainMethods = [
     'join', 'leftJoin', 'joinRaw', 'where', 'whereRaw', 'whereILike', 'whereNot', 'whereIn', 'whereNotIn',
     'whereNull', 'whereNotNull', 'groupBy', 'orderBy', 'limit', 'offset', 'select', 'distinct', 'count',
-    'countDistinct', 'sum', 'forUpdate', 'skipLocked', 'modify', 'onConflict', 'ignore', 'merge',
+    'countDistinct', 'sum', 'forUpdate', 'forShare', 'skipLocked', 'modify', 'onConflict', 'ignore', 'merge',
   ];
   for (const method of chainMethods) {
     query[method] = vi.fn((...args) => {
@@ -87,13 +87,17 @@ async function setup({ role = 'admin', assignedCinema = null, queries = {} } = {
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
 
 describe('admin and cinema operations route coverage', () => {
-  it('runs the paginated cinema create, read, update and delete endpoints', async () => {
-    const original = { id: resourceId, name: 'Cinema One', address: '1 Test Road', city: 'Hà Nội' };
+  it('runs paginated cinema CRUD and deactivates without deleting the row', async () => {
+    const original = {
+      id: resourceId, name: 'Cinema One', address: '1 Test Road', city: 'Hà Nội',
+      phone: null, email: null, roomCount: 0, isActive: true,
+    };
     const updated = { ...original, name: 'Cinema Updated' };
-    const { api, token } = await setup({ queries: {
+    const { api, token, calls } = await setup({ queries: {
       cinemas: [
         { firstValue: { total: '1' } }, { rows: [original] }, { returningRows: [original] },
-        { firstValue: original }, { firstValue: original }, { updateRows: [updated] }, { deleteCount: 1 },
+        { firstValue: original }, { firstValue: { is_active: true } }, { updateRows: [updated] },
+        { firstValue: { is_active: true } }, { updateRows: [{ ...updated, isActive: false }] },
       ],
     } });
 
@@ -108,6 +112,9 @@ describe('admin and cinema operations route coverage', () => {
     expect(patch.status).toBe(200);
     expect(patch.body.name).toBe('Cinema Updated');
     expect((await api.delete(`/api/v1/admin/cinemas/${resourceId}`).set(auth(token))).status).toBe(204);
+    const queries = calls.filter(({ table }) => table === 'cinemas').map(({ query }) => query);
+    expect(queries.at(-1).update).toHaveBeenCalledWith({ is_active: false }, expect.any(Array));
+    expect(queries.every((query) => !query.delete.mock.calls.length)).toBe(true);
   });
 
   it('creates a movie with validated genres and returns the public movie DTO', async () => {
@@ -506,6 +513,7 @@ describe('admin and cinema operations route coverage', () => {
       ends_at: new Date(start.getTime() + 90 * 60_000), format: '2D', status: 'draft', from_price: 85000,
     };
     const { api, token, calls } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
+      cinemas: [{ firstValue: { is_active: true } }],
       rooms: [{ firstValue: { is_active: true, supported_formats: ['2D'] } }],
       movies: [{ firstValue: { duration_minutes: 90, status: 'now_showing' } }],
       showtimes: [{ returningRows: [{ id: showtimeId }] }],
@@ -534,6 +542,7 @@ describe('admin and cinema operations route coverage', () => {
     };
     const { api, token } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
       'showtimes as st': [{ firstValue: current }, { firstValue: view }],
+      cinemas: [{ firstValue: { is_active: true } }],
       bookings: [{ firstValue: null }],
       rooms: [{ firstValue: { is_active: true, supported_formats: ['2D'] } }],
       movies: [{ firstValue: { duration_minutes: 100, status: 'now_showing' } }],
@@ -557,6 +566,7 @@ describe('admin and cinema operations route coverage', () => {
     const view = { ...current, room_name: 'Screen A', status: 'on_sale', from_price: 85000 };
     const { api, token, calls } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
       'showtimes as st': [{ firstValue: current }, { firstValue: view }],
+      cinemas: [{ firstValue: { is_active: true } }],
       seats: [{ pluck: ['standard', 'vip'] }],
       pricing_rules: [{ pluck: ['standard', 'vip'] }],
       showtimes: [{}],

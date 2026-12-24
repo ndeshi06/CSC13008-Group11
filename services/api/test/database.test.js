@@ -12,6 +12,7 @@ import { createDatabase } from '../src/db.js';
 import { createHold } from '../src/booking/hold-service.js';
 import { checkShowtimes } from './showtimes-cases.js';
 import { checkBookings } from './booking-cases.js';
+import { checkCinemas } from './cinema-cases.js';
 
 const catalogCounts = {
   cinemas: 2,
@@ -586,6 +587,20 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
     });
   });
 
+  await t.test('upgrades existing cinemas in place and rolls the extension back', async () => {
+    const migration = { name: '202612240001_extend_cinemas.js' };
+    await db.migrate.down(migration);
+    for (const column of ['phone', 'email', 'is_active']) {
+      assert.equal(await db.schema.hasColumn('cinemas', column), false);
+    }
+    const [legacy] = await db('cinemas').insert({ name: 'Legacy', address: '1 Road', city: 'Hue' }).returning('*');
+    await db.migrate.up(migration);
+    assert.deepEqual(await db('cinemas').where({ id: legacy.id }).first(), {
+      ...legacy, phone: null, email: null, is_active: true,
+    });
+    await db('cinemas').where({ id: legacy.id }).delete();
+  });
+
   await t.test('seeds twice without duplicating catalog rows', async () => {
     for (const attempt of [1, 2]) {
       await db.seed.run();
@@ -777,11 +792,14 @@ test('Core API PostgreSQL integration', { timeout: 90_000 }, async (t) => {
   await t.test('serves seat maps, atomic holds and replays over HTTP', (apiTest) =>
     checkBookingApi(apiTest, db, url.href));
 
-  await t.test('serves the public showtime list', async (apiTest) => {
+  await t.test('serves the public showtime list and cinema management API', async (apiTest) => {
     const showtimeUrl = new URL(url);
     showtimeUrl.searchParams.set('options', `${url.searchParams.get('options')} -c TimeZone=Pacific/Auckland`);
-    const get = await startApi(apiTest, showtimeUrl.href, 'America/Los_Angeles');
-    await checkShowtimes(apiTest, db, get, assertApiError);
+    const secret = randomBytes(32).toString('hex');
+    const api = await startApi(apiTest, showtimeUrl.href, 'America/Los_Angeles', randomBytes(32).toString('hex'), secret);
+    await checkShowtimes(apiTest, db, api, assertApiError);
+    await apiTest.test('manages cinemas without losing history', (cinemaTest) =>
+      checkCinemas(cinemaTest, db, api, secret, assertApiError));
   });
 
   await t.test('rolls the catalog back', async () => {
