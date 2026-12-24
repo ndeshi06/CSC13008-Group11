@@ -1,0 +1,34 @@
+name: csc13008-w405-integration
+
+services:
+  web:
+    profiles: [web]
+    ports: !reset []
+
+  core-db:
+    ports: !override
+      - "127.0.0.1:${W405_CORE_DB_PORT:-15432}:5432"
+
+  core-db-init:
+    environment:
+      SEED_PROFILE: minimal
+
+  core-api:
+    environment:
+      BOOKING_HOLD_RATE_LIMIT: ${W405_BOOKING_HOLD_RATE_LIMIT:-100}
+    ports: !override
+      - "127.0.0.1:${W405_CORE_API_PORT:-13300}:3000"
+
+  payment-service:
+    environment:
+      SEPAY_ENV: sandbox
+      SEPAY_MERCHANT_ID: ""
+      SEPAY_SECRET_KEY: ""
+      SEPAY_IPN_SECRET: ${W405_SEPAY_IPN_SECRET:-w405-local-test-only}
+      SEPAY_SUCCESS_URL: ""
+    ports: !override
+      - "127.0.0.1:${W405_PAYMENT_PORT:-13301}:3001"
+
+  mailpit:
+    ports: !override
+      - "127.0.0.1:${W405_MAILPIT_PORT:-18026}:8025"

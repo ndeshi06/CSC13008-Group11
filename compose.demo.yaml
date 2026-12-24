@@ -1,8 +1,32 @@
+name: cinema-demo
+
+x-demo-app-url: &demo-app-url ${DEMO_PUBLIC_APP_URL:-http://localhost:${DEMO_WEB_PORT:-9080}}
+
 x-demo-seed-env: &demo-seed-env
   DEMO_SEED_ENABLED: "true"
   DEMO_PAYMENT_MANIFEST: /demo-fixtures/payments.json
 
 services:
+  web:
+    ports: !override
+      - "127.0.0.1:${DEMO_WEB_PORT:-9080}:80"
+
+  core-db:
+    ports: !override
+      - "127.0.0.1:${DEMO_CORE_DB_PORT:-15433}:5432"
+
+  mailpit:
+    ports: !override
+      - "127.0.0.1:${DEMO_MAILPIT_PORT:-18025}:8025"
+
+  payment-service:
+    environment:
+      PUBLIC_APP_URL: *demo-app-url
+      SEPAY_ENV: sandbox
+      SEPAY_SUCCESS_URL: ${DEMO_SEPAY_SUCCESS_URL:-}
+    ports: !override
+      - "127.0.0.1:${DEMO_PAYMENT_PORT:-13001}:3001"
+
   core-db-init:
     environment:
       <<: *demo-seed-env
@@ -34,6 +58,11 @@ services:
       - demo-fixtures:/demo-fixtures:ro
 
   core-api:
+    environment:
+      PUBLIC_APP_URL: *demo-app-url
+      CORS_ORIGINS: ${DEMO_CORS_ORIGINS:-}
+    ports: !override
+      - "127.0.0.1:${DEMO_CORE_API_PORT:-13000}:3000"
     depends_on:
       payment-demo-init:
         condition: service_completed_successfully
