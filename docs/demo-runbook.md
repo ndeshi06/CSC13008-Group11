@@ -64,13 +64,19 @@ mật khẩu từ 12 đến 72 byte UTF-8. Script thiết lập giữ nguyên gi
 
 ## Dữ liệu seed
 
-Dataset mở rộng có 30 phim, 2 rạp, 6 phòng, 576 ghế, 48 suất (42 suất mở bán
+Dataset mở rộng có 30 phim, 3 rạp, 6 phòng, 576 ghế, 48 suất (42 suất mở bán
 khi vừa seed), 4.608 bản ghi ghế theo suất, 24 booking, 15 user theo vai trò và
 20 payment sessions. Booking dựng sẵn hỗ trợ tra cứu và check-in:
 
 - `CNMDEMO015` với email `guest1@example.test` để trình diễn tra cứu vé guest.
 - `CNMDEMO007` với email `customer07@example.test` để trình diễn vé QR và
   check-in bằng tài khoản staff.
+- `Cinema Demo Thủ Đức` chưa có phòng hay suất chiếu. Dùng tài khoản admin
+  gọi `DELETE /api/v1/admin/cinemas/{cinemaId}` cho rạp này. Kiểm tra rạp vẫn
+  nằm trong danh sách quản trị với `isActive=false` và đã ẩn ở `GET /api/v1/cinemas`.
+  Gửi `PATCH` cùng URL quản trị với `{"isActive":true}` để kích hoạt lại.
+  Khi `Cinema Demo Đà Nẵng` còn suất mở bán, thử vô hiệu hóa sẽ trả `409 RESOURCE_IN_USE`.
+  Seed lại giữ nguyên thông tin liên hệ và trạng thái đã chỉnh.
 - Chọn một suất còn mở bán trên giao diện cho luồng đặt vé mới. Lịch suất seed
   theo thời điểm chạy lần đầu; chạy seed lại không làm mới lịch của suất đã có
   booking. Nếu lịch demo đã qua, chỉ reset project demo riêng theo hướng dẫn ở

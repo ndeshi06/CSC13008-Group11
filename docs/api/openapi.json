@@ -1183,6 +1183,7 @@
           "Catalog"
         ],
         "summary": "Danh sách cụm rạp",
+        "description": "Chỉ liệt kê rạp đang hoạt động. Không trả thông tin liên hệ quản trị.",
         "responses": {
           "200": {
             "description": "Thành công.",
@@ -1264,7 +1265,7 @@
           "Catalog"
         ],
         "summary": "Tra lịch chiếu",
-        "description": "Kết hợp các bộ lọc đã truyền và sắp xếp theo startsAt tăng dần, sau đó theo id. Chỉ trả suất on_sale chưa bắt đầu theo đồng hồ PostgreSQL, thuộc phim chưa ended và phòng hoạt động có hỗ trợ định dạng. fromPrice là giá nguyên VND thấp nhất từ bảng giá đang hoạt động khớp rạp, định dạng và loại ghế đang hoạt động trong phòng. Suất thiếu giá áp dụng bị loại. Bộ lọc ngày và giờ dùng Asia/Ho_Chi_Minh, timestamp phản hồi dùng ISO 8601 UTC. total đếm tất cả kết quả sau lọc và trước phân trang. Trang vượt phạm vi trả data rỗng. Tham số sai hoặc lặp lại trả 400 BAD_REQUEST.",
+        "description": "Kết hợp các bộ lọc đã truyền và sắp xếp theo startsAt tăng dần, sau đó theo id. Chỉ trả suất on_sale chưa bắt đầu theo đồng hồ PostgreSQL, thuộc phim chưa ended. Rạp và phòng phải đang hoạt động, phòng phải hỗ trợ định dạng của suất. fromPrice là giá nguyên VND thấp nhất từ bảng giá đang hoạt động khớp rạp, định dạng và loại ghế đang hoạt động trong phòng. Suất thiếu giá áp dụng bị loại. Bộ lọc ngày và giờ dùng Asia/Ho_Chi_Minh, timestamp phản hồi dùng ISO 8601 UTC. total đếm tất cả kết quả sau lọc và trước phân trang. Trang vượt phạm vi trả data rỗng. Tham số sai hoặc lặp lại trả 400 BAD_REQUEST.",
         "responses": {
           "200": {
             "description": "Thành công.",
@@ -1438,7 +1439,7 @@
         "operationId": "listMoviesWithShowtimes",
         "tags": ["Catalog"],
         "summary": "Liệt kê phim có suất chiếu phù hợp",
-        "description": "Trả về mỗi phim một lần nếu có ít nhất một suất chiếu thỏa mãn các bộ lọc. Dùng cùng điều kiện khả dụng với GET /showtimes: suất on_sale chưa bắt đầu, phim chưa ended, phòng hoạt động, định dạng được hỗ trợ và có giá áp dụng. Không áp dụng bộ lọc movieId để danh sách vẫn cho phép chọn một phim khác. Ngày và giờ được hiểu theo Asia/Ho_Chi_Minh. Kết quả sắp xếp theo tên phim.",
+        "description": "Trả về mỗi phim một lần nếu có ít nhất một suất chiếu thỏa mãn các bộ lọc. Điều kiện giống GET /showtimes. Suất on_sale chưa bắt đầu, phim chưa ended, rạp và phòng đang hoạt động, định dạng được hỗ trợ và có giá áp dụng. Không áp dụng bộ lọc movieId để danh sách vẫn cho phép chọn một phim khác. Ngày và giờ được hiểu theo Asia/Ho_Chi_Minh. Kết quả sắp xếp theo tên phim.",
         "parameters": [
           {"name": "cinemaId", "in": "query", "schema": {"type": "string", "format": "uuid"}, "description": "UUID rạp chiếu."},
           {"name": "date", "in": "query", "schema": {"type": "string", "format": "date"}, "description": "Ngày chiếu theo YYYY-MM-DD tại Asia/Ho_Chi_Minh."},
@@ -1570,7 +1571,7 @@
           }
         },
         "security": [],
-        "description": "Đọc sơ đồ từ PostgreSQL cho suất đang mở bán và chưa bắt đầu. Ghế giữ đã hết hạn xuất hiện theo khả dụng hiện tại. Client polling mỗi 5 giây khi tab hiển thị và dừng khi rời route.",
+        "description": "Đọc sơ đồ từ PostgreSQL cho suất đang mở bán và chưa bắt đầu. Ghế giữ đã hết hạn xuất hiện theo khả dụng hiện tại. Client polling mỗi 5 giây khi tab hiển thị và dừng khi rời route. Rạp ngừng hoạt động trả 404 NOT_FOUND cho yêu cầu mới.",
         "parameters": [
           {
             "name": "showtimeId",
@@ -1591,6 +1592,7 @@
           "Catalog"
         ],
         "summary": "Danh sách combo của rạp",
+        "description": "Chỉ trả combo đang bán tại rạp đang hoạt động.",
         "responses": {
           "200": {
             "description": "Thành công.",
@@ -1894,7 +1896,7 @@
         "bearerAuth": []
       }
     ],
-    "description": "Khách vãng lai gọi không cần Authorization và nhận guestToken. Customer đã đăng nhập gửi JWT hợp lệ; Core API gắn booking với user hiện tại từ database. Tối đa 8 ghế, TTL 5 phút, không tự gia hạn. Giới hạn 10 request/phút/IP. Ghế đôi phải đủ pair, không để ghế lẻ. Quy tắc chi tiết xem docs/service-contracts.md.",
+    "description": "Khách vãng lai gọi không cần Authorization và nhận guestToken. Với JWT hợp lệ, Core API gắn booking với tài khoản đang đăng nhập. Tối đa 8 ghế, TTL 5 phút, không tự gia hạn. Giới hạn 10 request/phút/IP. Ghế đôi phải đủ pair, không để ghế lẻ. Quy tắc chi tiết xem docs/service-contracts.md. Rạp ngừng hoạt động trả 404 NOT_FOUND cho yêu cầu mới.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3095,7 +3097,7 @@
           "Management"
         ],
         "summary": "Danh sách cụm rạp",
-        "description": "Chỉ admin. Enforce authorize tại server, DTO allowlist; 404 nếu tài nguyên không tồn tại.",
+        "description": "Chỉ admin. Trả cả rạp đang hoạt động và đã vô hiệu hóa, kèm tổng số phòng theo từng rạp.",
         "security": [
           {
             "bearerAuth": []
@@ -3107,7 +3109,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CinemaList"
+                  "$ref": "#/components/schemas/AdminCinemaList"
                 }
               }
             }
@@ -3168,7 +3170,7 @@
           "Management"
         ],
         "summary": "Tạo cụm rạp",
-        "description": "Chỉ admin. Enforce authorize tại server, DTO allowlist; 404 nếu tài nguyên không tồn tại.",
+        "description": "Chỉ admin. Rạp mới mặc định hoạt động. Các trường liên hệ có thể bỏ qua hoặc gửi null.",
         "security": [
           {
             "bearerAuth": []
@@ -3180,7 +3182,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Cinema"
+                  "$ref": "#/components/schemas/AdminCinema"
                 }
               }
             }
@@ -3232,7 +3234,7 @@
           "Management"
         ],
         "summary": "Chi tiết cụm rạp",
-        "description": "Chỉ admin. Enforce authorize tại server, DTO allowlist; 404 nếu tài nguyên không tồn tại.",
+        "description": "Chỉ admin. Trả thông tin quản trị kể cả khi rạp đã ngừng hoạt động.",
         "security": [
           {
             "bearerAuth": []
@@ -3244,7 +3246,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Cinema"
+                  "$ref": "#/components/schemas/AdminCinema"
                 }
               }
             }
@@ -3295,7 +3297,7 @@
           "Management"
         ],
         "summary": "Cập nhật cụm rạp",
-        "description": "Chỉ admin. PATCH ít nhất một trường. Không đổi cấu hình ảnh hưởng booking/giá đã chốt; 409 RESOURCE_IN_USE khi không an toàn.",
+        "description": "Chỉ admin. Cần ít nhất một trường. Gửi null để xóa thông tin liên hệ. isActive=true kích hoạt lại rạp. isActive=false áp dụng cùng điều kiện như DELETE, vi phạm trả 409 RESOURCE_IN_USE.",
         "security": [
           {
             "bearerAuth": []
@@ -3307,7 +3309,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Cinema"
+                  "$ref": "#/components/schemas/AdminCinema"
                 }
               }
             }
@@ -3368,7 +3370,7 @@
           "Management"
         ],
         "summary": "Ngừng sử dụng cụm rạp",
-        "description": "Chỉ admin. Soft delete, không xóa lịch sử vé. 409 RESOURCE_IN_USE nếu có suất đang mở bán/booking active phụ thuộc; cập nhật policy cụ thể cùng nhóm.",
+        "description": "Chỉ admin. Đặt isActive=false và giữ nguyên dữ liệu liên quan. Trả 204 kể cả khi rạp đã ngừng hoạt động. Trả 409 RESOURCE_IN_USE nếu có suất on_sale hoặc started, booking held hoặc pending_payment còn hạn, hoặc vé confirmed cho suất chưa kết thúc.",
         "security": [
           {
             "bearerAuth": []
@@ -5325,7 +5327,7 @@
           "Management"
         ],
         "summary": "Tạo suất chiếu ở trạng thái draft",
-        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. Kiểm tra phòng hỗ trợ format và không trùng lịch; endsAt do server tính từ phim và buffer cấu hình. 409 SHOWTIME_OVERLAP.",
+        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. Kiểm tra phòng hỗ trợ format và không trùng lịch; endsAt do server tính từ phim và buffer cấu hình. 409 SHOWTIME_OVERLAP. Thử tạo suất tại rạp ngừng hoạt động trả 409 CINEMA_INACTIVE.",
         "security": [
           {
             "bearerAuth": []
@@ -5452,7 +5454,7 @@
           "Management"
         ],
         "summary": "Sửa lịch suất chiếu draft",
-        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. Chỉ draft, không booking; phòng/phim/startsAt phải hợp lệ và không trùng lịch. 409 SHOWTIME_NOT_EDITABLE.",
+        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. Chỉ draft, không booking; phòng/phim/startsAt phải hợp lệ và không trùng lịch. 409 SHOWTIME_NOT_EDITABLE. Thử sửa suất tại rạp ngừng hoạt động trả 409 CINEMA_INACTIVE.",
         "security": [
           {
             "bearerAuth": []
@@ -5527,7 +5529,7 @@
           "Management"
         ],
         "summary": "Chuyển trạng thái suất chiếu",
-        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. draft→on_sale; hệ thống tự chuyển on_sale→started tại startsAt và started→completed tại endsAt. draft/on_sale→cancelled. Kiểm tra thời điểm bắt đầu/kết thúc, giá và sơ đồ ghế trước mở bán; cancelled khi có vé confirmed trả 409 cần quy trình hủy/refund riêng.",
+        "description": "admin hoặc manager; scopeToCinema bắt buộc tại server, manager chỉ rạp được phân công. Sai scope trả 404. draft→on_sale; hệ thống tự chuyển on_sale→started tại startsAt và started→completed tại endsAt. draft/on_sale→cancelled. Kiểm tra thời điểm bắt đầu/kết thúc, giá và sơ đồ ghế trước mở bán; cancelled khi có vé confirmed trả 409 cần quy trình hủy/refund riêng. Thử mở bán suất tại rạp ngừng hoạt động trả 409 CINEMA_INACTIVE.",
         "security": [
           {
             "bearerAuth": []
@@ -6312,6 +6314,65 @@
           "city"
         ]
       },
+      "AdminCinema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\+?[0-9]{9,15}$"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "roomCount": {
+            "type": "integer",
+            "minimum": 0,
+            "readOnly": true,
+            "description": "Tổng số phòng của rạp, bao gồm phòng đã ngừng hoạt động."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "city",
+          "phone",
+          "email",
+          "isActive",
+          "roomCount"
+        ]
+      },
       "Showtime": {
         "type": "object",
         "additionalProperties": false,
@@ -6830,6 +6891,25 @@
           "pagination"
         ]
       },
+      "AdminCinemaList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCinema"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ]
+      },
       "ShowtimeMovieList": {
         "type": "object",
         "additionalProperties": false,
@@ -7271,6 +7351,25 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\+?[0-9]{9,15}$"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
           }
         },
         "required": [
@@ -7565,6 +7664,24 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\+?[0-9]{9,15}$"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254
+          },
+          "isActive": {
+            "type": "boolean"
           }
         },
         "required": [],

@@ -14,11 +14,20 @@ erDiagram
     GENRES ||--o{ MOVIE_GENRES : classifies
     CINEMAS ||--o{ PRICING_RULES : defines
     CINEMAS ||--o{ COMBOS : sells
+    CINEMAS {
+        uuid id PK
+        text name
+        text address
+        text city
+        varchar phone "nullable, 20 characters"
+        varchar email "nullable, 254 characters"
+        boolean is_active "default true"
+    }
 ```
 
 | Table | Purpose and constraints |
 | --- | --- |
-| `cinemas` | Cinema name, address and city. City index supports location filtering. |
+| `cinemas` | Name, address, indexed city, optional phone and email. The non-null `is_active` flag defaults to true for existing and new rows. The admin API counts all rooms by `rooms.cinema_id`. |
 | `rooms` | Screen belongs to one cinema. Names are unique per cinema. Supported formats are 2D, 3D and IMAX. |
 | `seats` | Physical seats have a unique room/row/number and type standard, VIP or couple. Adjacent couple seats share a `pair_id` within a room. The schema requires a pair ID for couple seats. Layout validation will enforce pair size and adjacency. |
 | `movies`, `genres`, `movie_genres` | Unique movie slug, required poster URL, unique genre name and a many-to-many link with a composite primary key. Movie status and the genre side of the link are indexed. |
@@ -27,6 +36,12 @@ erDiagram
 | `combos` | Per-cinema concessions with nonnegative integer VND prices. Cinema foreign key is indexed. |
 
 Catalog entities use UUID primary keys. For date filters, translate the requested Asia/Ho_Chi_Minh date to a half-open timestamp range before querying `starts_at`. This supports the time indexes and gives the intended local date.
+
+### Cinema deactivation (issue #63)
+
+The [migration](../services/api/db/migrations/202612240001_extend_cinemas.js) keeps all foreign keys intact. Rolling it back drops the contact fields and activation flag. Deactivation only changes `cinemas.is_active`. Rooms, assignments, historical tickets and reports retain their references.
+
+The admin transaction locks the cinema row with `FOR UPDATE` before checking showtimes and bookings in a separate statement. Creating or editing a draft, opening sales and acquiring a new hold all take a shared lock on the same row and require an active cinema. The lock lasts until the transaction ends.
 
 ## Guest seat holds implemented in issue #22
 

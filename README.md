@@ -347,7 +347,7 @@ Trên database mới, dataset demo bao gồm:
 | Phim sắp chiếu                | 8        |
 | Phim đã kết thúc              | 7        |
 | Thể loại                      | 8        |
-| Rạp                           | 2        |
+| Rạp                           | 3        |
 | Phòng chiếu                   | 6        |
 | Ghế                           | 576      |
 | Suất chiếu                    | 48       |
