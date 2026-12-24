@@ -618,6 +618,10 @@ test("switches account identities in one tab without reusing the previous profil
   await page.getByLabel("Email").fill("first@example.test");
   await page.getByLabel("Mật khẩu").fill("password-one");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("button", { name: "First User" }).click();
+  await page.getByRole("menuitem", { name: "Hồ sơ cá nhân" }).click();
+  await expect(page).toHaveURL(/\/account\/profile$/);
   await expect(page.getByText("first@example.test").first()).toBeVisible();
   await page.getByRole("button", { name: "First User" }).click();
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
@@ -625,6 +629,7 @@ test("switches account identities in one tab without reusing the previous profil
   await page.getByLabel("Email").fill("second@example.test");
   await page.getByLabel("Mật khẩu").fill("password-two");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page).toHaveURL(/\/account\/profile$/);
   await expect(page.getByText("second@example.test").first()).toBeVisible();
   expect(requests[0].email).toBe("first@example.test");
   expect(requests.at(-1).email).toBe("second@example.test");
@@ -682,7 +687,7 @@ test("delays login until the browser has applied an in-flight refresh cookie", a
   expect(loginStarted).toBe(false);
 
   releaseRefresh();
-  await expect(page).toHaveURL(/\/account\/profile$/);
+  await expect(page).toHaveURL(/\/$/);
   await expect.poll(() => loginStarted).toBe(true);
   expect(cookieAtLogin).toContain("refreshToken=refresh-A-rotated");
   await expect.poll(async () => (await page.context().cookies("http://127.0.0.1:5173"))

@@ -16,7 +16,7 @@ function destinationForRole(role) {
   if (role === "admin") return "/admin";
   if (role === "manager") return "/manager";
   if (role === "staff") return "/staff";
-  return "/account/profile";
+  return "/";
 }
 
 export function Component() {

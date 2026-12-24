@@ -6,11 +6,15 @@ const sortOrders = new Map([
   ['title', ['movies.title', 'asc']],
 ]);
 
-export function parseMovieQuery({ page, pageSize, q = '', status, sort = 'releaseDate' }) {
+export function parseMovieQuery({ page, pageSize, q = '', status, genre = '', sort = 'releaseDate' }) {
   const { pagination, details } = parsePagination({ page, pageSize });
-  const options = { ...pagination, q, status, sort };
+  const normalizedGenre = typeof genre === 'string' ? genre.trim() : genre;
+  const options = { ...pagination, q, status, genre: normalizedGenre, sort };
   if (typeof q !== 'string' || [...q].length > 100) {
     details.push({ field: 'q', message: 'Must be a string of at most 100 characters.' });
+  }
+  if (typeof normalizedGenre !== 'string' || [...normalizedGenre].length > 100) {
+    details.push({ field: 'genre', message: 'Must be a string of at most 100 characters.' });
   }
   if (status !== undefined && !statuses.has(status)) {
     details.push({ field: 'status', message: 'Must be coming_soon, now_showing, or ended.' });
@@ -54,10 +58,23 @@ function toMovie(row) {
   };
 }
 
-export function listMovies(db, { page, pageSize, q, status, sort }) {
+export function listMovies(db, { page, pageSize, q, status, genre, sort }) {
   return db.transaction(async (trx) => {
     const movies = trx('movies');
     if (status !== undefined) movies.where('movies.status', status);
+    if (genre) {
+      if (genre.includes('\0')) {
+        movies.whereRaw('false');
+      } else {
+        movies.whereExists(function filterGenre() {
+          this.select(trx.raw('1'))
+            .from('movie_genres')
+            .join('genres', 'genres.id', 'movie_genres.genre_id')
+            .whereRaw('movie_genres.movie_id = movies.id')
+            .andWhereRaw('lower(genres.name) = lower(?)', [genre]);
+        });
+      }
+    }
     if (q.includes('\0')) {
       // PostgreSQL text cannot contain a NUL, so this substring cannot match.
       movies.whereRaw('false');

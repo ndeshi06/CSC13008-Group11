@@ -52,4 +52,21 @@ export function registerPublicCatalogRoutes(api) {
       pagination: { ...paging.data, total: Number(total.total) },
     });
   });
+
+  api.get('/genres', async (req, res) => {
+    const paging = parsePageQuery({ page: req.query.page, pageSize: req.query.pageSize ?? '50' });
+    if (!paging.success) return fail(res, paging);
+    const db = req.app.locals.db;
+    const total = await db('genres').count({ total: '*' }).first();
+    const rows = await db('genres')
+      .select('id', 'name')
+      .orderBy('name')
+      .orderBy('id')
+      .limit(paging.data.pageSize)
+      .offset((paging.data.page - 1) * paging.data.pageSize);
+    return res.json({
+      data: rows.map((row) => ({ id: row.id, name: row.name })),
+      pagination: { ...paging.data, total: Number(total.total) },
+    });
+  });
 }

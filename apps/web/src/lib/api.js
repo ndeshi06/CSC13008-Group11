@@ -397,9 +397,16 @@ async function postWithIdempotencyRetry(
   }
 }
 
-export function fetchMovies({ q, status, sort, page, pageSize } = {}, options = {}) {
+export function fetchMovies({ q, status, genre, sort, page, pageSize } = {}, options = {}) {
   return apiGet("/movies", {
-    params: { q, status, sort, page, pageSize },
+    params: { q, status, genre, sort, page, pageSize },
+    signal: options.signal,
+  });
+}
+
+export function fetchGenres({ page = 1, pageSize = 50 } = {}, options = {}) {
+  return apiGet("/genres", {
+    params: { page, pageSize },
     signal: options.signal,
   });
 }

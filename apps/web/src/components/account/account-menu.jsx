@@ -26,6 +26,10 @@ function getInitials(fullName) {
   return `${parts[0][0]}${parts.at(-1)[0]}`.toUpperCase();
 }
 
+function supportsHover() {
+  return typeof window !== "undefined" && window.matchMedia?.("(hover: hover)")?.matches;
+}
+
 export function AccountMenu() {
   const { user, signOut } = useAuth();
   const location = useLocation();
@@ -36,15 +40,29 @@ export function AccountMenu() {
   const routeKey = `${location.pathname}${location.search}`;
   const [openRouteKey, setOpenRouteKey] = useState(null);
   const open = openRouteKey === routeKey;
-  const setOpen = (next) => {
-    const shouldOpen = typeof next === "function" ? next(open) : Boolean(next);
-    setOpenRouteKey(shouldOpen ? routeKey : null);
-  };
   const [signingOut, setSigningOut] = useState(false);
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
   const pendingFocusRef = useRef(null);
+  const hoverCloseTimerRef = useRef(null);
+  const openedByHoverRef = useRef(false);
+
+  function clearHoverTimer() {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  }
+
+  function setOpen(next, { byHover = false } = {}) {
+    clearHoverTimer();
+    const shouldOpen = typeof next === "function" ? next(open) : Boolean(next);
+    openedByHoverRef.current = shouldOpen ? byHover : false;
+    setOpenRouteKey(shouldOpen ? routeKey : null);
+  }
+
+  useEffect(() => () => clearHoverTimer(), []);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -62,20 +80,31 @@ export function AccountMenu() {
     function handlePointerDown(event) {
       if (!containerRef.current?.contains(event.target)) {
         setOpenRouteKey(null);
+        openedByHoverRef.current = false;
       }
     }
 
     function handleFocusIn(event) {
       if (!containerRef.current?.contains(event.target)) {
         setOpenRouteKey(null);
+        openedByHoverRef.current = false;
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setOpenRouteKey(null);
+        openedByHoverRef.current = false;
       }
     }
 
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("focusin", handleFocusIn);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("focusin", handleFocusIn);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);
 
@@ -93,11 +122,34 @@ export function AccountMenu() {
     triggerRef.current?.focus({ preventScroll: true });
   }
 
+  function handlePointerEnter(event) {
+    if (event.pointerType === "touch" || !supportsHover()) return;
+    clearHoverTimer();
+    if (!open) {
+      setOpen(true, { byHover: true });
+    }
+  }
+
+  function handlePointerLeave(event) {
+    if (event.pointerType === "touch" || !supportsHover()) return;
+    clearHoverTimer();
+    hoverCloseTimerRef.current = setTimeout(() => {
+      if (openedByHoverRef.current) {
+        setOpenRouteKey(null);
+        openedByHoverRef.current = false;
+      }
+    }, 120);
+  }
+
   function handleTriggerClick(event) {
+    if (open && openedByHoverRef.current && event.detail > 0) {
+      openedByHoverRef.current = false;
+      return;
+    }
     if (!open && event.detail === 0) {
       pendingFocusRef.current = "first";
     }
-    setOpen((current) => !current);
+    setOpen((current) => !current, { byHover: false });
   }
 
   function handleTriggerKeyDown(event) {
@@ -180,7 +232,12 @@ export function AccountMenu() {
   const workspace = roleWorkspaceLink[user.role] ?? null;
 
   return (
-    <div className="account-menu" ref={containerRef}>
+    <div
+      className="account-menu"
+      ref={containerRef}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+    >
       <button
         ref={triggerRef}
         id={triggerId}
@@ -224,7 +281,7 @@ export function AccountMenu() {
             to="/account/profile"
             role="menuitem"
             tabIndex={-1}
-            className="account-menu-item"
+            className={`account-menu-item${location.pathname === "/account/profile" ? " is-active" : ""}`}
             onClick={() => setOpen(false)}
           >
             <UserRound size={16} aria-hidden="true" />
@@ -235,7 +292,7 @@ export function AccountMenu() {
             to="/account/bookings"
             role="menuitem"
             tabIndex={-1}
-            className="account-menu-item"
+            className={`account-menu-item${location.pathname === "/account/bookings" ? " is-active" : ""}`}
             onClick={() => setOpen(false)}
           >
             <Ticket size={16} aria-hidden="true" />
@@ -246,11 +303,11 @@ export function AccountMenu() {
             to="/account/settings"
             role="menuitem"
             tabIndex={-1}
-            className="account-menu-item"
+            className={`account-menu-item${location.pathname === "/account/settings" ? " is-active" : ""}`}
             onClick={() => setOpen(false)}
           >
             <Settings size={16} aria-hidden="true" />
-            <span>Cài đặt hồ sơ</span>
+            <span>Cài đặt tài khoản</span>
           </Link>
 
           {workspace && (
