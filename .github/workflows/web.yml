@@ -122,7 +122,7 @@ jobs:
           retention-days: 7
 
   database-compose:
-    name: Docker Compose demo smoke test
+    name: Docker Compose smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -132,14 +132,26 @@ jobs:
         include:
           - compose-files: compose.yaml
             demo-enabled: "false"
+            web-port: 8080
+            core-port: 3000
+            payment-port: 3001
+            mailpit-port: 8025
           - compose-files: compose.yaml:compose.demo.yaml
             demo-enabled: "true"
+            web-port: 9080
+            core-port: 13000
+            payment-port: 13001
+            mailpit-port: 18025
 
     env:
       COMPOSE_PROJECT_NAME: core-db-ci
       CORE_DB_PORT: "55432"
       COMPOSE_FILE: ${{ matrix.compose-files }}
       CHECK_DEMO_DATASET: ${{ matrix.demo-enabled }}
+      WEB_URL: http://localhost:${{ matrix.web-port }}
+      CORE_URL: http://localhost:${{ matrix.core-port }}
+      PAYMENT_URL: http://localhost:${{ matrix.payment-port }}
+      MAILPIT_URL: http://localhost:${{ matrix.mailpit-port }}
 
     steps:
       - uses: actions/checkout@v4
@@ -161,24 +173,26 @@ jobs:
             docker compose logs --no-color core-db-init
             test "$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$(docker compose ps -aq core-db-init)")" = exited:0
 
-            curl -fsS http://localhost:3000/api/v1/health
-            curl -fsS http://localhost:8080/showtimes | grep -F 'id="root"'
-            curl -fsS 'http://localhost:8080/api/v1/movies?pageSize=100' | jq -e '[.data[] | select(.slug == "chuyen-tau-dem" and .posterUrl != null)] | length == 1'
-            curl -fsS http://localhost:8080/api/v1/showtimes | jq -e '.data | length > 0'
-            curl -fsS -X OPTIONS -o /dev/null -D - -H 'Origin: http://localhost:8080' \
-              -H 'Access-Control-Request-Method: POST' http://localhost:8080/api/v1/auth/login \
-              | grep -iF 'Access-Control-Allow-Origin: http://localhost:8080'
-            curl -fsS http://localhost:8080/docs/openapi.json | jq -e '.openapi == "3.1.0"'
-            curl -fsS http://localhost:8025/readyz
+            curl -fsS "$CORE_URL/api/v1/health"
+            curl -fsS "$PAYMENT_URL/health"
+            curl -fsS "$WEB_URL/showtimes" | grep -F 'id="root"'
+            curl -fsS "$WEB_URL/api/v1/movies?pageSize=100" | jq -e '[.data[] | select(.slug == "chuyen-tau-dem" and .posterUrl != null)] | length == 1'
+            curl -fsS "$WEB_URL/api/v1/showtimes" | jq -e '.data | length > 0'
+            curl -fsS -X OPTIONS -o /dev/null -D - -H "Origin: $WEB_URL" \
+              -H 'Access-Control-Request-Method: POST' "$CORE_URL/api/v1/auth/login" \
+              | grep -iF "Access-Control-Allow-Origin: $WEB_URL"
+            curl -fsS "$WEB_URL/docs/openapi.json" | jq -e '.openapi == "3.1.0"'
+            curl -fsS "$MAILPIT_URL/readyz"
             if [[ "$CHECK_DEMO_DATASET" == "true" ]]; then
               test "$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$(docker compose ps -aq payment-demo-init)")" = exited:0
-              curl -fsS 'http://localhost:8080/api/v1/movies?pageSize=100' | jq -e '.pagination.total == 30 and ([.data[] | .trailerUrl != null] | all)'
-              curl -fsS 'http://localhost:8080/api/v1/showtimes' | jq -e '.pagination.total == 42'
+              curl -fsS "$WEB_URL/api/v1/movies?pageSize=100" | jq -e '.pagination.total == 30 and ([.data[] | .trailerUrl != null] | all)'
+              curl -fsS "$WEB_URL/api/v1/showtimes" | jq -e '.pagination.total == 42'
               test "$(docker compose exec -T core-db psql -U cinema -d cinema_core -Atc 'select count(*) from showtime_seats')" = 4608
               test "$(docker compose exec -T payment-db psql -U cinema -d cinema_payment -Atc 'select count(*) from payment_sessions')" = 20
             fi
           }
 
+          docker compose config --quiet
           docker compose up -d --build --wait --wait-timeout 90
           verify_demo
           docker compose down
@@ -192,3 +206,35 @@ jobs:
       - name: Remove demo test services and volumes
         if: always()
         run: docker compose down --volumes
+
+  compose-integration:
+    name: Payment and Notification on Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - run: npm ci
+      - run: bash scripts/create-demo-env.sh
+      - run: bash scripts/integration-compose.sh config --quiet
+      - run: bash scripts/integration-compose.sh
+      - run: npm run test:e2e:compose-integration
+
+      - name: Show Compose logs on failure
+        if: failure()
+        run: bash scripts/integration-compose.sh logs --no-color
+
+      - name: Remove integration test services and volumes
+        if: always()
+        run: bash scripts/integration-compose.sh down --volumes

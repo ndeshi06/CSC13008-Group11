@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-const apiBase = process.env.W405_API_BASE ?? "http://127.0.0.1:13300";
+const apiBase = process.env.W405_API_BASE
+  ?? `http://127.0.0.1:${process.env.W405_CORE_API_PORT ?? 13300}`;
 
 export default defineConfig({
   testDir: "./e2e/compose-integration",
