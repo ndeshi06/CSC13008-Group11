@@ -2,45 +2,15 @@ import { Router } from 'express';
 import { authorize } from '../auth/authorization.js';
 import { authenticate } from '../auth/middleware.js';
 import {
-  cinemaInput, cinemaUpdate, comboInput, comboUpdate, genreInput, genreUpdate,
-  movieInput, movieUpdate, parsePageQuery, parseUuid, pricingRuleInput,
-  pricingRuleUpdate, roomInput, roomSeatLayout, roomUpdate, userAccessInput, zodDetails,
+  comboInput, comboUpdate, genreInput, genreUpdate,
+  movieInput, movieUpdate, pricingRuleInput,
+  pricingRuleUpdate, roomInput, roomSeatLayout, roomUpdate, userAccessInput,
 } from './schemas.js';
 import { ManagementError, mapDatabaseError } from './errors.js';
+import { pageQuery, pageResult, sendValidationError, toDatabaseFields, validateId } from './admin-helpers.js';
+import { registerCinemaRoutes } from './cinema-routes.js';
 
-function sendValidationError(res, error, code = 'VALIDATION_ERROR') {
-  const status = code === 'BAD_REQUEST' ? 400 : 422;
-  return res.status(status).json({
-    error: { code, message: 'Invalid request.', details: zodDetails(error) },
-    requestId: res.locals.requestId,
-  });
-}
-
-function validateId(req, res, param) {
-  const result = parseUuid(req.params[param]);
-  if (!result.success) {
-    res.status(400).json({ error: { code: 'BAD_REQUEST', message: `Invalid ${param}.` }, requestId: res.locals.requestId });
-    return null;
-  }
-  return result.data.toLowerCase();
-}
-
-function pageQuery(req, res) {
-  const result = parsePageQuery({ page: req.query.page, pageSize: req.query.pageSize });
-  if (!result.success) {
-    sendValidationError(res, result.error, 'BAD_REQUEST');
-    return null;
-  }
-  return result.data;
-}
-
-function pageResult(data, page, pageSize, total) {
-  return { data, pagination: { page, pageSize, total: Number(total) } };
-}
-
-const mapFields = (row, fields) => Object.fromEntries(fields.map(([api, db = api.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)]) => [api, row[db]]));
-const cinemaDto = (row) => mapFields(row, [['id'], ['name'], ['address'], ['city']]);
-const genreDto = (row) => mapFields(row, [['id'], ['name']]);
+const genreDto = (row) => ({ id: row.id, name: row.name });
 const roomDto = (row) => ({
   id: row.id,
   cinemaId: row.cinema_id,
@@ -66,11 +36,6 @@ const comboDto = (row) => ({
   imageUrl: row.image_url,
   isActive: row.is_active,
 });
-
-function toDatabaseFields(value) {
-  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'genreIds')
-    .map(([key, val]) => [key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`), val]));
-}
 
 function resourceRoutes(api, {
   path,
@@ -375,7 +340,7 @@ function adminUserRoutes(api, adminOnly) {
 
 export function registerAdminRoutes(api, { jwtSecret = process.env.JWT_SECRET } = {}) {
   const adminOnly = [authenticate({ secret: jwtSecret }), authorize('admin')];
-  resourceRoutes(api, { path: '/admin/cinemas', table: 'cinemas', param: 'cinemaId', createSchema: cinemaInput, updateSchema: cinemaUpdate, dto: cinemaDto, createValues: (v) => v }, adminOnly);
+  registerCinemaRoutes(api, adminOnly);
   movieRoutes(api, adminOnly);
   resourceRoutes(api, { path: '/admin/genres', table: 'genres', param: 'genreId', createSchema: genreInput, updateSchema: genreUpdate, dto: genreDto, createValues: (v) => v }, adminOnly);
   resourceRoutes(api, {

@@ -14,6 +14,9 @@ export const cinemaInput = z.object({
   name: cityText(150),
   address: cityText(300),
   city: cityText(100),
+  phone: z.string().trim().regex(/^\+?[0-9]{9,15}$/).nullable().optional(),
+  email: z.string().trim().email().max(254).nullable().optional(),
+  isActive: z.boolean().optional(),
 }).strict();
 export const cinemaUpdate = patch(cinemaInput);
 
