@@ -92,7 +92,7 @@ function buildEligibleShowtimesQuery(trx, { movieId, cinemaId, date, format, tim
         limit 1
       ) as pricing on true
     `)
-    .where({ 'showtimes.status': 'on_sale', 'rooms.is_active': true })
+    .where({ 'showtimes.status': 'on_sale', 'rooms.is_active': true, 'cinemas.is_active': true })
     .where('showtimes.starts_at', '>', trx.fn.now())
     .whereNot('movies.status', 'ended')
     .whereRaw('showtimes.format = any(rooms.supported_formats)');

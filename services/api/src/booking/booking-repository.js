@@ -3,8 +3,9 @@ import { BookingError } from './booking-error.js';
 function sellableShowtime(db, showtimeId) {
   return db('showtimes as st')
     .join('rooms as r', 'r.id', 'st.room_id')
+    .join('cinemas as c', 'c.id', 'r.cinema_id')
     .join('movies as m', 'm.id', 'st.movie_id')
-    .where({ 'st.id': showtimeId, 'st.status': 'on_sale', 'r.is_active': true })
+    .where({ 'st.id': showtimeId, 'st.status': 'on_sale', 'r.is_active': true, 'c.is_active': true })
     .whereNot('m.status', 'ended')
     .whereRaw('st.format = any(r.supported_formats)');
 }

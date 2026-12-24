@@ -16,11 +16,11 @@ export function registerPublicCatalogRoutes(api) {
       .safeParse({ city: req.query.city });
     if (!filters.success) return fail(res, filters);
     const db = req.app.locals.db;
-    const query = db('cinemas');
+    const query = db('cinemas').where({ is_active: true });
     if (filters.data.city) query.whereILike('city', filters.data.city);
     const total = await query.clone().count({ total: '*' }).first();
     const rows = await query.clone().select('id', 'name', 'address', 'city')
-      .orderBy('city').orderBy('name').limit(paging.data.pageSize)
+      .orderBy('city').orderBy('name').orderBy('id').limit(paging.data.pageSize)
       .offset((paging.data.page - 1) * paging.data.pageSize);
     return res.json({
       data: rows,
@@ -35,7 +35,8 @@ export function registerPublicCatalogRoutes(api) {
       .safeParse({ cinemaId: req.query.cinemaId });
     if (!filters.success) return fail(res, filters);
     const db = req.app.locals.db;
-    const query = db('combos').where({ is_active: true });
+    const query = db('combos').where({ is_active: true })
+      .whereIn('cinema_id', db('cinemas').select('id').where({ is_active: true }));
     if (filters.data.cinemaId) query.where({ cinema_id: filters.data.cinemaId.toLowerCase() });
     const total = await query.clone().count({ total: '*' }).first();
     const rows = await query.clone().select('id', 'name', 'description', 'price', 'image_url')
