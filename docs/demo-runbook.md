@@ -6,7 +6,7 @@ PR, ảnh chụp màn hình hoặc log.
 
 ## Khởi chạy
 
-Yêu cầu Docker Compose v2, Bash và OpenSSL. Từ thư mục gốc repository:
+Yêu cầu Docker Compose v2.24.4 trở lên, Bash và OpenSSL. Từ thư mục gốc repository:
 
 ```bash
 # Tạo các file cấu hình môi trường còn thiếu
@@ -17,11 +17,19 @@ bash scripts/demo-compose.sh
 bash scripts/demo-compose.sh ps -a
 ```
 
-Giữ cùng Compose project và volume để booking, tài khoản và kết quả check-in
-được bảo toàn. Nếu đã chạy với `-p cinema-demo`, đặt
-`COMPOSE_PROJECT_NAME=cinema-demo` cho các lệnh trên. Dùng
-`bash scripts/demo-compose.sh down --remove-orphans` khi cần dừng demo và giữ dữ
-liệu.
+Script ghép `compose.yaml` và `compose.demo.yaml` với project mặc định
+`cinema-demo`. Dùng cùng project và volume để giữ booking và trạng thái check-in.
+Nếu dùng `-p <project>` hoặc `COMPOSE_PROJECT_NAME`, dùng cùng tên trong mọi lệnh.
+Có thể đổi cổng host bằng các biến `DEMO_*_PORT` trong `.env.example`.
+
+```bash
+bash scripts/demo-compose.sh logs core-db-init payment-demo-init
+bash scripts/demo-compose.sh restart core-api
+bash scripts/demo-compose.sh down --remove-orphans
+```
+
+Chạy lại `bash scripts/demo-compose.sh` sau khi sửa `.env`. Khi cần tạo lại
+dataset, dùng [quy trình reset](../README.md#reset-dataset-demo) cho đúng project.
 
 `core-db-init` và `payment-demo-init` cần có trạng thái `Exited (0)`, còn các
 container chạy dài cần `healthy`.
@@ -30,12 +38,12 @@ container chạy dài cần `healthy`.
 
 | Thành phần | URL local |
 | --- | --- |
-| Frontend | http://localhost:8080 |
-| Core API health | http://localhost:8080/api/v1/health |
-| Core API trực tiếp | http://localhost:3000/api/v1/health |
-| Core OpenAPI | http://localhost:8080/docs/openapi.json |
-| Payment health | http://localhost:3001/health |
-| Mailpit | http://localhost:8025 |
+| Frontend | http://localhost:9080 |
+| Core API health | http://localhost:9080/api/v1/health |
+| Core API trực tiếp | http://localhost:13000/api/v1/health |
+| Core OpenAPI | http://localhost:9080/docs/openapi.json |
+| Payment health | http://localhost:13001/health |
+| Mailpit | http://localhost:18025 |
 
 Notification Service chỉ mở trong mạng Docker Compose; kiểm tra health từ trong
 container (`http://127.0.0.1:3002/health`). Đây là service-to-service, không phải
@@ -51,6 +59,8 @@ công khai.
 
 Các mật khẩu admin, manager, staff và customer được sinh ngẫu nhiên khi tạo
 `.env`. Giữ riêng `.env` và không chụp màn hình phần mật khẩu.
+Nếu dùng file `.env` cũ, kiểm tra các cặp email và mật khẩu demo. Seed yêu cầu
+mật khẩu từ 12 đến 72 byte UTF-8. Script thiết lập giữ nguyên giá trị đã điền.
 
 ## Dữ liệu seed
 
@@ -92,12 +102,12 @@ khi vừa seed), 4.608 bản ghi ghế theo suất, 24 booking, 15 user theo vai
 Chạy các endpoint này sau khi stack đã healthy:
 
 ```bash
-curl -fsS http://localhost:8080/api/v1/health
-curl -fsS http://localhost:3001/health
-curl -fsS http://localhost:8080/docs/openapi.json
-curl -fsS http://localhost:8025/readyz
-curl -fsS 'http://localhost:8080/api/v1/movies?pageSize=100'
-curl -fsS 'http://localhost:8080/api/v1/showtimes?pageSize=100'
+curl -fsS http://localhost:9080/api/v1/health
+curl -fsS http://localhost:13001/health
+curl -fsS http://localhost:9080/docs/openapi.json
+curl -fsS http://localhost:18025/readyz
+curl -fsS 'http://localhost:9080/api/v1/movies?pageSize=100'
+curl -fsS 'http://localhost:9080/api/v1/showtimes?pageSize=100'
 ```
 
 Xác nhận `core-db-init` và `payment-demo-init` là `Exited (0)`, còn Web, Core,
@@ -105,7 +115,52 @@ Payment, Notification, ba database và Mailpit là `healthy`. Mở frontend, t�
 `/showtimes`, đăng nhập customer/admin/manager/staff và kiểm tra Mailpit trước
 khi bắt đầu trình chiếu.
 
+## SePay Sandbox và ngrok
+
+1. Trong Cổng thanh toán SePay, chọn Sandbox. Điền `SEPAY_MERCHANT_ID`,
+   `SEPAY_SECRET_KEY` và `SEPAY_IPN_SECRET` Sandbox vào root `.env` rồi chạy lại
+   script demo. Ba biến này thuộc Payment Service.
+2. `DEMO_PUBLIC_APP_URL` mặc định là `http://localhost:9080` và được dùng cho CORS,
+   liên kết email và URL quay lại từ checkout. Điền `DEMO_SEPAY_SUCCESS_URL` nếu
+   cần chỉ định riêng địa chỉ frontend quay lại. Kiểm tra URL này trên trình
+   duyệt dùng để thanh toán. Tham số kết quả do Payment Service tạo.
+3. Đăng nhập ngrok và lưu Traffic Policy sau vào file cục bộ `payment-ipn.yml`.
+   Chính sách chỉ cho phép POST tới đường dẫn IPN của Payment Service.
+   [ngrok Traffic Policy](https://ngrok.com/docs/gateway/traffic-policy/actions/deny)
+
+   ```yaml
+   on_http_request:
+     - expressions:
+         - "req.method != 'POST' || req.url.path != '/webhooks/sepay'"
+       actions:
+         - type: deny
+           config:
+             status_code: 404
+   ```
+
+4. Chạy tunnel trên máy có thể truy cập cổng Payment của demo.
+
+   ```bash
+   ngrok http http://127.0.0.1:13001 --traffic-policy-file payment-ipn.yml --inspect=false
+   ```
+
+5. Tại **Cổng thanh toán → Cấu hình → IPN**, đặt URL thành
+   `https://<ngrok-domain>/webhooks/sepay`, chọn xác thực bằng Secret Key và dùng
+   cùng `SEPAY_IPN_SECRET`. Trước khi chạy giao dịch, POST thử không có
+   `X-Secret-Key` và xác nhận ứng dụng trả HTTP 401. Dùng môi trường và giao dịch
+   thử nghiệm của Sandbox. [Tài liệu IPN SePay](https://developer.sepay.vn/vi/cong-thanh-toan/IPN)
+6. Thử thanh toán thành công và hủy trên hai booking khác nhau. Với thanh toán
+   thành công, kiểm tra IPN HTTP 200 trong cổng SePay, booking `confirmed`,
+   payment `succeeded`, trang kết quả, một bộ vé và email QR trong Mailpit.
+   Gửi lại IPN từ Sandbox để kiểm tra vé và email không bị tạo thêm. Ghi trạng
+   thái trả về, số lượng bản ghi và kết quả hủy vào báo cáo. Che token trong URL,
+   header, dữ liệu cá nhân và QR khi lưu bằng chứng. Dừng tunnel sau khi kiểm tra.
+
 ## Ghi nhận xác minh local
+
+Kết quả kiểm thử cấu hình Compose hiện tại được ghi trong
+[báo cáo Issue #57](testing/issue-57-verification.md). Phần dưới ghi lại lần chạy
+W4-06 ban đầu.
 
 Ngày 2026-12-21, project Compose cô lập `cinema-w4-06-demo` được build, khởi chạy,
 restart các database và service rồi chạy lại init/seed. Kết quả sau seed:

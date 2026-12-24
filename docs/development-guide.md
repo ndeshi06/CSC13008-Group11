@@ -6,7 +6,7 @@ khác. Nếu chỉ muốn chạy toàn bộ ứng dụng để demo, xem [Runboo
 ## Yêu cầu
 
 - Node.js 22.12+ và npm 10+.
-- Docker Compose v2 nếu chạy PostgreSQL hoặc toàn bộ hệ thống bằng Docker.
+- Docker Compose v2.24.4 trở lên nếu chạy PostgreSQL hoặc toàn bộ hệ thống bằng Docker.
 
 ## Chạy frontend ở chế độ phát triển
 
@@ -15,7 +15,7 @@ Cài dependency và tạo cấu hình Vite local. Dùng Core API và database t�
 ```bash
 bash scripts/create-demo-env.sh
 npm ci
-docker compose up -d --build
+docker compose up -d --build --wait
 npm run dev
 ```
 
@@ -29,6 +29,12 @@ chạy `npm run dev`. Nếu cần chạy Core API trực tiếp trên host, xem
 với thông tin xác thực và service keys từ root `.env`. Không đặt secret trong
 `VITE_*`. Khi thử checkout từ Vite, đặt `PUBLIC_APP_URL=http://127.0.0.1:5173`
 trong root `.env` rồi chạy lại Compose để SePay quay về đúng frontend.
+
+Compose mặc định dùng project `cinema-dev`. Dùng `docker compose ps -a`,
+`docker compose logs core-api`, `docker compose restart core-api` và
+`docker compose down --remove-orphans` để kiểm tra và vận hành project.
+Khi thay đổi `.env`, chạy lại `docker compose up -d --wait` để áp dụng cấu hình.
+Project demo và integration dùng cổng cùng volume riêng. Xem [bảng cổng](../README.md#các-môi-trường-compose).
 
 ## Migration và seed
 
@@ -80,8 +86,8 @@ Test PostgreSQL dùng database `cinema_core_test` riêng; test tự tạo/xóa s
 nhưng không tự tạo database. Ví dụ tạo database riêng bằng Compose ở cổng 15432:
 
 ```bash
-CORE_DB_PORT=15432 docker compose -p cinema-test up -d core-db
-CORE_DB_PORT=15432 docker compose -p cinema-test \
+bash scripts/integration-compose.sh up -d --wait core-db
+bash scripts/integration-compose.sh \
   exec -T core-db createdb -U cinema cinema_core_test
 ```
 
@@ -108,6 +114,13 @@ INTEGRATION_API_PORT=3300 INTEGRATION_WEB_PORT=5176 \
 TEST_DATABASE_URL=postgresql://cinema:YOUR_LOCAL_PASSWORD@127.0.0.1:15432/cinema_core_test \
 npm run test:e2e:integration
 ```
+
+### E2E Payment và Notification trên Compose
+
+Chạy `bash scripts/integration-compose.sh` để khởi động stack W4-05, sau đó
+`npm run test:e2e:compose-integration`. Lệnh `bash scripts/integration-compose.sh
+down --remove-orphans` dừng stack và giữ lại dữ liệu. Xem README để đổi cổng
+hoặc project name cho suite này.
 
 ## Lọc lịch chiếu
 

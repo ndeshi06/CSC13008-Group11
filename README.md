@@ -8,7 +8,7 @@ Docker Compose.
 
 ### Yêu cầu môi trường
 
-- Docker Compose v2.
+- Docker Compose v2.24.4 trở lên (hỗ trợ thay danh sách cổng bằng `!override`).
 - Bash.
 - OpenSSL.
 - Node.js và npm (nếu muốn chạy frontend riêng để phát triển).
@@ -20,11 +20,11 @@ Chạy các lệnh sau từ thư mục gốc repository:
 bash scripts/create-demo-env.sh
 
 # Khởi chạy hệ thống
-docker compose up -d --build
+docker compose up -d --build --wait
 
 # Kiểm tra trạng thái các container
 docker compose ps -a
-````
+```
 
 Chờ các container chạy lâu dài chuyển sang trạng thái `healthy`.
 
@@ -32,6 +32,24 @@ Chờ các container chạy lâu dài chuyển sang trạng thái `healthy`.
 
 Compose mặc định sử dụng bộ seed nhỏ phục vụ phát triển và kiểm thử. Nếu cần\
 dataset đầy đủ cho buổi demo, xem mục Dataset demo mở rộng.
+
+### Các môi trường Compose
+
+| Môi trường | Project mặc định | Lệnh khởi chạy | Web | Core API | Payment | Core DB | Mailpit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Development | `cinema-dev` | `docker compose up -d --build --wait` | 8080 | 3000 | 3001 | 5432 | 8025 |
+| Demo | `cinema-demo` | `bash scripts/demo-compose.sh` | 9080 | 13000 | 13001 | 15433 | 18025 |
+| Integration W4-05 | `csc13008-w405-integration` | `bash scripts/integration-compose.sh` | — | 13300 | 13301 | 15432 | 18026 |
+
+Development dùng `compose.yaml`. Hai script tương ứng ghép thêm
+`compose.demo.yaml` và `compose.integration.yaml`. Mỗi project có network và
+volume riêng. Cổng ở bảng là cổng loopback trên host. Giao tiếp trong mạng
+Compose dùng service hostname và cổng của container.
+
+Dùng cùng cấu hình và tên project khi chạy `ps -a`, `logs`, `restart` hoặc
+`down --remove-orphans`. Ví dụ `bash scripts/demo-compose.sh logs core-api`.
+Với project cũ, dùng đúng tên đã khởi chạy qua `-p` nếu cần tiếp tục dùng volume
+cũ. Kiểm tra `docker compose ls -a` trước khi dừng project cũ đang chiếm cổng.
 
 ### **Địa chỉ truy cập**
 
@@ -44,13 +62,15 @@ dataset đầy đủ cho buổi demo, xem mục Dataset demo mở rộng.
 
 ### **Cấu hình môi trường**
 
-Các cổng trên máy có thể được thay đổi thông qua các biến:
+Compose đọc root `.env` để nội suy các biến được khai báo cho từng container.
+Script tạo thông tin xác thực cục bộ cho database, xác thực API và tài khoản
+demo. File `.env` của từng service phục vụ chạy tiến trình trên host. Frontend
+trong Compose gọi API qua Nginx và trình duyệt truy cập cùng origin.
 
-- `WEB_PORT`
-- `CORE_API_PORT`
-- `CORE_DB_PORT`
-- `PAYMENT_PORT`
-- `MAILPIT_PORT`
+Các biến cổng development là `WEB_PORT`, `CORE_API_PORT`, `CORE_DB_PORT`,
+`PAYMENT_PORT` và `MAILPIT_PORT`. Demo dùng các biến tương ứng bắt đầu bằng
+`DEMO_`. Integration dùng các biến `W405_*_PORT` trong `.env.example`.
+Các giá trị mặc định được liệt kê trong bảng trên.
 
 Nếu để trống `PUBLIC_APP_URL` trong file `.env` ở thư mục gốc, Compose sử dụng:
 
@@ -93,7 +113,8 @@ Nếu secret chứa ký tự `$`, hãy bọc giá trị trong dấu nháy đơn 
 Docker Compose nội suy biến ngoài ý muốn.
 
 Sau khi thay đổi `.env`, chạy lại `bash scripts/demo-compose.sh` cho stack demo
-hoặc `docker compose up -d --build` cho stack mặc định.
+hoặc `docker compose up -d --build --wait` cho development. Xem cấu hình
+IPN và URL quay lại trong [runbook demo](docs/demo-runbook.md#sepay-sandbox-và-ngrok).
 
 Payment Service và Notification Service chạy nội bộ trong Docker Compose.
 
@@ -139,7 +160,7 @@ Từ thư mục gốc repository:
 ```
 bash scripts/create-demo-env.sh
 
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
 Script tạo `.env` cho Core API, Payment và Notification, cùng `apps/web/.env.local`
@@ -209,13 +230,13 @@ và tạo database kiểm thử một lần.
 ### **Khởi động PostgreSQL test**
 
 ```
-CORE_DB_PORT=15432 docker compose -p csc13008-w405-integration up -d core-db
+bash scripts/integration-compose.sh up -d --wait core-db
 ```
 
 Tạo database kiểm thử:
 
 ```
-CORE_DB_PORT=15432 docker compose -p csc13008-w405-integration \
+bash scripts/integration-compose.sh \
   exec -T core-db createdb -U cinema cinema_core_test
 ```
 
@@ -305,9 +326,8 @@ bash scripts/create-demo-env.sh
 bash scripts/demo-compose.sh
 ```
 
-Script bật dataset demo và chờ các service sẵn sàng. Script dùng project
-Compose hiện tại. Nếu đã chạy demo với tên riêng, dùng cùng
-`COMPOSE_PROJECT_NAME` để tiếp tục sử dụng các volume đó.
+Script bật dataset demo trong project `cinema-demo` và chờ các service sẵn sàng.
+Frontend demo mở tại `http://localhost:9080`.
 
 Xem trạng thái và log của các bước khởi tạo bằng các lệnh sau.
 
@@ -410,9 +430,14 @@ minh API, inventory, payment và khả năng chạy lại seed trên các schema
 
 Reset project demo sẽ xóa toàn bộ dữ liệu trong các volume của project đó.
 
-Chỉ thực hiện khi chắc chắn project này có thể bị xóa.
+Sau khi xác nhận dữ liệu cần giữ đã được sao lưu hoặc project có thể xóa, chạy:
 
-Không sử dụng lệnh reset trên project đang chứa dữ liệu cần giữ lại.
+```bash
+bash scripts/demo-compose.sh down --volumes --remove-orphans
+bash scripts/demo-compose.sh
+```
+
+Giữ cùng `-p` ở cả hai lệnh nếu đang dùng tên project riêng.
 
 ## **6. Payment và Notification E2E trên Docker Compose**
 
@@ -424,34 +449,19 @@ Suite này sử dụng các thành phần thật:
 - PostgreSQL.
 - Mailpit.
 
-Khởi động stack riêng với đúng project name và host port mà test mặc định sử\
-dụng.
-
-Đảm bảo các cổng `13300` và `18026` đang trống:
-
-```
-CORE_DB_PORT=15432 CORE_API_PORT=13300 MAILPIT_PORT=18026 \
-PAYMENT_PORT=3001 BOOKING_HOLD_RATE_LIMIT=100 \
-docker compose -p csc13008-w405-integration up -d --build \
-  core-api payment-service notification-service mailpit
-```
-
-Sau đó chạy:
-
-```
+```bash
+bash scripts/create-demo-env.sh
+bash scripts/integration-compose.sh
 npm run test:e2e:compose-integration
+bash scripts/integration-compose.sh down --remove-orphans
 ```
 
-Docker Compose tự khởi động PostgreSQL và các migration/seed dependency của\
-những service liên quan.
-
-Test gửi webhook trực tiếp vào Payment Service trong project:
-
-```
-csc13008-w405-integration
-```
-
-Không thay đổi project name nếu chưa cập nhật cấu hình test tương ứng.
+Bộ test dùng project `csc13008-w405-integration` và một IPN giả lập cục bộ.
+Nếu đổi tên project bằng `-p`, đặt `W405_COMPOSE_PROJECT` cho Playwright theo
+cùng tên. Khi đổi cổng trong root `.env`, truyền cùng cổng cho Playwright bằng
+biến môi trường shell `W405_CORE_API_PORT`, `W405_PAYMENT_PORT` và
+`W405_MAILPIT_PORT` tương ứng. Với endpoint khác, dùng `W405_API_BASE`,
+`W405_PAYMENT_BASE` và `W405_MAILPIT_BASE`.
 
 ## **7. Chức năng chính**
 
