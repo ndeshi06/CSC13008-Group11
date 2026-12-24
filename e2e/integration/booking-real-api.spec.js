@@ -114,6 +114,24 @@ async function seedStaffFixtures() {
   });
 }
 
+async function withShowtimeInCheckInWindow(showtimeId, run) {
+  const original = await testDb("showtimes")
+    .where({ id: showtimeId })
+    .first("status", "starts_at", "ends_at");
+  const startsAt = new Date(Date.now() - 60_000);
+  await testDb("showtimes").where({ id: showtimeId }).update({
+    status: "started",
+    starts_at: startsAt,
+    ends_at: new Date(startsAt.getTime() + 105 * 60_000),
+  });
+
+  try {
+    return await run();
+  } finally {
+    await testDb("showtimes").where({ id: showtimeId }).update(original);
+  }
+}
+
 async function loginAsStaff(page) {
   await page.goto("/auth/login");
 
@@ -451,40 +469,45 @@ test.describe("Real Core API + PostgreSQL Integration E2E (no business API mocks
     await seedStaffFixtures();
 
     const ticketId = demoId(6060);
+    const booking = await testDb("bookings")
+      .where({ id: demoId(4006) })
+      .first("showtime_id");
 
     const qrPayload = createTicketQrPayload(
       ticketId,
       INTEGRATION_QR_SECRET,
     );
 
-    await loginAsStaff(page);
-    await submitQr(page, qrPayload);
+    await withShowtimeInCheckInWindow(booking.showtime_id, async () => {
+      await loginAsStaff(page);
+      await submitQr(page, qrPayload);
 
-    await expect(
-      page.locator('[role="status"]'),
-    ).toContainText(/check-in thành công/i);
+      await expect(
+        page.locator('[role="status"]'),
+      ).toContainText(/check-in thành công/i);
 
-    const checkedInTicket = await testDb("tickets")
-      .where({ id: ticketId })
-      .first();
+      const checkedInTicket = await testDb("tickets")
+        .where({ id: ticketId })
+        .first();
 
-    expect(checkedInTicket).toBeTruthy();
-    expect(checkedInTicket.checked_in_at).toBeTruthy();
-    expect(checkedInTicket.checked_in_by).toBeTruthy();
+      expect(checkedInTicket).toBeTruthy();
+      expect(checkedInTicket.checked_in_at).toBeTruthy();
+      expect(checkedInTicket.checked_in_by).toBeTruthy();
 
-    const originalCheckedInAt = checkedInTicket.checked_in_at;
+      const originalCheckedInAt = checkedInTicket.checked_in_at;
 
-    await submitQr(page, qrPayload);
+      await submitQr(page, qrPayload);
 
-    await expect(
-      page.getByRole("alert"),
-    ).toBeVisible();
+      await expect(
+        page.getByRole("alert"),
+      ).toBeVisible();
 
-    const reusedTicket = await testDb("tickets")
-      .where({ id: ticketId })
-      .first();
+      const reusedTicket = await testDb("tickets")
+        .where({ id: ticketId })
+        .first();
 
-    expect(reusedTicket.checked_in_at).toEqual(originalCheckedInAt);
+      expect(reusedTicket.checked_in_at).toEqual(originalCheckedInAt);
+    });
   });
 
   test("Staff UI rejects an invalid QR payload", async ({ page }) => {
