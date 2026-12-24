@@ -423,6 +423,7 @@ describe('admin and cinema operations route coverage', () => {
     const current = {
       id: ticketId, booking_id: showtimeId, seat_id: 'e529f57f-afc2-49a2-9952-9408d42f8a99',
       checked_in_at: null, booking_status: 'confirmed', seat_row: 'A', seat_number: 1,
+      showtime_status: 'on_sale', showtime_starts_at: new Date(Date.now() + 5 * 60_000),
     };
     const { api, token, db } = await setup({ role: 'staff', assignedCinema: cinemaId, queries: {
       'tickets as t': [{ firstValue: current }],
@@ -437,6 +438,45 @@ describe('admin and cinema operations route coverage', () => {
     expect(response.body).toMatchObject({ id: ticketId, seat: 'A1', qrPayload: expect.any(String) });
     expect(response.body.checkedInAt).toBeTruthy();
     expect(db.transaction).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['too early', new Date(Date.now() + 31 * 60_000), 'on_sale'],
+    ['too late', new Date(Date.now() - 16 * 60_000), 'started'],
+  ])('rejects check-in when it is %s', async (_label, startsAt, showtimeStatus) => {
+    const { api, token, calls } = await setup({ role: 'staff', assignedCinema: cinemaId, queries: {
+      'tickets as t': [{ firstValue: {
+        id: resourceId, booking_id: showtimeId, seat_id: 'e529f57f-afc2-49a2-9952-9408d42f8a99',
+        checked_in_at: null, booking_status: 'confirmed', showtime_status: showtimeStatus,
+        showtime_starts_at: startsAt, seat_row: 'A', seat_number: 1,
+      } }],
+      checkin_idempotency_keys: [{ firstValue: null }],
+    } });
+    const response = await api.post('/api/v1/staff/tickets/check-in').set(auth(token))
+      .set('Idempotency-Key', '091e9f18-5970-4c8b-8a77-fec677ae5e1d')
+      .send({ qrPayload: createTicketQrPayload(resourceId, qrSecret) });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('CHECKIN_WINDOW_CLOSED');
+    expect(calls.some(({ table }) => table === 'tickets')).toBe(false);
+  });
+
+  it.each(['cancelled', 'completed', 'draft'])('rejects check-in for a %s showtime', async (showtimeStatus) => {
+    const { api, token, calls } = await setup({ role: 'staff', assignedCinema: cinemaId, queries: {
+      'tickets as t': [{ firstValue: {
+        id: resourceId, booking_id: showtimeId, seat_id: 'e529f57f-afc2-49a2-9952-9408d42f8a99',
+        checked_in_at: null, booking_status: 'confirmed', showtime_status: showtimeStatus,
+        showtime_starts_at: new Date(), seat_row: 'A', seat_number: 1,
+      } }],
+      checkin_idempotency_keys: [{ firstValue: null }],
+    } });
+    const response = await api.post('/api/v1/staff/tickets/check-in').set(auth(token))
+      .set('Idempotency-Key', '091e9f18-5970-4c8b-8a77-fec677ae5e1d')
+      .send({ qrPayload: createTicketQrPayload(resourceId, qrSecret) });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SHOWTIME_NOT_ACTIVE');
+    expect(calls.some(({ table }) => table === 'tickets')).toBe(false);
   });
 
   it('summarizes scoped revenue, ticket count and occupancy using local calendar dates', async () => {

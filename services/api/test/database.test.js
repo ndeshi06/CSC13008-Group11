@@ -341,6 +341,12 @@ async function checkBookingApi(t, db, databaseUrl) {
   }), 403, 'FORBIDDEN');
 
   await t.test('limits staff attendee and check-in access to the assigned cinema', async () => {
+    const checkInStart = new Date();
+    await db('showtimes').where({ id: ownedBooking.showtimeId }).update({
+      status: 'started',
+      starts_at: checkInStart,
+      ends_at: new Date(checkInStart.getTime() + 105 * 60_000),
+    });
     const { rows: [screening] } = await db.raw(`
       select st.id as showtime_id, r.cinema_id
       from showtimes st join rooms r on r.id = st.room_id

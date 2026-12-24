@@ -9,6 +9,8 @@ import { ManagementError, mapDatabaseError } from './errors.js';
 import { verifyTicketQrPayload } from './ticket-security.js';
 
 const bookingStatuses = new Set(['held', 'pending_payment', 'confirmed', 'cancelled', 'expired']);
+const checkInEarlyWindowMs = 30 * 60_000;
+const checkInLateWindowMs = 15 * 60_000;
 function fail(res, status, code, message, details) {
   return res.status(status).json({ error: { code, message, details }, requestId: res.locals.requestId });
 }
@@ -348,7 +350,11 @@ export function registerOperationsRoutes(api, {
           .where('t.id', verified.ticketId)
           .where('t.qr_payload_hash', verified.hash);
         const scoped = scopeToCinema(ticketQuery, req.user, { column: 'r.cinema_id' });
-        const current = await scoped.clone().forUpdate().first('t.*', 'b.status as booking_status', 'st.id as showtime_id', 's.row_label as seat_row', 's.seat_number');
+        const current = await scoped.clone().forUpdate().first(
+          't.*', 'b.status as booking_status', 'st.id as showtime_id',
+          'st.status as showtime_status', 'st.starts_at as showtime_starts_at',
+          's.row_label as seat_row', 's.seat_number',
+        );
         if (!current) throw new ManagementError(404, 'NOT_FOUND', 'Ticket not found.');
 
         const replay = await trx('checkin_idempotency_keys').where({ key_hash: keyHash }).forUpdate().first();
@@ -361,6 +367,15 @@ export function registerOperationsRoutes(api, {
         if (current.booking_status !== 'confirmed') throw new ManagementError(409, 'TICKET_NOT_VALID', 'Ticket is not confirmed.');
         if (current.checked_in_at) throw new ManagementError(409, 'TICKET_ALREADY_USED', 'Ticket has already been checked in.');
         const checkedInAt = new Date();
+        if (!['on_sale', 'started'].includes(current.showtime_status)) {
+          throw new ManagementError(409, 'SHOWTIME_NOT_ACTIVE', 'Ticket check-in is unavailable for this showtime.');
+        }
+        const showtimeStartsAt = new Date(current.showtime_starts_at).getTime();
+        const checkInOpensAt = showtimeStartsAt - checkInEarlyWindowMs;
+        const checkInClosesAt = showtimeStartsAt + checkInLateWindowMs;
+        if (checkedInAt.getTime() < checkInOpensAt || checkedInAt.getTime() > checkInClosesAt) {
+          throw new ManagementError(409, 'CHECKIN_WINDOW_CLOSED', 'Ticket check-in is allowed from 30 minutes before until 15 minutes after the showtime starts.');
+        }
         await trx('tickets').where({ id: current.id }).update({ checked_in_at: checkedInAt, checked_in_by: req.user.id });
         await trx('checkin_idempotency_keys').insert({
           key_hash: keyHash,
