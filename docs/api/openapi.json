@@ -2872,7 +2872,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "staff/manager/admin, enforce scopeToCinema. Transaction chỉ check-in một lần; request mới cho vé đã dùng trả 409 TICKET_ALREADY_USED; replay cùng idempotency key trả kết quả cũ.",
+        "description": "staff/manager/admin, enforce scopeToCinema. Chỉ check-in khi booking confirmed, suất đang on_sale/started và trong khoảng từ 30 phút trước đến 15 phút sau startsAt; suất draft/cancelled/completed bị từ chối. Trả 409 CHECKIN_WINDOW_CLOSED hoặc SHOWTIME_NOT_ACTIVE khi ngoài điều kiện; vé đã dùng trả 409 TICKET_ALREADY_USED. Transaction chỉ check-in một lần; replay cùng idempotency key trả kết quả cũ.",
         "requestBody": {
           "required": true,
           "content": {

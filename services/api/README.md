@@ -12,6 +12,8 @@ Express 5 service for catalog, accounts, booking, checkout, payment confirmation
 
 Showtimes opened for sale automatically move from `on_sale` to `started` at `starts_at`, then to `completed` at `ends_at`. The Core API checks due transitions every five seconds and once at startup; managers do not need to start or finish showtimes manually.
 
+Staff check-in is available from 30 minutes before `starts_at` through 15 minutes after it. Tickets must be confirmed and the showtime must be `on_sale` or `started`; cancelled, completed, or draft showtimes are rejected.
+
 Full request/response schemas are in [Core OpenAPI](../../docs/api/openapi.json). Database tables and constraints are in [ERD](../../docs/database-erd.md).
 
 ## Database and configuration

@@ -174,6 +174,13 @@ test('full demo dataset is complete and preserves changes made through the API',
   assert.equal(payment.body.status, 'succeeded');
   const ticket = (await api.get(`/api/v1/bookings/${bookingId}/tickets`)
     .set('Authorization', customer).expect(200)).body.data[0];
+  // Keep this API-flow fixture inside the production check-in window.
+  const checkInStartsAt = new Date();
+  await db('showtimes').where({ id: example.showtimeId }).update({
+    status: 'started',
+    starts_at: checkInStartsAt,
+    ends_at: new Date(checkInStartsAt.getTime() + 105 * 60_000),
+  });
   await api.post('/api/v1/staff/tickets/check-in').set('Authorization', staff)
     .set('Idempotency-Key', randomUUID()).send({ qrPayload: ticket.qrPayload }).expect(200);
   await api.post('/api/v1/staff/tickets/check-in').set('Authorization', staff)

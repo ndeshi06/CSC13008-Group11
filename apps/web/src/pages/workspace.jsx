@@ -471,7 +471,10 @@ function Reports({ page }) {
 function CheckIn({ page }) {
   const [qrPayload, setQrPayload] = useState(""); const [result, setResult] = useState(null); const [error, setError] = useState("");
   const mutation = useMutation({ mutationFn: () => apiMutation("/staff/tickets/check-in", { body: { qrPayload }, headers: { "Idempotency-Key": generateIdempotencyKey() } }),
-    onSuccess: setResult, onError: (e) => setError(e.message) });
+    onSuccess: setResult, onError: (e) => setError({
+      CHECKIN_WINDOW_CLOSED: "Chỉ có thể soát vé từ 30 phút trước đến 15 phút sau giờ bắt đầu.",
+      SHOWTIME_NOT_ACTIVE: "Suất chiếu đã hủy hoặc kết thúc, không thể soát vé.",
+    }[e.code] ?? e.message) });
   return <section className="container auth-page"><div className="page-heading"><p className="eyebrow">CINEMA / SOÁT VÉ</p><h1>{page.title}</h1><p>{page.feature}</p></div><form className="auth-form" onSubmit={(event) => { event.preventDefault(); setError(""); setResult(null); mutation.mutate(); }}><label htmlFor="ticket-qr">Mã QR vé</label><textarea id="ticket-qr" rows="3" required value={qrPayload} onChange={(e) => setQrPayload(e.target.value)} /><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Đang xác thực…" : "Xác thực và check-in"}</Button>{error && <p role="alert" className="form-error">{error}</p>}{result && <p role="status" className="form-success">Check-in thành công · ghế {result.seat}</p>}</form></section>;
 }
 
