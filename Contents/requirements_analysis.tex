@@ -3,207 +3,68 @@
 
 \section{Tổng quan bài toán}
 
-Trong hoạt động kinh doanh rạp chiếu phim, quá trình bán vé liên quan đến nhiều đối tượng và nghiệp vụ có mối quan hệ chặt chẽ với nhau. Khách hàng cần lựa chọn suất chiếu và vị trí ghế phù hợp, trong khi rạp phải đồng thời quản lý lịch chiếu, tình trạng phòng chiếu, số lượng vé và thông tin giao dịch. Nếu các hoạt động này được xử lý rời rạc, việc cập nhật dữ liệu có thể thiếu nhất quán, đặc biệt khi nhiều khách hàng cùng đặt vé cho một suất chiếu.
-
-Một vấn đề quan trọng của nghiệp vụ đặt vé là khả năng phát sinh xung đột khi nhiều người cùng lựa chọn một ghế. Trạng thái ghế có thể thay đổi trong khoảng thời gian người dùng thực hiện đặt vé, do đó hệ thống cần có cơ chế kiểm tra và kiểm soát việc giữ ghế để hạn chế tình trạng đặt trùng. Bên cạnh đó, quá trình thanh toán phải được liên kết chặt chẽ với đơn đặt vé nhằm bảo đảm vé chỉ được phát hành khi giao dịch hợp lệ.
-
-Ở góc độ vận hành, rạp chiếu phim cần phân chia trách nhiệm giữa nhân viên, quản lý và quản trị viên. Mỗi nhóm có phạm vi công việc khác nhau, vì vậy hệ thống cần kiểm soát quyền truy cập tương ứng, đồng thời bảo đảm dữ liệu của từng rạp được quản lý đúng phạm vi.
-
-Từ những vấn đề trên, nhóm xác định hệ thống Cinema Ticket Booking System cần giải quyết ba yêu cầu nghiệp vụ trọng tâm: hỗ trợ quá trình đặt vé trực tuyến, bảo đảm tính nhất quán của dữ liệu trong quá trình giao dịch và hỗ trợ quản lý hoạt động rạp theo từng vai trò người dùng.
+Hệ thống bán vé xem phim cần hỗ trợ quản lý phim, suất chiếu, ghế, đặt vé và thanh toán. Các vấn đề chính gồm kiểm soát đặt ghế đồng thời, xác nhận giao dịch trước khi phát hành vé và phân quyền vận hành theo vai trò.
 
 \section{Phân tích đối tượng sử dụng}
 
-Các đối tượng sử dụng được xác định dựa trên trách nhiệm và phạm vi tham gia vào hoạt động của hệ thống. Việc phân chia này không chỉ phục vụ tổ chức giao diện mà còn là cơ sở để xác định quyền truy cập và giới hạn thao tác đối với dữ liệu.
+Hệ thống gồm năm nhóm người dùng:
 
 \begin{itemize}[leftmargin=1.5cm]
-    \item \textbf{Guest (Khách vãng lai):} Đại diện cho nhóm người dùng chưa đăng nhập hoặc chưa có tài khoản. Nhóm đối tượng này cần được tiếp cận các nghiệp vụ đặt vé cơ bản mà không phải trải qua quy trình đăng ký bắt buộc. Điều này giúp giảm rào cản khi sử dụng hệ thống, đồng thời đặt ra yêu cầu phải có phương thức xác minh thông tin đặt vé phù hợp.
-
-    \item \textbf{Customer (Khách hàng):} Là người dùng đã có tài khoản và có nhu cầu sử dụng hệ thống thường xuyên. So với khách vãng lai, khách hàng cần có khả năng quản lý thông tin cá nhân và theo dõi các giao dịch của mình. Việc gắn hoạt động đặt vé với tài khoản giúp hệ thống quản lý lịch sử sử dụng và hỗ trợ người dùng tra cứu thông tin thuận tiện hơn.
-
-    \item \textbf{Staff (Nhân viên):} Là nhóm trực tiếp tham gia vận hành tại rạp, đặc biệt trong quá trình kiểm soát vé. Nhân viên cần được cung cấp thông tin đủ để xác minh quyền sử dụng vé, nhưng không cần quyền truy cập vào các nghiệp vụ quản trị hoặc dữ liệu ngoài phạm vi công việc được giao.
-
-    \item \textbf{Manager (Quản lý rạp):} Là nhóm chịu trách nhiệm theo dõi hoạt động kinh doanh và vận hành của một hoặc nhiều rạp được phân công. Nhu cầu của nhóm này tập trung vào khả năng giám sát suất chiếu, tình hình đặt vé và các chỉ số hoạt động. Do phạm vi quản lý có thể khác nhau, hệ thống cần giới hạn dữ liệu mà mỗi quản lý được phép truy cập.
-
-    \item \textbf{Admin (Quản trị viên):} Là nhóm chịu trách nhiệm quản lý dữ liệu và cấu hình chung của toàn hệ thống. Khác với quản lý rạp, quản trị viên cần có phạm vi thao tác rộng hơn để duy trì dữ liệu nền và kiểm soát hoạt động của các thành phần trong hệ thống. Vì vậy, quyền quản trị cần được tách biệt với quyền sử dụng nghiệp vụ thông thường.
+    \item \textbf{Guest:} Tra cứu phim, lịch chiếu và đặt vé cơ bản.
+    \item \textbf{Customer:} Đặt vé, quản lý thông tin cá nhân và lịch sử giao dịch.
+    \item \textbf{Staff:} Kiểm tra, xác nhận vé tại rạp.
+    \item \textbf{Manager:} Quản lý hoạt động tại rạp được phân công.
+    \item \textbf{Admin:} Quản trị dữ liệu và cấu hình toàn hệ thống.
 \end{itemize}
 
-Từ sự khác biệt giữa các nhóm đối tượng, nhóm lựa chọn cách tiếp cận phân quyền theo vai trò kết hợp với phạm vi dữ liệu được giao. Cách tiếp cận này giúp hạn chế việc người dùng thực hiện thao tác vượt quá trách nhiệm, đồng thời hỗ trợ quản lý tập trung trong môi trường có nhiều rạp chiếu phim.
+Hệ thống phân quyền theo vai trò và phạm vi dữ liệu, giới hạn thao tác theo trách nhiệm người dùng.
 
 \section{Phân tích quy trình nghiệp vụ}
 
 \subsection{Quy trình đặt vé trực tuyến}
 
-Quy trình đặt vé trực tuyến bắt đầu từ việc khách hàng lựa chọn suất chiếu và tìm vị trí ghế phù hợp. Đây là nghiệp vụ có tính tương tác cao vì trạng thái ghế không cố định trong suốt quá trình người dùng thao tác. Một ghế có thể được nhiều người quan tâm tại cùng thời điểm, nhưng chỉ một yêu cầu hợp lệ được phép giữ ghế thành công.
-
-Do đó, hệ thống không thể chỉ dựa vào trạng thái ghế hiển thị trên giao diện để xác định khả năng đặt vé. Trạng thái cần được kiểm tra lại tại phía máy chủ khi tiếp nhận yêu cầu. Ngoài ra, việc giữ ghế cần có thời hạn nhằm tránh trường hợp người dùng lựa chọn ghế nhưng không tiếp tục thanh toán, khiến ghế bị chiếm giữ không cần thiết.
-
-Sau khi giữ ghế thành công, thông tin đặt vé cần được duy trì nhất quán trong suốt quá trình chuyển sang thanh toán. Nếu thời gian giữ ghế kết thúc trước khi giao dịch được xác nhận, hệ thống phải xử lý trạng thái đơn phù hợp để tránh phát hành vé cho những vị trí không còn được bảo đảm.
-
-Như vậy, yêu cầu quan trọng của quy trình này là kiểm soát đồng thời việc lựa chọn ghế, thời hạn giữ ghế và trạng thái đơn đặt vé. Đây cũng là cơ sở để nhóm áp dụng các cơ chế kiểm tra dữ liệu ở phía máy chủ và xử lý giao dịch nhất quán.
+Khách hàng chọn suất chiếu và ghế. Core API kiểm tra trạng thái ghế tại máy chủ, giữ ghế trong thời hạn quy định và cập nhật đơn khi hết hạn. Cơ chế này hạn chế tình trạng đặt trùng và chiếm dụng ghế.
 
 \subsection{Quy trình thanh toán và phát hành vé}
 
-Thanh toán là bước chuyển tiếp giữa việc tạo đơn đặt vé và xác nhận quyền sử dụng vé của khách hàng. Hai hoạt động này có quan hệ phụ thuộc: một đơn đặt vé chỉ được xác nhận khi hệ thống nhận được kết quả thanh toán hợp lệ.
-
-Trong quá trình tích hợp với dịch vụ thanh toán bên ngoài, hệ thống cần xem thông báo giao dịch là dữ liệu đầu vào cần được xác minh trước khi cập nhật trạng thái đơn. Không thể mặc định mọi thông báo nhận được đều hợp lệ, bởi thông báo có thể sai thông tin, đến không đúng thứ tự hoặc được gửi lại nhiều lần.
-
-Vì vậy, nhóm xác định cần có sự phân tách trách nhiệm giữa thành phần quản lý nghiệp vụ đặt vé và thành phần xử lý thanh toán. Thành phần thanh toán tiếp nhận, xác minh kết quả giao dịch; thành phần quản lý đặt vé chịu trách nhiệm cập nhật trạng thái đơn và quyết định việc phát hành vé. Cách tổ chức này giúp giảm sự phụ thuộc trực tiếp giữa các nghiệp vụ và hỗ trợ kiểm soát tính nhất quán của dữ liệu.
-
-Sau khi giao dịch được xác nhận thành công, vé điện tử được phát hành và thông tin vé được chuyển đến khách hàng thông qua dịch vụ thông báo. Việc tách riêng hoạt động gửi thông báo giúp quá trình phát hành vé không phải phụ thuộc hoàn toàn vào khả năng gửi email tại cùng thời điểm.
+Payment Service xác minh giao dịch và gửi kết quả về Core API. Hệ thống kiểm tra thông tin, xử lý thông báo lặp hoặc sai thứ tự trước khi cập nhật đơn. Vé điện tử chỉ được phát hành sau khi thanh toán hợp lệ và được gửi qua Notification Service.
 
 \subsection{Quy trình quản lý và kiểm soát vé}
 
-Sau khi vé được phát hành, rạp cần xác minh tính hợp lệ của vé khi khách hàng đến sử dụng dịch vụ. Mã QR đóng vai trò là phương tiện tra cứu thông tin vé, giúp nhân viên thực hiện kiểm tra mà không cần đối chiếu thủ công toàn bộ thông tin đặt chỗ.
-
-Tuy nhiên, việc xác minh không chỉ dừng lại ở việc kiểm tra mã có tồn tại. Hệ thống còn cần xem xét trạng thái hiện tại của vé và lịch sử sử dụng để tránh trường hợp một vé được sử dụng nhiều lần. Vì vậy, thao tác kiểm tra và ghi nhận khách vào rạp cần được xử lý theo cách bảo đảm trạng thái vé được cập nhật nhất quán.
-
-Bên cạnh nghiệp vụ kiểm soát vé, hoạt động vận hành còn đòi hỏi sự phối hợp giữa nhân viên và quản lý rạp. Nhân viên tập trung vào công việc tại điểm kiểm soát, trong khi quản lý cần thông tin tổng hợp để theo dõi hoạt động của rạp. Sự phân chia này giúp mỗi nhóm tiếp cận đúng dữ liệu cần thiết mà không làm mở rộng quyền truy cập ngoài trách nhiệm được giao.
+Staff sử dụng mã QR để tra cứu, xác minh trạng thái và kiểm tra lịch sử sử dụng vé, hạn chế việc sử dụng vé nhiều lần. Manager theo dõi hoạt động rạp trong phạm vi được phân công.
 
 \section{Phân tích các yêu cầu hệ thống}
 
 \subsection{Phân tích yêu cầu chức năng}
 
-Từ các quy trình nghiệp vụ đã phân tích, nhóm xác định các yêu cầu chức năng cần được tổ chức thành những nhóm có mối quan hệ rõ ràng thay vì triển khai như các thao tác độc lập.
+Các chức năng được chia thành ba nhóm:
 
-Thứ nhất, nhóm nghiệp vụ dành cho khách hàng cần hình thành một quy trình xuyên suốt từ tra cứu thông tin đến hoàn tất đặt vé. Các bước lựa chọn suất chiếu, giữ ghế, thanh toán và nhận vé có sự phụ thuộc lẫn nhau. Vì vậy, dữ liệu giữa các bước cần được liên kết thông qua đơn đặt vé và trạng thái xử lý tương ứng.
-
-Thứ hai, nhóm nghiệp vụ vận hành rạp cần hỗ trợ hoạt động kiểm soát vé và theo dõi tình hình kinh doanh. Những thao tác này phụ thuộc vào dữ liệu được tạo ra trong quá trình đặt vé và thanh toán. Do đó, hệ thống cần bảo đảm thông tin vé, suất chiếu và trạng thái giao dịch có thể được khai thác nhất quán cho mục đích vận hành.
-
-Thứ ba, nhóm nghiệp vụ quản trị cần duy trì dữ liệu nền phục vụ toàn bộ hệ thống. Các thông tin như rạp, phòng chiếu, phim, suất chiếu và chính sách giá có mối quan hệ với dữ liệu đặt vé. Việc thay đổi dữ liệu quản trị cần được kiểm soát để tránh ảnh hưởng không mong muốn đến các giao dịch đang hoặc đã được thực hiện.
-
-Các chức năng cụ thể và phạm vi thao tác của từng vai trò được trình bày trong phần đặc tả yêu cầu tại Chương 3. Trong phạm vi phân tích, nhóm tập trung vào mối liên hệ giữa các nhóm nghiệp vụ và những điều kiện cần bảo đảm khi các nhóm này phối hợp với nhau.
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Khách hàng:} Tra cứu phim, chọn ghế, giữ ghế, đặt vé, thanh toán và nhận vé.
+    \item \textbf{Vận hành:} Kiểm tra vé và theo dõi hoạt động rạp.
+    \item \textbf{Quản trị:} Quản lý phim, rạp, phòng chiếu, suất chiếu và tài khoản.
+\end{itemize}
 
 \subsection{Phân tích yêu cầu phi chức năng}
 
-Bên cạnh việc đáp ứng nghiệp vụ, hệ thống cần bảo đảm một số thuộc tính chất lượng để có thể hoạt động ổn định và phù hợp với môi trường sử dụng thực tế.
+Hệ thống cần đáp ứng các yêu cầu:
 
 \begin{itemize}[leftmargin=1.5cm]
-    \item \textbf{Bảo mật và kiểm soát truy cập:} Hệ thống xử lý thông tin tài khoản, dữ liệu đặt vé và giao dịch thanh toán. Vì vậy, việc xác thực danh tính và phân quyền theo vai trò là cần thiết. Đặc biệt, dữ liệu quản lý theo từng rạp cần được giới hạn theo phạm vi được phân công, tránh việc người dùng truy cập thông tin không thuộc trách nhiệm của mình.
-
-    \item \textbf{Tính toàn vẹn dữ liệu:} Nghiệp vụ đặt vé có thể phát sinh nhiều yêu cầu đồng thời đối với cùng một ghế. Hệ thống cần kiểm tra trạng thái ở phía máy chủ và sử dụng cơ chế xử lý giao dịch phù hợp để hạn chế xung đột. Ngoài ra, các yêu cầu thanh toán được gửi lặp không được làm phát sinh nhiều lần việc xác nhận đơn hoặc phát hành vé.
-
-    \item \textbf{Hiệu năng:} Các thao tác tra cứu phim, suất chiếu và tình trạng ghế cần có thời gian phản hồi phù hợp để không làm gián đoạn trải nghiệm đặt vé. Đối với các danh sách có số lượng bản ghi lớn, việc tổ chức truy vấn và phân trang cần được xem xét nhằm hạn chế tải dữ liệu không cần thiết.
-
-    \item \textbf{Tính sẵn sàng và khả năng phục hồi:} Hệ thống gồm nhiều thành phần đảm nhiệm các trách nhiệm khác nhau. Khi một thành phần gặp sự cố, hệ thống cần có khả năng phát hiện trạng thái bất thường và hạn chế ảnh hưởng lan truyền đến các thành phần còn lại. Các cơ chế kiểm tra tình trạng hoạt động và xử lý lỗi cần được xem xét ngay từ giai đoạn thiết kế.
-
-    \item \textbf{Khả năng bảo trì:} Việc phân chia trách nhiệm giữa các thành phần giúp mã nguồn dễ kiểm soát và thay đổi hơn. Các giao tiếp giữa những thành phần cần có quy ước rõ ràng để việc điều chỉnh một nghiệp vụ không làm phát sinh quá nhiều thay đổi ở những phần không liên quan.
-
-    \item \textbf{Khả năng mở rộng:} Hệ thống cần có cấu trúc cho phép bổ sung hoặc điều chỉnh nghiệp vụ khi quy mô hoạt động tăng lên. Việc phân tách các thành phần theo trách nhiệm và duy trì giao diện giao tiếp ổn định là cơ sở để phát triển từng phần mà không phải thay đổi toàn bộ hệ thống.
-
-    \item \textbf{Khả năng sử dụng:} Quy trình đặt vé gồm nhiều bước và có những trạng thái chuyển tiếp như giữ ghế, chờ thanh toán hoặc xác nhận giao dịch. Giao diện cần thể hiện rõ trạng thái hiện tại và phản hồi phù hợp khi thao tác thành công hoặc thất bại, giúp người dùng hiểu được tiến trình thực hiện.
+    \item \textbf{Bảo mật:} Xác thực, phân quyền và giới hạn truy cập dữ liệu.
+    \item \textbf{Toàn vẹn dữ liệu:} Kiểm soát đặt ghế đồng thời và giao dịch lặp.
+    \item \textbf{Hiệu năng:} Tối ưu tra cứu và truy vấn dữ liệu.
+    \item \textbf{Sẵn sàng:} Phát hiện, xử lý sự cố và hạn chế ảnh hưởng lan truyền.
+    \item \textbf{Bảo trì:} Phân chia trách nhiệm và chuẩn hóa giao tiếp.
+    \item \textbf{Mở rộng:} Cho phép bổ sung nghiệp vụ và phát triển từng thành phần.
+    \item \textbf{Dễ sử dụng:} Hiển thị rõ trạng thái đặt vé, giữ ghế và thanh toán.
 \end{itemize}
-
-Các yêu cầu phi chức năng trên ảnh hưởng trực tiếp đến việc lựa chọn kiến trúc, tổ chức dữ liệu, thiết kế API và phương thức giao tiếp giữa các thành phần. Đây là những tiêu chí được sử dụng làm cơ sở trong quá trình thiết kế và triển khai hệ thống ở các chương tiếp theo.
 
 \section{Sơ đồ Use Case tổng quan}
 
-Sơ đồ Use Case tổng quan được sử dụng để khái quát phạm vi tương tác giữa các nhóm người dùng và hệ thống. Thay vì mô tả chi tiết từng thao tác, sơ đồ tập trung thể hiện những nghiệp vụ chính mà mỗi tác nhân tham gia, qua đó làm rõ sự phân chia trách nhiệm giữa nhóm khách hàng, nhân viên, quản lý và quản trị viên.
-
-
+Sơ đồ~\ref{fig:use-case-overview} thể hiện các nghiệp vụ chính và quan hệ giữa năm nhóm tác nhân với hệ thống.
 \begin{figure}[H]
-    \centering
-    \resizebox{\textwidth}{!}{%
-    \begin{tikzpicture}[
-        font=\small,
-        actor/.style={
-            draw,
-            rounded rectangle,
-            minimum width=2cm,
-            minimum height=0.8cm,
-            align=center
-        },
-        usecase/.style={
-            draw,
-            ellipse,
-            minimum width=4.4cm,
-            minimum height=0.85cm,
-            align=center
-        },
-        association/.style={draw, thick}
-    ]
-
-    \draw[thick] (0,0) rectangle (17.2,10);
-    \node[font=\bfseries] at (8.6,9.65)
-        {Cinema Ticket Booking System};
-
-    \node[actor] (guest) at (-4.0,7.0) {Guest};
-    \node[actor] (customer) at (-4.0,3.3) {Customer};
-
-    \node[actor] (admin) at (19.7,7.8) {Admin};
-    \node[actor] (manager) at (19.7,5.1) {Manager};
-    \node[actor] (staff) at (19.7,1.9) {Staff};
-
-    \node[usecase] (uc01) at (4.2,8.2)
-        {UC01 -- Tìm kiếm phim};
-
-    \node[usecase] (uc02) at (4.6,6.9)
-        {UC02 -- Tra cứu suất chiếu};
-
-    \node[usecase] (uc03) at (4.4,5.6)
-        {UC03 -- Đặt vé trực tuyến};
-
-    \node[usecase] (uc04) at (5.2,4.3)
-        {UC04 -- Thanh toán và nhận vé};
-
-    \node[usecase] (uc05) at (3.6,3.0)
-        {UC05 -- Tra cứu vé};
-
-    \node[usecase] (uc06) at (4.5,1.3)
-        {UC06 -- Quản lý tài khoản};
-
-    \node[usecase, minimum width=5.5cm] (uc09) at (12.7,7.8)
-        {UC09 -- Quản trị hệ thống};
-
-    \node[usecase, minimum width=5.5cm] (uc08) at (12.7,5.1)
-        {UC08 -- Quản lý hoạt động rạp};
-
-    \node[usecase, minimum width=5.5cm] (uc07) at (12.7,1.9)
-        {UC07 -- Kiểm tra vé};
-
-    \coordinate (guestHub) at (-2.5,7.0);
-
-    \draw[association] (guest.east) -- (guestHub);
-
-    \foreach \id/\y in {
-        uc01/8.2,
-        uc02/6.9,
-        uc03/5.6,
-        uc04/4.3,
-        uc05/3.0
-    } {
-        \draw[association] (guestHub) -- ($(\id.west)+(0,0.18)$);
-    }
-
-    \coordinate (customerHub) at (-2.5,3.5);
-
-    \draw[association] (customer.east) -- (customerHub);
-
-    \foreach \id/\y in {
-        uc01/8.2,
-        uc02/6.9,
-        uc03/5.6,
-        uc04/4.3,
-        uc05/3.0,
-        uc06/3.0
-    } {
-        \draw[association] (customerHub) -- ($(\id.west)+(0,-0.18)$);
-    }
-
-    \draw[association] (admin.west) -- (uc09.east);
-    \draw[association] (manager.west) -- (uc08.east);
-    \draw[association] (staff.west) -- (uc07.east);
-
-    \end{tikzpicture}%
-    }
-    \caption{Sơ đồ Use Case tổng quan của hệ thống}
-    \label{fig:use-case-overview}
+	\centering
+	\makebox[\textwidth][c]{\includegraphics[width=1.2\textwidth]{images/uc.png}}
+	\caption{Sơ đồ Use Case tổng quan}
+	\label{fig:use-case-overview}
 \end{figure}
-
-
-Từ sơ đồ có thể thấy hệ thống có hai nhóm tương tác chính. Nhóm thứ nhất tập trung vào hoạt động đặt vé và sử dụng dịch vụ của khách hàng. Nhóm thứ hai phục vụ công tác vận hành và quản trị, trong đó quyền thao tác được phân chia theo trách nhiệm của từng vai trò. Sự phân chia này là cơ sở để xác định các ranh giới nghiệp vụ và tổ chức cơ chế phân quyền trong thiết kế hệ thống.
-
-\section{Tổng kết}
-
-Qua quá trình phân tích, nhóm xác định những vấn đề cốt lõi của hệ thống nằm ở sự phối hợp giữa quy trình đặt vé, xử lý thanh toán, phát hành vé và hoạt động quản lý tại rạp. Trong đó, tính nhất quán của dữ liệu ghế và giao dịch, khả năng kiểm soát quyền truy cập và sự phân chia trách nhiệm giữa các thành phần là những yếu tố cần được ưu tiên.
-
-Kết quả phân tích là cơ sở để nhóm xây dựng kiến trúc phần mềm, thiết kế cơ sở dữ liệu, xác định ranh giới giữa các dịch vụ và triển khai các API tương ứng. Các yêu cầu chi tiết được trình bày trong phần đặc tả, còn những giải pháp kỹ thuật nhằm đáp ứng các yêu cầu này sẽ được phân tích ở các chương tiếp theo.
