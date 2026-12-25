@@ -1,1 +1,134 @@
 \chapter{Giới thiệu}
+
+\section{Bối cảnh và lý do chọn đề tài}
+
+Sự phát triển của Internet và các nền tảng dịch vụ trực tuyến đã
+thay đổi cách người dùng tiếp cận các dịch vụ giải trí. Đối với
+lĩnh vực điện ảnh, khách hàng ngày càng có nhu cầu tìm kiếm phim,
+xem lịch chiếu, lựa chọn vị trí ghế và thanh toán vé trực tuyến
+thay vì phải thực hiện toàn bộ quy trình trực tiếp tại rạp.
+
+Một hệ thống đặt vé trực tuyến cần giải quyết nhiều nghiệp vụ
+khác nhau. Ngoài việc hiển thị thông tin phim và lịch chiếu,
+hệ thống phải quản lý tình trạng ghế theo từng suất, xử lý các
+yêu cầu đặt vé đồng thời, kiểm soát thời hạn giữ ghế, xác nhận
+thanh toán và phát hành vé điện tử. Những nghiệp vụ này đòi hỏi
+dữ liệu phải được quản lý nhất quán và các thao tác quan trọng
+phải được kiểm soát chặt chẽ.
+
+Xuất phát từ nhu cầu trên, nhóm lựa chọn đề tài xây dựng hệ thống
+đặt vé xem phim trực tuyến nhằm áp dụng kiến thức về phát triển
+ứng dụng web, thiết kế API, cơ sở dữ liệu và kiến trúc phần mềm
+vào một sản phẩm có quy trình nghiệp vụ thực tế.
+
+\section{Mục tiêu đề tài}
+
+Mục tiêu tổng quát là xây dựng một hệ thống web hỗ trợ khách hàng
+đặt vé xem phim trực tuyến, đồng thời cung cấp các chức năng
+quản lý và vận hành dành cho nhân viên rạp.
+
+Các mục tiêu cụ thể:
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Xây dựng giao diện cho phép tìm kiếm phim, xem thông tin
+    chi tiết và tra cứu lịch chiếu.
+
+    \item Hỗ trợ lựa chọn ghế, giữ ghế tạm thời, chọn combo và
+    tạo đơn đặt vé.
+
+    \item Tích hợp quy trình thanh toán thông qua SePay Sandbox
+    và xử lý kết quả giao dịch.
+
+    \item Phát hành vé điện tử có mã QR sau khi thanh toán được
+    xác nhận.
+
+    \item Cung cấp chức năng quản lý phim, rạp, phòng chiếu,
+    suất chiếu và tài khoản theo quyền hạn.
+
+    \item Hỗ trợ nhân viên kiểm tra và xác nhận vé tại rạp.
+
+    \item Xây dựng hệ thống có khả năng kiểm soát truy cập,
+    bảo đảm tính nhất quán dữ liệu và hỗ trợ kiểm thử các
+    nghiệp vụ quan trọng.
+\end{itemize}
+
+\section{Phạm vi đề tài}
+
+Trong phạm vi đồ án, hệ thống tập trung vào các nhóm chức năng:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.2cm}|X|}
+\hline
+\rowcolor{headerblue}
+\textbf{Nhóm chức năng} & \textbf{Phạm vi triển khai} \\
+\hline
+Quản lý phim &
+Quản lý thông tin phim, thể loại, trạng thái và nội dung hiển thị. \\
+\hline
+Quản lý lịch chiếu &
+Quản lý rạp, phòng chiếu, sơ đồ ghế và suất chiếu. \\
+\hline
+Đặt vé &
+Tìm suất chiếu, chọn ghế, giữ ghế, chọn combo và tạo đơn đặt vé. \\
+\hline
+Thanh toán &
+Tạo phiên thanh toán, tiếp nhận kết quả giao dịch và cập nhật trạng thái đơn. \\
+\hline
+Vé điện tử &
+Phát hành vé có mã QR và hỗ trợ kiểm tra vé tại rạp. \\
+\hline
+Quản trị và vận hành &
+Quản lý dữ liệu, tài khoản và các nghiệp vụ theo vai trò được cấp. \\
+\hline
+\end{tabularx}
+\caption{Phạm vi chức năng của hệ thống}
+\end{table}
+
+Hệ thống được triển khai trong môi trường phục vụ mục đích học
+tập và trình diễn. Thanh toán được tích hợp thông qua môi trường
+SePay Sandbox, không được xem là hệ thống xử lý giao dịch tài
+chính thực tế.
+
+\section{Đối tượng sử dụng}
+
+Hệ thống phân chia người dùng thành các vai trò chính:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3cm}|X|}
+\hline
+\rowcolor{headerblue}
+\textbf{Vai trò} & \textbf{Mô tả} \\
+\hline
+Guest &
+Người chưa đăng nhập, có thể tìm kiếm phim, xem lịch chiếu
+và thực hiện quy trình đặt vé dành cho khách vãng lai. \\
+\hline
+Customer &
+Khách hàng có tài khoản, có thể đặt vé, quản lý thông tin
+cá nhân và tra cứu lịch sử đặt vé. \\
+\hline
+Staff &
+Nhân viên thực hiện các nghiệp vụ vận hành tại rạp,
+bao gồm kiểm tra và xác nhận vé điện tử. \\
+\hline
+Manager &
+Quản lý các hoạt động thuộc phạm vi rạp được phân công. \\
+\hline
+Admin &
+Quản trị dữ liệu và tài khoản trên phạm vi toàn hệ thống. \\
+\hline
+\end{tabularx}
+\caption{Các vai trò sử dụng hệ thống}
+\end{table}
+
+\section{Bố cục báo cáo}
+
+Báo cáo trình bày quá trình phân tích, thiết kế và triển khai
+hệ thống đặt vé xem phim trực tuyến. Nội dung được tổ chức
+thành các chương, bao gồm giới thiệu, phân tích yêu cầu,
+thiết kế API và cơ sở dữ liệu, kiến trúc Front-end, mô tả
+chức năng, bảo mật, kiểm thử và quy trình làm việc nhóm.

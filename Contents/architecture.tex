@@ -1,1 +1,435 @@
+
 \chapter{Kiến trúc phần mềm}
+\label{chap:architecture}
+
+\section{Tổng quan kiến trúc hệ thống}
+
+Hệ thống Cinema Ticket Booking System được tổ chức theo hướng kiến trúc hướng dịch vụ (Service-Oriented Architecture -- SOA). Các nghiệp vụ được phân chia thành những thành phần có trách nhiệm riêng và giao tiếp thông qua các giao diện API được xác định rõ ràng.
+
+Kiến trúc hệ thống gồm ba nhóm thành phần chính: ứng dụng Front-end, Core API và các dịch vụ nghiệp vụ chuyên biệt. Front-end cung cấp giao diện tương tác với người dùng. Core API đảm nhiệm các nghiệp vụ trung tâm như xác thực, quản lý phim, lịch chiếu, ghế và đặt vé. Payment Service phụ trách xử lý thanh toán, trong khi Notification Service tiếp nhận và xử lý các yêu cầu gửi thông báo.
+
+Các thành phần được triển khai bằng Docker Compose. Mỗi dịch vụ có cấu hình chạy và phạm vi dữ liệu riêng, giúp thống nhất môi trường phát triển, kiểm thử và tích hợp.
+
+\subsection{Sơ đồ kiến trúc tổng thể}
+
+Hình~\ref{fig:system-architecture} mô tả các thành phần chính và những luồng giao tiếp quan trọng trong hệ thống.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  component/.style={
+    draw=blue!55!black,
+    fill=blue!5,
+    rounded corners=3pt,
+    line width=0.8pt,
+    align=center,
+    text width=2.5cm,
+    minimum height=1.1cm
+  },
+  service/.style={
+    draw=teal!60!black,
+    fill=teal!7,
+    rounded corners=3pt,
+    line width=0.8pt,
+    align=center,
+    text width=2.5cm,
+    minimum height=1.1cm
+  },
+  database/.style={
+    draw=orange!70!black,
+    fill=orange!9,
+    rounded corners=3pt,
+    line width=0.8pt,
+    align=center,
+    text width=2.5cm,
+    minimum height=0.8cm
+  },
+  external/.style={
+    draw=gray!70,
+    fill=gray!10,
+    rounded corners=3pt,
+    line width=0.8pt,
+    align=center,
+    text width=2.2cm,
+    minimum height=0.9cm
+  },
+  flow/.style={->, >=stealth, thick},
+  internal/.style={->, >=stealth, thick, dashed}
+]
+
+\node[component] (web) at (-1.2,0) {
+  \textbf{Front-end}\\
+  React 19 + Vite\\
+  SPA / CSR
+};
+
+\node[component] (core) at (4.3,0) {
+  \textbf{Core API}\\
+  Node.js + Express 5\\
+  Nghiệp vụ trung tâm
+};
+
+\node[service] (payment) at (9,2.5) {
+  \textbf{Payment Service}\\
+  Express 5\\
+  Xử lý thanh toán
+};
+
+\node[service] (notification) at (9,-2.5) {
+  \textbf{Notification Service}\\
+  Express\\
+  Gửi thông báo
+};
+
+\node[database] (coredb) at (4.3,-2.5) {
+  \textbf{Core Database}\\
+  PostgreSQL
+};
+
+\node[database] (paymentdb) at (9,4.8) {
+  \textbf{Payment Database}\\
+  PostgreSQL
+};
+
+\node[database] (notificationdb) at (9,-4.8) {
+  \textbf{Notification Database}\\
+  PostgreSQL
+};
+
+\node[external] (sepay) at (14.8,2.5) {
+  \textbf{SePay Sandbox}\\
+  Thanh toán thử nghiệm
+};
+
+\node[external] (mailpit) at (13.3,-2.5) {
+  \textbf{Mailpit}\\
+  SMTP thử nghiệm
+};
+
+\draw[flow]
+  (web.east) -- node[midway,above,fill=white,inner sep=2pt]
+  {REST API} (core.west);
+
+\draw[flow]
+  (core.east) to[out=25,in=180]
+  node[pos=0.65,above,sloped,fill=white,inner sep=2pt]
+  {API nội bộ}
+  (payment.west);
+
+\draw[flow]
+  (core.east) to[out=-25,in=180]
+  node[pos=0.65,below,sloped,fill=white,inner sep=2pt]
+  {API nội bộ}
+  (notification.west);
+
+\draw[internal]
+  (payment.south west)
+  to[out=240,in=0,looseness=1.15]
+  node[pos=0.5,below,sloped,fill=white,inner sep=2pt]
+  {Webhook}
+  (core.east);
+
+\draw[flow] (core.south) -- (coredb.north);
+\draw[flow] (payment.north) -- (paymentdb.south);
+\draw[flow] (notification.south) -- (notificationdb.north);
+
+\draw[flow]
+  (payment.east) -- node[midway,above,align=center,fill=white,inner sep=2pt]
+  {Giao dịch / IPN}
+  (sepay.west);
+
+\draw[flow]
+  (notification.east) -- node[above]
+  {SMTP}
+  (mailpit.west);
+
+\end{tikzpicture}
+\caption{Kiến trúc tổng thể của hệ thống}
+\label{fig:system-architecture}
+\end{figure}
+
+Front-end gửi các yêu cầu nghiệp vụ đến Core API thông qua REST API. Khi cần xử lý thanh toán hoặc gửi thông báo, Core API giao tiếp với dịch vụ tương ứng. Payment Service tiếp nhận thông tin giao dịch từ SePay Sandbox và gửi kết quả về Core API thông qua webhook. Notification Service xử lý các yêu cầu gửi email và sử dụng máy chủ SMTP để chuyển tiếp thư.
+
+Mỗi dịch vụ sử dụng cơ sở dữ liệu thuộc phạm vi quản lý của mình. Các mũi tên trong sơ đồ thể hiện những luồng giao tiếp chính, không thể hiện toàn bộ các request và response của hệ thống.
+
+\subsection{Các thành phần trong hệ thống}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{3.0cm}|p{3.0cm}|X|}
+\hline
+\rowcolor{headerblue}
+\textbf{Thành phần} & \textbf{Công nghệ} & \textbf{Trách nhiệm chính} \\
+\hline
+Front-end
+& React 19, Vite
+& Hiển thị giao diện, quản lý trạng thái phía client, định tuyến và gửi yêu cầu đến Core API. \\
+\hline
+Core API
+& Node.js, Express 5
+& Xác thực, phân quyền, quản lý phim, suất chiếu, ghế, đặt vé và điều phối các dịch vụ nghiệp vụ. \\
+\hline
+Payment Service
+& Node.js, Express 5, SePay SDK
+& Tạo và quản lý phiên thanh toán, tiếp nhận thông báo giao dịch, xử lý trạng thái thanh toán và gửi kết quả về Core API. \\
+\hline
+Notification Service
+& Node.js, Express, Nodemailer
+& Tiếp nhận yêu cầu thông báo, lưu trạng thái xử lý và gửi email theo các mẫu được hỗ trợ. \\
+\hline
+Core Database
+& PostgreSQL 17
+& Lưu trữ dữ liệu người dùng, phim, rạp, phòng chiếu, suất chiếu, ghế, đơn đặt vé và vé điện tử. \\
+\hline
+Payment Database
+& PostgreSQL 17
+& Lưu trữ phiên thanh toán, dữ liệu giao dịch và trạng thái xử lý thanh toán. \\
+\hline
+Notification Database
+& PostgreSQL 17
+& Lưu trữ yêu cầu gửi thông báo, dữ liệu sự kiện và trạng thái xử lý email. \\
+\hline
+\end{tabularx}
+\caption{Các thành phần và công nghệ sử dụng}
+\label{tab:architecture-components}
+\end{table}
+
+\section{Kiến trúc hướng dịch vụ (SOA)}
+
+\subsection{Khái niệm và cách áp dụng}
+
+Service-Oriented Architecture (SOA) là cách tổ chức phần mềm thành các dịch vụ có trách nhiệm nghiệp vụ tương đối độc lập. Mỗi dịch vụ cung cấp chức năng thông qua giao diện giao tiếp được xác định rõ, cho phép các thành phần khác sử dụng mà không cần phụ thuộc trực tiếp vào cách triển khai bên trong.
+
+Trong đồ án, nhóm áp dụng tư tưởng SOA bằng cách phân chia những nghiệp vụ có đặc điểm xử lý khác nhau thành các dịch vụ riêng:
+
+\begin{itemize}[leftmargin=1.5cm]
+  \item \textbf{Core API:} giữ vai trò trung tâm, quản lý nghiệp vụ đặt vé, xác thực, phân quyền và điều phối các thao tác giữa những thành phần khác.
+  \item \textbf{Payment Service:} xử lý các tác vụ thanh toán, quản lý phiên thanh toán, làm việc với SePay Sandbox và gửi kết quả giao dịch về Core API.
+  \item \textbf{Notification Service:} tiếp nhận yêu cầu gửi email, quản lý trạng thái xử lý và thực hiện gửi thông báo liên quan đến tài khoản, đơn đặt vé và vé điện tử.
+\end{itemize}
+
+Các dịch vụ giao tiếp qua HTTP API và sử dụng dữ liệu JSON. Những request nội bộ được bảo vệ bằng thông tin xác thực giữa các dịch vụ. Đối với kết quả thanh toán, Payment Service gửi webhook về Core API để hệ thống xác minh và cập nhật trạng thái nghiệp vụ.
+
+\subsection{Lý do lựa chọn SOA}
+
+Nhóm lựa chọn hướng tổ chức này dựa trên những đặc điểm của hệ thống:
+
+\begin{enumerate}[leftmargin=1.5cm]
+  \item \textbf{Phân tách trách nhiệm nghiệp vụ:} thanh toán và gửi thông báo có quy trình xử lý khác với nghiệp vụ đặt vé. Việc tách riêng giúp mỗi thành phần tập trung vào một nhóm nhiệm vụ cụ thể.
+
+  \item \textbf{Giảm phụ thuộc giữa các thành phần:} Core API không cần trực tiếp triển khai toàn bộ chi tiết giao tiếp với cổng thanh toán hoặc máy chủ email. Các thao tác này được thực hiện thông qua API của dịch vụ tương ứng.
+
+  \item \textbf{Dễ bảo trì và kiểm thử:} từng dịch vụ có thể được kiểm thử riêng. Ngoài ra, nhóm có thể thực hiện kiểm thử tích hợp để xác minh quá trình giao tiếp và phối hợp giữa các dịch vụ.
+
+  \item \textbf{Hỗ trợ mở rộng:} khi nhu cầu xử lý thanh toán hoặc gửi thông báo tăng lên, nhóm có thể xem xét mở rộng thành phần tương ứng mà không phải thay đổi toàn bộ ứng dụng.
+
+  \item \textbf{Phù hợp với phạm vi đồ án:} số lượng dịch vụ được giữ ở mức vừa phải, đủ để thể hiện cách phân chia nghiệp vụ nhưng không làm tăng quá nhiều độ phức tạp khi triển khai và vận hành.
+\end{enumerate}
+
+\subsection{Ưu điểm và hạn chế}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{3.0cm}|X|}
+\hline
+\rowcolor{headerblue}
+\textbf{Khía cạnh} & \textbf{Đánh giá trong hệ thống} \\
+\hline
+Ưu điểm
+& Các nghiệp vụ được phân chia rõ ràng; từng dịch vụ có thể được kiểm thử riêng; giảm sự phụ thuộc trực tiếp giữa Core API với các chức năng thanh toán và thông báo. \\
+\hline
+Khả năng mở rộng
+& Có thể xem xét mở rộng riêng Payment Service hoặc Notification Service theo nhu cầu xử lý. \\
+\hline
+Độ phức tạp giao tiếp
+& Việc giao tiếp qua mạng phát sinh độ trễ và có thể gặp lỗi kết nối, timeout hoặc dịch vụ đích không khả dụng. \\
+\hline
+Tính nhất quán dữ liệu
+& Dữ liệu nằm ở nhiều cơ sở dữ liệu nên cần cơ chế xác nhận, webhook, idempotency và xử lý lại để hạn chế trạng thái không đồng bộ. \\
+\hline
+Vận hành
+& Cần quản lý cấu hình, biến môi trường, health check và nhật ký cho nhiều dịch vụ thay vì một ứng dụng duy nhất. \\
+\hline
+\end{tabularx}
+\caption{Đánh giá việc áp dụng SOA}
+\label{tab:soa-evaluation}
+\end{table}
+
+\section{Cơ chế giao tiếp giữa các dịch vụ}
+
+\subsection{Giao tiếp giữa Front-end và Core API}
+
+Front-end được xây dựng theo mô hình Single-Page Application (SPA). Trình duyệt tải tài nguyên giao diện và thực hiện kết xuất các thành phần React ở phía client. Khi cần dữ liệu nghiệp vụ, ứng dụng gửi request đến các endpoint REST của Core API dưới tiền tố \texttt{/api/v1}.
+
+Dữ liệu trao đổi chủ yếu sử dụng định dạng JSON. Đối với những chức năng yêu cầu xác thực, ứng dụng gửi access token thông qua header Authorization. Core API thực hiện kiểm tra token và quyền truy cập trước khi xử lý yêu cầu.
+
+Vite được sử dụng trong quá trình phát triển và đóng gói ứng dụng. Khi triển khai bằng Docker Compose, Front-end được build thành các tài nguyên tĩnh và phục vụ thông qua web server Nginx.
+
+\subsection{Giao tiếp giữa Core API và Payment Service}
+
+Khi khách hàng thực hiện thanh toán, Core API yêu cầu Payment Service tạo phiên thanh toán tương ứng với đơn đặt vé. Request nội bộ chứa thông tin cần thiết như mã phiên, mã đơn đặt vé, số tiền và thời hạn thanh toán.
+
+Payment Service kiểm tra thông tin request, xác thực dịch vụ gọi đến và sử dụng cơ sở dữ liệu riêng để quản lý phiên thanh toán. Dịch vụ phối hợp với SePay Sandbox để mô phỏng quá trình giao dịch.
+
+SePay gửi thông báo giao dịch (IPN) đến endpoint webhook của Payment Service. Dịch vụ kiểm tra secret xác thực của IPN trước khi xử lý nội dung thông báo. Sau khi xác định kết quả giao dịch, Payment Service gửi webhook về Core API.
+
+Core API tiếp nhận và xác minh webhook trước khi cập nhật trạng thái đơn đặt vé. Các bước phát hành vé chỉ được thực hiện khi kết quả thanh toán đáp ứng điều kiện nghiệp vụ.
+
+Cách tổ chức này giúp tách biệt quá trình xử lý giao dịch với dữ liệu đặt vé, đồng thời hạn chế việc phát hành vé dựa trên kết quả thanh toán chưa được xác minh.
+
+\subsection{Giao tiếp giữa Core API và Notification Service}
+
+Core API gửi yêu cầu đến Notification Service khi phát sinh các sự kiện cần thông báo, chẳng hạn như xác nhận đặt vé, hủy đặt vé, xác thực email hoặc khôi phục mật khẩu.
+
+Notification Service tiếp nhận request thông qua endpoint nội bộ, kiểm tra thông tin xác thực và tính hợp lệ của dữ liệu. Mỗi yêu cầu được gắn với một mã sự kiện (eventId) và khóa idempotency tương ứng. Dịch vụ sử dụng mã này để nhận diện yêu cầu đã được tiếp nhận, hạn chế việc tạo nhiều bản ghi thông báo cho cùng một sự kiện.
+
+Các yêu cầu hợp lệ được lưu vào cơ sở dữ liệu Notification. Worker của dịch vụ thực hiện xử lý những yêu cầu đang chờ, sử dụng Nodemailer để gửi email qua máy chủ SMTP và cập nhật trạng thái xử lý. Khi gặp lỗi tạm thời, dịch vụ có thể thực hiện lại theo cơ chế xử lý được triển khai.
+
+Trong môi trường phát triển và kiểm thử, nhóm sử dụng Mailpit để tiếp nhận email thử nghiệm thay vì gửi trực tiếp đến hộp thư thật. Cách triển khai này giúp kiểm tra nội dung email và thông tin vé mà không ảnh hưởng đến người nhận bên ngoài.
+
+\subsection{Bảo vệ giao tiếp nội bộ}
+
+Các API nội bộ không được thiết kế để sử dụng công khai từ trình duyệt. Việc giao tiếp giữa Core API và các dịch vụ sử dụng API Key kết hợp token xác thực nội bộ có chữ ký số nhằm xác minh nguồn gửi và phạm vi quyền thực hiện request.
+
+Đối với webhook thanh toán, hệ thống sử dụng secret xác thực riêng để kiểm tra tính hợp lệ của thông điệp nhận được. Payment Service cũng kiểm tra secret của thông báo IPN từ SePay trước khi xử lý dữ liệu giao dịch.
+
+Các thông tin nhạy cảm như khóa ký, API Key, webhook secret và thông tin kết nối cơ sở dữ liệu được cấu hình thông qua biến môi trường thay vì ghi trực tiếp vào mã nguồn.
+
+\section{Tổ chức cơ sở dữ liệu theo dịch vụ}
+
+Hệ thống sử dụng PostgreSQL và phân chia cơ sở dữ liệu theo phạm vi trách nhiệm của từng dịch vụ.
+
+\begin{itemize}[leftmargin=1.5cm]
+  \item \textbf{Core Database:} lưu trữ dữ liệu nghiệp vụ chính như tài khoản, phim, rạp, phòng chiếu, suất chiếu, ghế, đơn đặt vé và vé điện tử.
+  \item \textbf{Payment Database:} lưu trữ thông tin phiên thanh toán, dữ liệu giao dịch và trạng thái xử lý của Payment Service.
+  \item \textbf{Notification Database:} lưu trữ yêu cầu gửi thông báo, mã sự kiện và trạng thái xử lý email của Notification Service.
+\end{itemize}
+
+Mỗi dịch vụ kết nối đến cơ sở dữ liệu thuộc phạm vi quản lý của mình. Việc phân chia này giúp giới hạn trách nhiệm truy cập dữ liệu và giảm sự phụ thuộc trực tiếp giữa các dịch vụ.
+
+Do dữ liệu được quản lý ở nhiều nơi, hệ thống không dựa vào một transaction duy nhất bao trùm toàn bộ quy trình đặt vé và thanh toán. Thay vào đó, các dịch vụ trao đổi kết quả thông qua API, webhook và cơ chế idempotency. Những cơ chế này hỗ trợ hạn chế xử lý trùng lặp và duy trì trạng thái nghiệp vụ phù hợp khi xảy ra lỗi giao tiếp hoặc lỗi tạm thời.
+
+\section{So sánh CSR và SSR}
+
+\subsection{Khái niệm}
+
+Client-Side Rendering (CSR) là phương pháp kết xuất giao diện chủ yếu ở phía trình duyệt. Server cung cấp tài nguyên HTML ban đầu cùng JavaScript, sau đó ứng dụng JavaScript khởi tạo và kết xuất nội dung giao diện.
+
+Server-Side Rendering (SSR) là phương pháp trong đó server tạo HTML chứa nội dung trang trước khi gửi về trình duyệt. Trình duyệt có thể hiển thị nội dung HTML ban đầu trước khi JavaScript hoàn tất quá trình khởi tạo và hydration.
+
+Hai phương pháp có những đặc điểm khác nhau về cách phân phối nội dung và phân bổ công việc giữa server với trình duyệt.
+
+\subsection{So sánh đặc điểm}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{2.7cm}|X|X|}
+\hline
+\rowcolor{headerblue}
+\textbf{Tiêu chí} & \textbf{CSR} & \textbf{SSR} \\
+\hline
+Nơi kết xuất
+& Chủ yếu tại trình duyệt.
+& HTML được tạo tại server trước khi gửi đến trình duyệt. \\
+\hline
+HTML ban đầu
+& Thường chứa cấu trúc ứng dụng và các tài nguyên cần thiết để khởi tạo JavaScript.
+& Có thể chứa nội dung trang đã được kết xuất từ server. \\
+\hline
+Phân bổ xử lý
+& Chuyển phần lớn công việc kết xuất giao diện sang trình duyệt.
+& Server đảm nhiệm thêm công việc tạo HTML cho từng request hoặc dữ liệu tương ứng. \\
+\hline
+Tương tác sau khi tải
+& Phù hợp với ứng dụng có nhiều tương tác và trạng thái phía client.
+& Sau khi hydration hoàn tất, trang có thể hỗ trợ tương tác như ứng dụng client-side. \\
+\hline
+Yêu cầu triển khai
+& Có thể triển khai tài nguyên tĩnh qua web server hoặc CDN.
+& Cần môi trường thực thi SSR và cơ chế xử lý request phía server. \\
+\hline
+SEO
+& Cần chú ý nội dung được kết xuất bằng JavaScript và khả năng thu thập dữ liệu của công cụ tìm kiếm.
+& Có thể cung cấp HTML chứa nội dung ngay từ phản hồi ban đầu, thuận lợi cho một số trường hợp lập chỉ mục. \\
+\hline
+Độ phức tạp
+& Kiến trúc triển khai tương đối đơn giản.
+& Cần quản lý quá trình kết xuất phía server, hydration và dữ liệu theo request. \\
+\hline
+\end{tabularx}
+\caption{So sánh đặc điểm CSR và SSR}
+\label{tab:csr-ssr-comparison}
+\end{table}
+
+\subsection{Phương pháp kết xuất được sử dụng trong đồ án}
+
+Ứng dụng Front-end của nhóm sử dụng React 19 và Vite, khởi tạo bằng hàm \texttt{createRoot} trong file \texttt{apps/web/src/main.jsx}. Cấu hình này cho thấy ứng dụng đang sử dụng CSR, không triển khai SSR.
+
+Các trang được quản lý bằng React Router. Dữ liệu nghiệp vụ được lấy từ Core API thông qua các request HTTP. TanStack Query hỗ trợ quản lý dữ liệu phía client, trong khi React Context được sử dụng để quản lý trạng thái xác thực và phiên đặt vé.
+
+Việc lựa chọn CSR phù hợp với phạm vi đồ án vì hệ thống có nhiều thao tác tương tác như chọn ghế, cập nhật combo, theo dõi trạng thái đơn và thực hiện thanh toán. Front-end cũng có thể được build thành tài nguyên tĩnh và triển khai qua Nginx, giúp đơn giản hóa quá trình đóng gói và triển khai bằng Docker Compose.
+
+\subsection{Số liệu đo hiệu năng hiện có}
+
+Nhóm sử dụng Lighthouse để đánh giá hiệu năng giao diện trang chủ trong môi trường desktop. Kết quả đo CSR hiện có được tổng hợp trong Bảng~\ref{tab:csr-ssr-metrics}.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|p{3.2cm}|X|X|}
+\hline
+\rowcolor{headerblue}
+\textbf{Chỉ số} & \textbf{CSR -- Kết quả hiện có} & \textbf{SSR -- Kết quả đo} \\
+\hline
+Lighthouse Performance
+& 80/100
+& Chưa triển khai, chưa đo \\
+\hline
+First Contentful Paint (FCP)
+& 0,3 giây
+& Chưa đo \\
+\hline
+Largest Contentful Paint (LCP)
+& 1,8 giây
+& Chưa đo \\
+\hline
+Total Blocking Time (TBT)
+& 0 ms
+& Chưa đo \\
+\hline
+Cumulative Layout Shift (CLS)
+& 0,243
+& Chưa đo \\
+\hline
+Dung lượng bundle trang chủ
+& 172,7 KB gzip
+& Không có số liệu tương ứng \\
+\hline
+\end{tabularx}
+\caption{Số liệu CSR hiện có và tình trạng đo SSR}
+\label{tab:csr-ssr-metrics}
+\end{table}
+
+Kết quả CSR được lấy từ phép đo Lighthouse desktop đã trình bày trong chương Kiểm thử và hiệu năng. Phép đo được thực hiện trên máy local sử dụng CPU Intel Core i5-10300H với 8 CPU logic, Chrome phiên bản 158, kích thước hiển thị 1350 $\times$ 940, RTT mô phỏng 40 ms, băng thông 10.240 Kbps và CPU slowdown 1$\times$.
+
+Dung lượng bundle trang chủ đạt 172,7 KB (168,7 KiB) sau gzip. Số liệu được tính trên tổng dung lượng các tệp JavaScript và CSS thực tế được tải khi truy cập trang chủ, không tính trùng các tệp.
+
+Hiện tại, hệ thống chưa có phiên bản SSR tương đương để thực hiện phép đo đối chứng. Vì vậy, nhóm chưa đưa ra kết luận định lượng rằng CSR nhanh hơn hay chậm hơn SSR. Các số liệu SSR cần được đo trên cùng trang, cùng dữ liệu, cùng thiết bị và cùng cấu hình mạng trước khi có thể so sánh công bằng.
+
+Từ góc độ kiến trúc, nhóm lựa chọn CSR vì phù hợp với cách tổ chức SPA hiện tại, hỗ trợ tốt các tương tác đặt vé và cho phép triển khai Front-end dưới dạng tài nguyên tĩnh. Nếu trong tương lai hệ thống cần cải thiện khả năng hiển thị nội dung ban đầu hoặc tối ưu SEO cho các trang phim, nhóm có thể xem xét bổ sung SSR hoặc cơ chế kết xuất kết hợp.
+
+\section{Tổng kết}
+
+Hệ thống sử dụng kiến trúc hướng dịch vụ để phân chia các nghiệp vụ chính thành Core API, Payment Service và Notification Service. Các thành phần giao tiếp thông qua API, sử dụng cơ chế xác thực nội bộ và quản lý dữ liệu theo phạm vi trách nhiệm riêng.
+
+Payment Service đảm nhiệm quá trình xử lý phiên thanh toán và tiếp nhận thông báo giao dịch từ SePay Sandbox. Notification Service tiếp nhận yêu cầu thông báo, lưu trạng thái xử lý và thực hiện gửi email thông qua SMTP. Các cơ chế xác thực, idempotency và xử lý lại góp phần hạn chế lỗi trong quá trình phối hợp giữa các dịch vụ.
+
+Front-end được triển khai theo mô hình React SPA sử dụng CSR. Cách tổ chức này phù hợp với các thao tác tương tác của quy trình đặt vé và giúp đơn giản hóa việc đóng gói, triển khai. Qua quá trình phân tích, nhóm nhận thấy SOA mang lại lợi ích về phân tách trách nhiệm và bảo trì, đồng thời cũng đặt ra yêu cầu về kiểm soát giao tiếp, xử lý lỗi và đồng bộ trạng thái giữa các dịch vụ.
