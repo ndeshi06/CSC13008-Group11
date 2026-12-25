@@ -13,6 +13,7 @@ const customerRouteModules = {
   movies: () => import("../pages/movies"),
   "movies/:movieId": () => import("../pages/movie-detail"),
   showtimes: () => import("../pages/showtimes"),
+  cinemas: () => import("../pages/cinemas"),
   "booking/:showtimeId/seats": () => import("../pages/booking-seats"),
   "booking/:showtimeId/combos": () => import("../pages/booking-combos"),
   "booking/:showtimeId/checkout": () => import("../pages/booking-checkout"),
