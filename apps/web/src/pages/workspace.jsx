@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useLocation, useMatches } from "react-router";
+import { useLocation, useMatches, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, UsersRound } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { AdminCinemas } from "../components/workspace/admin-cinemas";
 import { apiGet, apiMutation, generateIdempotencyKey } from "../lib/api";
 import { useAuth } from "../state/auth-context";
 
@@ -78,7 +79,7 @@ const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeSty
 
 function editableRecord(item, pageKey) {
   if (pageKey === "users") return { role: item.role, cinemaId: item.cinemaId, isActive: item.isActive };
-  return Object.fromEntries(Object.entries(item).filter(([key]) => key !== "id" && key !== "genres"));
+  return Object.fromEntries(Object.entries(item).filter(([key]) => key !== "id" && key !== "genres" && key !== "roomCount"));
 }
 
 function RecordDetails({ item, pageKey, choices }) {
@@ -256,6 +257,8 @@ function JsonRecords({ pageKey, page, endpoint, canEdit = true, editSuffix = "",
   const { user } = useAuth();
   const scope = privateScope(user);
   const config = resources[pageKey];
+  const [searchParams, setSearchParams] = useSearchParams();
+  const cinemaFilterId = pageKey === "rooms" ? (searchParams.get("cinemaId") ?? "") : "";
   const cinemaOptionsQuery = useQuery({
     queryKey: ["workspace", ...scope, "choice-cinemas"],
     queryFn: ({ signal }) => apiGet("/admin/cinemas", { params: { page: 1, pageSize: 100 }, signal, authenticated: true }),
@@ -271,9 +274,30 @@ function JsonRecords({ pageKey, page, endpoint, canEdit = true, editSuffix = "",
     genres: genreOptionsQuery.data?.data.map((item) => ({ value: item.id, label: item.name })),
   };
   const [pageNumber, setPageNumber] = useState(1);
-  const list = useQuery({ queryKey: ["workspace", ...scope, endpoint, pageNumber], queryFn: ({ signal }) => apiGet(endpoint, { params: { page: pageNumber, pageSize: 20 }, signal, authenticated: true }) });
+  const list = useQuery({
+    queryKey: ["workspace", ...scope, endpoint, pageNumber, cinemaFilterId ? "filtered" : "paged"],
+    queryFn: ({ signal }) => apiGet(endpoint, {
+      params: { page: cinemaFilterId ? 1 : pageNumber, pageSize: cinemaFilterId ? 100 : 20 },
+      signal,
+      authenticated: true,
+    }),
+  });
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState(null);
+  const visibleItems = list.data?.data
+    ? (cinemaFilterId
+      ? list.data.data.filter((item) => item.cinemaId?.toLowerCase() === cinemaFilterId.toLowerCase())
+      : list.data.data)
+    : [];
+  const createInitial = pageKey === "rooms" && cinemaFilterId
+    ? { ...config.sample, cinemaId: cinemaFilterId }
+    : config?.sample;
+  function updateCinemaFilter(nextCinemaId) {
+    setPageNumber(1);
+    setSelected(null);
+    if (nextCinemaId) setSearchParams({ cinemaId: nextCinemaId });
+    else setSearchParams({});
+  }
   const mutation = useMutation({
     mutationFn: ({ id, data, method }) => apiMutation(id ? `${endpoint}/${id}${id && editSuffix && method === "PATCH" ? editSuffix : ""}` : endpoint, { method, body: data }),
     onSuccess: () => { setNotice("Đã lưu thay đổi."); setSelected(null); return client.invalidateQueries({ queryKey: ["workspace", ...scope, endpoint] }); },
@@ -296,20 +320,29 @@ function JsonRecords({ pageKey, page, endpoint, canEdit = true, editSuffix = "",
     {pageKey && config && <div className="page-heading"><p className="eyebrow">CINEMA / QUẢN TRỊ</p><h1>{page.title}</h1><p>{page.feature}</p></div>}
     {!config && <div className="page-heading"><p className="eyebrow">CINEMA / VẬN HÀNH</p><h1>{page.title}</h1><p>{page.feature}</p></div>}
     {notice && <p role="status" className="workspace-notice">{notice}</p>}
-    {canEdit && config && allowCreate && <details className="workspace-create"><summary>Thêm {config.title.toLocaleLowerCase("vi-VN")}</summary><ResourceEditor key={`${endpoint}-new`} pageKey={pageKey} initial={config.sample} choices={choices} saveLabel="Tạo mới" onSave={(data) => mutation.mutateAsync({ data, method: "POST" })} /></details>}
+    {canEdit && config && allowCreate && <details className="workspace-create"><summary>Thêm {config.title.toLocaleLowerCase("vi-VN")}</summary><ResourceEditor key={`${endpoint}-new-${cinemaFilterId || "all"}`} pageKey={pageKey} initial={createInitial} choices={choices} saveLabel="Tạo mới" onSave={(data) => mutation.mutateAsync({ data, method: "POST" })} /></details>}
+    {pageKey === "rooms" && <div className="workspace-filters room-cinema-filter">
+      <label htmlFor="rooms-filter-cinema">Lọc theo cụm rạp
+        <select id="rooms-filter-cinema" value={cinemaFilterId} onChange={(event) => updateCinemaFilter(event.target.value)}>
+          <option value="">Tất cả cụm rạp</option>
+          {(choices.cinemas ?? []).map((cinema) => <option key={cinema.value} value={cinema.value}>{cinema.label}</option>)}
+        </select>
+      </label>
+      {cinemaFilterId && <Button type="button" variant="outline" onClick={() => updateCinemaFilter("")}>Xem tất cả rạp</Button>}
+    </div>}
     {list.isPending && <p role="status">Đang tải dữ liệu…</p>}
     {list.isError && <p role="alert" className="form-alert">{list.error.message}</p>}
     {list.data && <>
-      <p className="muted">{list.data.pagination.total} mục · trang {list.data.pagination.page}</p>
-      {!list.data.data.length ? <div className="empty-panel"><h2>Chưa có dữ liệu</h2><p>Tạo mục đầu tiên để tiếp tục thiết lập.</p></div> :
-        <div className="workspace-records">{list.data.data.map((item) => <article className="workspace-record" key={item.id}>
+      <p className="muted">{cinemaFilterId ? `${visibleItems.length} phòng thuộc cụm rạp đang chọn` : `${list.data.pagination.total} mục · trang ${list.data.pagination.page}`}</p>
+      {!visibleItems.length ? <div className="empty-panel"><h2>{cinemaFilterId ? "Cụm rạp này chưa có phòng chiếu" : "Chưa có dữ liệu"}</h2><p>{cinemaFilterId ? "Mở \"Thêm phòng chiếu\" để tạo phòng cho cụm rạp này hoặc chọn cụm rạp khác." : "Tạo mục đầu tiên để tiếp tục thiết lập."}</p></div> :
+        <div className="workspace-records">{visibleItems.map((item) => <article className="workspace-record" key={item.id}>
           <div className="workspace-record-head"><h2>{item.name ?? item.title ?? item.bookingCode ?? item.email ?? item.id}</h2><span className="booking-status">{labels[item.status] ?? item.role ?? ""}</span></div>
           <RecordDetails item={item} pageKey={pageKey} choices={choices} />
           {canEdit && config && <div className="workspace-actions"><Button variant="outline" onClick={() => setSelected(selected === item.id ? null : item.id)}>{selected === item.id ? "Đóng sửa" : "Sửa"}</Button>{allowDelete && <Button variant="outline" onClick={() => remove(item.id)}>Xóa</Button>}</div>}
           {selected === item.id && <ResourceEditor key={`${endpoint}-${item.id}`} pageKey={pageKey} initial={editorInitial(item)} choices={choices} onSave={(data) => mutation.mutateAsync({ id: item.id, data, method: "PATCH" })} />}
           {pageKey === "rooms" && selected === item.id && <details><summary>Thay sơ đồ ghế</summary><SeatLayoutEditor roomId={item.id} scope={scope} endpoint={endpoint} client={client} /></details>}
         </article>)}</div>}
-      {list.data.pagination.total > list.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang dữ liệu"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}
+      {!cinemaFilterId && list.data.pagination.total > list.data.pagination.pageSize && <nav className="pagination" aria-label="Phân trang dữ liệu"><Button variant="outline" disabled={pageNumber <= 1} onClick={() => setPageNumber((p) => p - 1)}>Trước</Button><span>Trang {pageNumber} / {Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)}</span><Button variant="outline" disabled={pageNumber >= Math.ceil(list.data.pagination.total / list.data.pagination.pageSize)} onClick={() => setPageNumber((p) => p + 1)}>Sau</Button></nav>}
     </>}
   </section>;
 }
@@ -339,7 +372,7 @@ function Showtimes({ page, role }) {
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState("");
   const mutation = useMutation({ mutationFn: ({ id, data, method }) => apiMutation(id ? `/management/showtimes/${id}${method === "PATCH_STATUS" ? "/status" : ""}` : "/management/showtimes", { method: method === "PATCH_STATUS" ? "PATCH" : method, body: data }),
-    onSuccess: () => { setNotice("Đã cập nhật suất chiếu."); void client.invalidateQueries({ queryKey: ["workspace", ...scope, "showtimes"] }); }, onError: (error) => setNotice(error.message) });
+    onSuccess: () => { setNotice("Đã cập nhật suất chiếu."); void client.invalidateQueries({ queryKey: ["workspace", ...scope, "showtimes"] }); }, onError: (error) => setNotice(error.code === "CINEMA_INACTIVE" ? "Cụm rạp này đang ngừng hoạt động, không thể lập lịch hoặc mở bán suất chiếu." : error.message) });
   const assignedCinema = cinemas.data?.data.find((cinema) => cinema.id.toLowerCase() === user?.cinemaId?.toLowerCase());
   const choices = {
     movies: movies.data?.data.filter((movie) => movie.status !== "ended").map((movie) => ({ value: movie.id, label: movie.title })),
@@ -489,6 +522,7 @@ export function Component() {
   if (pathKey === "showtimes" || manager && pathname === "/manager") return <Showtimes page={page} role={staff ? "staff" : manager ? "manager" : "admin"} />;
   if (pathKey === "reports" || admin && !pathKey) return <Reports page={page} />;
   if (pathKey === "bookings") return <BookingRecords page={page} />;
+  if (pathKey === "cinemas") return <AdminCinemas page={page} />;
   if (pathKey === "users") return <JsonRecords pageKey="users" page={page} endpoint="/admin/users" canEdit={true} editSuffix="/access" allowDelete={false} allowCreate={false} />;
   if (resources[pathKey]) return <JsonRecords pageKey={pathKey} page={page} endpoint={resources[pathKey].endpoint} />;
   return <JsonRecords pageKey={null} page={page} endpoint="/management/bookings" canEdit={false} />;
