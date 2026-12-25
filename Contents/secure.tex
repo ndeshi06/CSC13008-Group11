@@ -17,309 +17,124 @@
 		\dbid{#1}\\\dbid{(#2)}\end{tabular}}
 \newcolumntype{D}{>{\raggedright\arraybackslash}X}
 
-Bảo mật là một trong những vấn đề quan trọng trong quá trình xây dựng hệ thống đặt vé xem phim trực tuyến. Hệ thống không chỉ lưu trữ thông tin tài khoản của người dùng mà còn xử lý nhiều dữ liệu liên quan đến hoạt động đặt vé, thanh toán, thông tin khách hàng và các thao tác quản trị. Nếu những dữ liệu này không được bảo vệ phù hợp, hệ thống có thể gặp phải các vấn đề như truy cập trái phép, giả mạo danh tính, xem hoặc chỉnh sửa dữ liệu của người dùng khác và lạm dụng các API để thực hiện những thao tác không hợp lệ.
 
-Trong phạm vi đồ án, nhóm quan tâm đến việc bảo vệ hệ thống ở nhiều lớp khác nhau, từ quá trình xác thực người dùng, kiểm soát quyền truy cập, kiểm tra dữ liệu đầu vào cho đến bảo vệ giao tiếp giữa các dịch vụ. Các cơ chế bảo mật được xem xét nhằm hạn chế những rủi ro thường gặp trong ứng dụng web có kiến trúc nhiều dịch vụ. Đặc biệt, do hệ thống có nhiều nhóm người dùng với phạm vi quyền hạn khác nhau như khách hàng, nhân viên, quản lý rạp và quản trị viên, việc kiểm tra quyền truy cập cần được thực hiện ở phía máy chủ thay vì chỉ dựa vào giao diện hiển thị trên trình duyệt.
-
-Bên cạnh việc thiết kế các cơ chế bảo vệ, nhóm cũng quan tâm đến khả năng kiểm tra và đánh giá chúng thông qua các trường hợp kiểm thử. Việc kiểm thử giúp xác định hệ thống có xử lý đúng khi nhận dữ liệu không hợp lệ, token không còn hiệu lực hoặc request được gửi từ nguồn không được phép hay không. Các nội dung dưới đây trình bày những vấn đề bảo mật chính mà nhóm đặt ra trong quá trình phát triển hệ thống.
+Hệ thống đặt vé xem phim xử lý nhiều dữ liệu nhạy cảm như tài khoản, đơn đặt vé, thanh toán và thao tác quản trị. Nhóm triển khai bảo mật theo nhiều lớp ở phía máy chủ: xác thực JWT và refresh token, phân quyền theo vai trò kết hợp kiểm tra quyền sở hữu tài nguyên, kiểm tra dữ liệu đầu vào, kiểm soát CORS/CSRF, giới hạn tần suất request, xác thực giao tiếp liên dịch vụ và bảo vệ bí mật cấu hình. Các cơ chế này đều được kiểm chứng bằng kiểm thử tự động và kiểm tra thực tế.
 
 
 \section{Các nội dung cần bảo vệ}
 
 \subsection{Xác thực bằng JSON Web Token (JWT)}
 
-Hệ thống sử dụng JSON Web Token (JWT) để xác thực người dùng khi truy cập các API cần đăng nhập. Sau khi đăng nhập thành công, server cấp access token có thời hạn 15 phút. Token được ký bằng khóa bí mật lấy từ biến môi trường; khóa ký phải có độ dài tối thiểu 32 byte. Phía client chỉ lưu access token trong bộ nhớ, không lưu trực tiếp vào Local Storage hoặc Session Storage.
+Sau khi đăng nhập thành công, server cấp access token (JWT) có thời hạn 15 phút (900 giây), ký bằng khóa bí mật từ biến môi trường có độ dài tối thiểu 32 byte. Phía client chỉ lưu token trong bộ nhớ. Ở mỗi request, server kiểm tra chữ ký, thuật toán, issuer, audience và thời hạn trước khi cho phép truy cập.
 
-Ở mỗi request, server kiểm tra chữ ký, thuật toán ký, issuer, audience và thời hạn của token trước khi cho phép truy cập tài nguyên. Những token hết hạn, sai chữ ký, sai audience hoặc sử dụng thuật toán không hợp lệ đều phải bị từ chối.
+\textbf{Kết quả kiểm thử:} Đạt. Các test trong \path{services/api/test/auth-security.test.js} xác nhận thời hạn cố định 900 giây, từ chối khóa ký dưới 32 byte, token hết hạn, sai khóa ký và sai \texttt{audience}. Kết quả chạy kiểm thử tự động đạt 22/22 test case (\texttt{fail 0}) trong 430,39 ms.
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Gửi request bằng access token hợp lệ và xác nhận API cho phép truy cập.
-	\item Gửi token đã hết hạn để kiểm tra server từ chối xác thực.
-	\item Thay đổi chữ ký hoặc sử dụng khóa ký khác để kiểm tra tính toàn vẹn của token.
-	\item Tạo token có audience không đúng với API và kiểm tra server từ chối.
-	\item Kiểm tra cấu hình khóa ký khi độ dài khóa nhỏ hơn 32 byte.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Các kiểm thử tự động trong \path{auth-security.test.js} xác nhận access token có thời hạn cố định 900 giây (15 phút), từ chối khóa ký ngắn hơn 32 byte, từ chối token hết hạn, token ký bằng khóa khác và token sai \texttt{audience}. Kết quả chạy kiểm thử tự động trên console đạt toàn bộ 22/22 test case (\texttt{fail 0}) trong 430,39 ms.
-
-\textbf{Minh chứng:} Đoạn mã kiểm thử trong \path{services/api/test/auth-security.test.js}:
+\textbf{Minh chứng:} Trích đoạn từ \path{services/api/test/auth-security.test.js}:
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
-describe('access token security', () => {
-  const now = Date.parse('2026-12-18T10:00:00Z');
-  const admin = { id: 'user-1', role: 'admin', cinemaId: null };
+it('issues an access token with the fixed 15 minute lifetime', async () => {
+  const token = await issueAccessToken(admin, { secret, now });
+  const payload = await verifyAccessToken(token, { secret, now });
+  expect(ACCESS_TOKEN_TTL_SECONDS).toBe(900);
+  expect(payload.exp - payload.iat).toBe(900);
+});
 
-  it('issues an access token with the fixed 15 minute lifetime', async () => {
-    const token = await issueAccessToken(admin, { secret, now });
-    const payload = await verifyAccessToken(token, { secret, now });
-    expect(ACCESS_TOKEN_TTL_SECONDS).toBe(900);
-    expect(payload.exp - payload.iat).toBe(900);
-  });
+it('requires a signing key of at least 32 bytes', async () => {
+  await expect(issueAccessToken(admin, { secret: 'short', now }))
+    .rejects.toThrow(/32 bytes/);
+});
 
-  it('requires a signing key of at least 32 bytes', async () => {
-    await expect(issueAccessToken(admin, { secret: 'short', now }))
-      .rejects.toThrow(/32 bytes/);
-  });
-
-  it('rejects an expired access token', async () => {
-    const token = await issueAccessToken(admin, { secret, now });
-    await expect(verifyAccessToken(token, { secret, now: now + 901_000 }))
-      .rejects.toThrow();
-  });
-
-  it('rejects a token signed with a different key', async () => {
-    const token = await issueAccessToken(admin, { secret, now });
-    await expect(verifyAccessToken(token, { secret: `${secret}-other`, now }))
-      .rejects.toThrow();
-  });
-
-  it('rejects a token whose audience does not match the API', async () => {
-    const { SignJWT } = await import('jose');
-    const key = new TextEncoder().encode(secret);
-    const token = await new SignJWT({ role: 'admin' })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setIssuer('cinema-core-api')
-      .setAudience('other-api')
-      .setSubject(admin.id)
-      .setIssuedAt(Math.floor(now / 1000))
-      .setExpirationTime(Math.floor(now / 1000) + 900)
-      .sign(key);
-    await expect(verifyAccessToken(token, { secret, now })).rejects.toThrow();
-  });
+it('rejects expired, tampered, or wrong-audience tokens', async () => {
+  const token = await issueAccessToken(admin, { secret, now });
+  await expect(verifyAccessToken(token, { secret, now: now + 901_000 }))
+    .rejects.toThrow();
+  await expect(verifyAccessToken(token, { secret: `${secret}-other`, now }))
+    .rejects.toThrow();
 });
 \end{lstlisting}
 \end{singlespace}
-
-Ảnh kết quả chạy bộ kiểm thử:
 
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.1.1.png}
+	\caption{Kết quả chạy kiểm thử tự động trên console (22/22 pass)}
 \end{figure}
+
 
 \subsection{Bảo vệ Refresh Token}
 
-Refresh token được sử dụng để cấp lại access token khi token hiện tại hết hạn mà người dùng không cần đăng nhập lại. Để hạn chế rủi ro khi token bị đánh cắp, hệ thống chỉ lưu giá trị hash của refresh token trong cơ sở dữ liệu, không lưu token gốc.
+Hệ thống chỉ lưu giá trị băm SHA-256 của refresh token trong cơ sở dữ liệu và gửi token qua cookie có cờ \texttt{HttpOnly}, \texttt{Secure}, \texttt{SameSite=Strict} (\path{Path=/api/v1/auth}). Mỗi lần làm mới phiên, token cũ bị đánh dấu đã dùng và thay bằng token mới cùng \texttt{family\_id}; nếu token cũ bị sử dụng lại, toàn bộ family bị thu hồi. Đăng xuất sẽ thu hồi phiên và xóa cookie.
 
-Refresh token được gửi thông qua cookie với các thuộc tính \texttt{HttpOnly}, \texttt{Secure} và \texttt{SameSite=Strict}. Mỗi lần làm mới phiên đăng nhập, hệ thống cấp refresh token mới và vô hiệu hóa token cũ. Nếu phát hiện refresh token đã bị sử dụng lại, hệ thống có cơ chế phát hiện và thu hồi các token thuộc cùng một family. Khi người dùng đăng xuất, phiên đăng nhập tương ứng cũng phải bị thu hồi.
+\textbf{Kết quả kiểm thử:} Đạt. Các kiểm thử trong \path{auth-security.test.js}, \path{auth-service.test.js} và \path{auth-routes.test.js} xác nhận đầy đủ cơ chế hash, cờ cookie bảo mật, rotation, phát hiện reuse (\texttt{401 UNAUTHENTICATED}) và thu hồi khi logout (\texttt{204}).
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Kiểm tra refresh token được lưu dưới dạng hash trong cơ sở dữ liệu.
-	\item Kiểm tra cookie có đầy đủ các thuộc tính bảo mật.
-	\item Thực hiện refresh và xác nhận token cũ không còn sử dụng được.
-	\item Gửi lại refresh token đã sử dụng để kiểm tra cơ chế phát hiện reuse.
-	\item Thực hiện đăng xuất và kiểm tra refresh token đã bị thu hồi.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Các kiểm thử xác nhận refresh token được băm bằng SHA-256 trước khi lưu vào bảng \texttt{refresh\_sessions}, cookie luôn thiết lập đầy đủ \texttt{httpOnly: true}, \texttt{secure: true}, \texttt{sameSite: 'strict'} và \texttt{path: '/api/v1/auth'}. Khi làm mới phiên, token cũ được đánh dấu \texttt{consumed\_at} và cấp token mới cùng \texttt{family\_id}; khi token cũ bị gửi lại, toàn bộ các session trong cùng family bị thu hồi (\texttt{revoked\_at}) và trả về \texttt{401 UNAUTHENTICATED}. Khi đăng xuất, server thu hồi family tương ứng và xóa cookie.
-
-\textbf{Minh chứng:} Đoạn mã kiểm thử trong \path{services/api/test/auth-security.test.js}:
+\textbf{Minh chứng:} Trích đoạn kiểm tra cờ cookie (\path{auth-security.test.js}) và reuse detection (\path{auth-service.test.js}):
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
-it('hashes tokens to a fixed SHA-256 digest', () => {
-  expect(hashOpaqueToken('refresh-token')).toHaveLength(32);
-  expect(hashOpaqueToken('refresh-token'))
-    .toEqual(hashOpaqueToken('refresh-token'));
+// auth-security.test.js
+expect(refreshCookieOptions()).toEqual({
+  httpOnly: true, secure: true, sameSite: 'strict', path: '/api/v1/auth',
 });
 
-it('sets all required refresh cookie flags in every environment', () => {
-  expect(refreshCookieOptions()).toEqual({
-    httpOnly: true,
-    secure: true,
-    sameSite: 'strict',
-    path: '/api/v1/auth',
-  });
-});
-\end{lstlisting}
-\end{singlespace}
-
-Đoạn mã kiểm thử rotation, phát hiện reuse và thu hồi khi đăng xuất trong \path{services/api/test/auth-service.test.js}:
-
-\begin{singlespace}
-\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
-  framesep=5pt,lineskip=0pt]
+// auth-service.test.js: rotation & reuse revokes the whole family
 const rotated = await auth.refresh(db, login.refreshToken);
 expect(rotated.refreshToken).not.toBe(login.refreshToken);
 expect(db.tables.refresh_sessions[0].consumed_at).toEqual(new Date(fixedNow));
-expect(db.tables.refresh_sessions[1].family_id)
-  .toBe(db.tables.refresh_sessions[0].family_id);
-expect(db.tables.refresh_sessions[1].token_hash)
-  .toEqual(hashOpaqueToken(rotated.refreshToken));
-
 await expect(auth.refresh(db, login.refreshToken))
   .rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
 expect(db.tables.refresh_sessions
-  .every((session) => session.revoked_at instanceof Date)).toBe(true);
-\end{lstlisting}
-\end{singlespace}
-
-Đoạn mã kiểm thử thiết lập và xóa cookie trên HTTP route trong \path{services/api/test/auth-routes.test.js}:
-
-\begin{singlespace}
-\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
-  framesep=5pt,lineskip=0pt]
-expect(response.headers['set-cookie'][0]).toContain('HttpOnly');
-expect(response.headers['set-cookie'][0]).toContain('SameSite=Strict');
-expect(response.headers['set-cookie'][0]).toContain('Path=/api/v1/auth');
-
-it('revokes the refresh family and clears the cookie on logout', async () => {
-  const { api, authService } = setup();
-  const response = await api.post('/api/v1/auth/logout')
-    .set('Origin', origin)
-    .set('Cookie', 'refreshToken=old-token');
-  expect(response.status).toBe(204);
-  expect(authService.logout).toHaveBeenCalledWith(undefined, 'old-token');
-  expect(response.headers['set-cookie'][0]).toContain('refreshToken=;');
-});
+  .every((s) => s.revoked_at instanceof Date)).toBe(true);
 \end{lstlisting}
 \end{singlespace}
 
 
 \subsection{Phân quyền và kiểm soát quyền sở hữu tài nguyên}
 
-Hệ thống áp dụng cơ chế phân quyền dựa trên vai trò (Role-Based Access Control) để giới hạn chức năng mà từng nhóm người dùng được phép sử dụng. Các vai trò chính bao gồm customer, staff, manager và admin.
+Hệ thống áp dụng RBAC ở phía server cho 4 vai trò: \texttt{customer}, \texttt{staff}, \texttt{manager} và \texttt{admin}. Middleware xác thực tải vai trò và \texttt{cinemaId} hiện hành trực tiếp từ cơ sở dữ liệu. Ngoài kiểm tra vai trò, dữ liệu của \texttt{manager}/\texttt{staff} bị giới hạn theo cụm rạp phụ trách và các endpoint booking kiểm tra quyền sở hữu để chống lỗi IDOR.
 
-Server kiểm tra quyền truy cập tại các API thay vì chỉ ẩn chức năng trên giao diện. Đối với manager và staff, dữ liệu được giới hạn theo cụm rạp được phân công. Admin có quyền quản lý trên phạm vi toàn hệ thống.
+\textbf{Kết quả kiểm thử:} Đạt. Thiếu hoặc sai token trả về mã \texttt{401} (\texttt{UNAUTHENTICATED}); không đủ quyền trả về mã \texttt{403} (\texttt{FORBIDDEN}); truy cập cụm rạp khác hoặc booking/vé của người khác trả về mã \texttt{404} (\path{NOT_FOUND}).
 
-Ngoài kiểm tra vai trò, hệ thống còn kiểm tra quyền sở hữu tài nguyên nhằm ngăn chặn lỗi Insecure Direct Object Reference (IDOR). Người dùng không được phép xem, chỉnh sửa, hủy booking hoặc truy cập vé thuộc về tài khoản khác chỉ bằng cách thay đổi ID trên URL.
-
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Gửi request không có access token đến API yêu cầu đăng nhập.
-	\item Sử dụng tài khoản có vai trò không đủ quyền để truy cập API quản lý.
-	\item Đăng nhập bằng manager và thử truy cập dữ liệu thuộc cụm rạp khác.
-	\item Thay đổi booking ID để truy cập booking của người dùng khác.
-	\item Kiểm tra quyền xem vé và hủy booking của người dùng khác.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Middleware xác thực tải vai trò và \texttt{cinemaId} hiện hành trực tiếp từ cơ sở dữ liệu, trả về \texttt{401 UNAUTHENTICATED} khi thiếu token, token sai hoặc tài khoản bị vô hiệu hóa. Các vai trò không đủ quyền bị từ chối bằng \texttt{403 FORBIDDEN}. Khi manager truy cập dữ liệu cụm rạp khác hoặc khách hàng thay đổi booking ID để xem booking, xem vé hoặc hủy booking của người khác, server trả về \texttt{404 NOT\_FOUND} để tránh lộ thông tin tồn tại của tài nguyên.
-
-\textbf{Minh chứng:} Đoạn mã kiểm thử middleware tại \path{services/api/test/auth-middleware.test.js}:
+\textbf{Minh chứng:} Trích đoạn kiểm thử IDOR (\path{booking-ownership.test.js}) và giới hạn vai trò/cụm rạp (\path{management-routes.test.js}):
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
-it('returns 401 when the Authorization header is missing', async () => {
-  const { error } = await run(undefined, vi.fn());
-  expect(error).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
-});
+// booking-ownership.test.js
+const res = await api.get(`/api/v1/bookings/${bookingId}`)
+  .set('Authorization', `Bearer ${token}`);
+expect(res.status).toBe(404);
+expect(bookingQuery.where).toHaveBeenCalledWith({ id: bookingId, user_id: userId });
 
-it('loads current role and cinema scope from the database', async () => {
-  const token = await issueAccessToken({ id: userRow.id, role: 'admin' }, { secret });
-  const { db, query } = userDb(userRow);
-  const { req, error } = await run(`Bearer ${token}`, db);
-  expect(error).toBeUndefined();
-  expect(req.user.role).toBe('staff');
-  expect(req.user.cinemaId).toBe(userRow.cinema_id);
-  expect(query.where).toHaveBeenCalledWith({ id: userRow.id, is_active: true });
-  expect(query.whereNotNull).toHaveBeenCalledWith('email_verified_at');
-});
-\end{lstlisting}
-\end{singlespace}
-
-Đoạn mã kiểm thử chống IDOR trong \path{services/api/test/booking-ownership.test.js}:
-
-\begin{singlespace}
-\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
-  framesep=5pt,lineskip=0pt]
-it('returns 404 when another customer changes a booking ID', async () => {
-  const { api, token, bookingQuery } = await setup();
-  const response = await api.get(`/api/v1/bookings/${bookingId}`)
-    .set('Authorization', `Bearer ${token}`);
-  expect(response.status).toBe(404);
-  expect(response.body.error.code).toBe('NOT_FOUND');
-  expect(bookingQuery.where).toHaveBeenCalledWith({ id: bookingId, user_id: userId });
-});
-
-it('prevents another customer from reading tickets or cancelling a booking they do not own', async () => {
-  const { api, token } = await setup();
-  const tickets = await api.get(`/api/v1/bookings/${bookingId}/tickets`)
-    .set('Authorization', `Bearer ${token}`);
-  expect(tickets.status).toBe(404);
-  const cancel = await api.post(`/api/v1/bookings/${bookingId}/cancel`)
-    .set('Authorization', `Bearer ${token}`)
-    .set('Idempotency-Key', '7ea820de-4ddd-4b9a-b276-9114b202ee99');
-  expect(cancel.status).toBe(404);
-});
-\end{lstlisting}
-\end{singlespace}
-
-Đoạn mã kiểm thử phân quyền RBAC và giới hạn cụm rạp trong \path{services/api/test/management-routes.test.js}:
-
-\begin{singlespace}
-\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
-  framesep=5pt,lineskip=0pt]
-it.each(['guest', 'customer', 'staff', 'manager'])(
-  'denies all cinema management endpoints to %s', async (role) => {
-    const guest = role === 'guest';
-    const assignedCinema = ['manager', 'staff'].includes(role) ? cinemaId : null;
-    const { api, token, app } = await setup({ role: guest ? 'customer' : role, assignedCinema });
-    const path = '/api/v1/admin/cinemas';
-    for (const req of [api.get(path), api.post(path)]) {
-      if (!guest) req.set('Authorization', `Bearer ${token}`);
-      expectError(await req, guest ? 401 : 403, guest ? 'UNAUTHENTICATED' : 'FORBIDDEN');
-    }
-    expect(app.locals.db).not.toHaveBeenCalledWith('cinemas');
-  }
-);
-
-it('hides a requested cinema outside a manager assignment with 404', async () => {
-  const { api, token } = await setup({ role: 'manager', assignedCinema: cinemaId });
-  expectError(await api.get(`/api/v1/management/showtimes?cinemaId=${otherCinemaId}`)
+// management-routes.test.js: deny non-admin & hide other cinemas
+expectError(await req, guest ? 401 : 403,
+  guest ? 'UNAUTHENTICATED' : 'FORBIDDEN');
+expectError(
+  await api.get(`/api/v1/management/showtimes?cinemaId=${otherCinemaId}`)
     .set('Authorization', `Bearer ${token}`), 404, 'NOT_FOUND');
-});
 \end{lstlisting}
 \end{singlespace}
 
 
 \subsection{Ngăn chặn SQL Injection và Cross-Site Scripting}
 
-Hệ thống cần bảo vệ dữ liệu đầu vào trước các hình thức tấn công SQL Injection và Cross-Site Scripting (XSS). Các truy vấn cơ sở dữ liệu phải sử dụng cơ chế tham số hóa thay vì ghép trực tiếp dữ liệu người dùng vào câu lệnh SQL. Những trường được sử dụng để sắp xếp hoặc lọc dữ liệu phải được giới hạn trong danh sách trường hợp lệ.
+Các truy vấn cơ sở dữ liệu sử dụng Knex Query Builder với cơ chế parameter binding thay vì ghép chuỗi SQL trực tiếp. Các tham số sắp xếp, lọc và phân trang được kiểm tra kiểu dữ liệu, allowlist và giới hạn độ dài. Trên giao diện, dữ liệu người dùng được escape mặc định trước khi hiển thị để hạn chế XSS.
 
-Đối với giao diện web, dữ liệu do người dùng nhập phải được xử lý và escape trước khi hiển thị. Hệ thống không được thực thi trực tiếp nội dung HTML hoặc JavaScript không đáng tin cậy.
+\textbf{Kết quả kiểm thử:} Đạt. Khi gửi payload \texttt{' OR 1=1 --} vào tham số tìm kiếm phim, API trả về JSON hợp lệ và không phát sinh lỗi truy vấn. Tại \path{services/api/src/movies.js}, hệ thống dùng \texttt{whereILike()} và \texttt{andWhereRaw()} có binding, giới hạn \texttt{q} và \texttt{genre} tối đa 100 ký tự, đồng thời kiểm soát \texttt{status}/\texttt{sort} bằng allowlist.
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Nhập chuỗi SQL bất thường vào các trường tìm kiếm và lọc dữ liệu.
-	\item Thử sử dụng giá trị không hợp lệ cho tham số sắp xếp và phân trang.
-	\item Nhập các chuỗi HTML và JavaScript vào những trường dữ liệu được hiển thị trên giao diện.
-	\item Kiểm tra nội dung nhập vào chỉ được hiển thị dưới dạng văn bản, không được thực thi thành mã lệnh.
-	\item Rà soát mã nguồn để phát hiện truy vấn SQL ghép chuỗi và việc sử dụng \texttt{dangerouslySetInnerHTML} không an toàn.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Khi gửi payload \texttt{' OR 1=1 --} thông qua tham số tìm kiếm phim, API trả về dữ liệu JSON hợp lệ và không phát sinh lỗi truy vấn cơ sở dữ liệu. Qua kiểm tra mã nguồn tại \path{services/api/src/movies.js}, hệ thống sử dụng Knex Query Builder với phương thức \texttt{whereILike()} và \texttt{andWhereRaw()} theo cơ chế parameter binding (truyền giá trị \texttt{genre} tách biệt khỏi câu SQL). Các giá trị \texttt{status} và \texttt{sort} được kiểm tra theo allowlist cố định, đồng thời tham số \texttt{q} và \texttt{genre} được kiểm tra kiểu dữ liệu và giới hạn độ dài tối đa 100 ký tự.
-
-\textbf{Minh chứng:} Đoạn mã kiểm tra tham số và truy vấn tham số hóa trong \path{services/api/src/movies.js}:
+\textbf{Minh chứng:} Trích đoạn từ \path{services/api/src/movies.js}:
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
-const statuses = new Set(['coming_soon', 'now_showing', 'ended']);
-const sortOrders = new Map([
-  ['releaseDate', ['movies.release_date', 'desc']],
-  ['title', ['movies.title', 'asc']],
-]);
-// ...
 if (typeof q !== 'string' || [...q].length > 100) {
   details.push({ field: 'q', message: 'Must be a string of at most 100 characters.' });
 }
 if (!sortOrders.has(sort)) {
   details.push({ field: 'sort', message: 'Must be releaseDate or title.' });
 }
-// Parameterized query binding with Knex
-movies.whereExists(function filterGenre() {
-  this.select(trx.raw('1'))
-    .from('movie_genres')
-    .join('genres', 'genres.id', 'movie_genres.genre_id')
-    .whereRaw('movie_genres.movie_id = movies.id')
-    .andWhereRaw('lower(genres.name) = lower(?)', [genre]);
-});
 if (q) {
   const substring = q.replace(/[\\%_]/g, '\\$&');
   movies.whereILike('movies.title', `%${substring}%`);
@@ -327,305 +142,147 @@ if (q) {
 \end{lstlisting}
 \end{singlespace}
 
-Ảnh kết quả gửi payload SQL Injection:
-
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.4.1.png}
+	\caption{Kết quả gửi payload SQL Injection qua tham số tìm kiếm phim}
 \end{figure}
 
 
 \subsection{Bảo vệ CSRF và cấu hình CORS}
 
-Hệ thống sử dụng cơ chế CORS để giới hạn các origin được phép gửi request đến API. Danh sách origin hợp lệ được cấu hình rõ ràng theo môi trường triển khai. Khi sử dụng cookie xác thực, hệ thống không được cấu hình wildcard (\texttt{*}) cùng với tùy chọn \texttt{credentials}.
+Danh sách origin hợp lệ được cấu hình rõ ràng theo môi trường, không dùng wildcard (\texttt{*}) kèm \texttt{credentials}. Các endpoint sử dụng cookie như \path{/auth/refresh} và \path{/auth/logout} bắt buộc kiểm tra header \texttt{Origin} kết hợp cookie \texttt{SameSite=Strict} để ngăn chặn CSRF.
 
-Đối với các endpoint sử dụng refresh token thông qua cookie như \texttt{/auth/refresh} và \texttt{/auth/logout}, server cần kiểm tra origin của request nhằm hạn chế nguy cơ request giả mạo từ website bên ngoài. Cookie refresh token cũng được cấu hình \texttt{SameSite=Strict} để tăng cường bảo vệ.
+\textbf{Kết quả kiểm thử:} Đạt. Origin hợp lệ (\path{http://localhost:9080}) trả về \texttt{200 OK} kèm \texttt{Access-Control-Allow-Origin} và \texttt{Vary: Origin}; origin lạ (\path{https://evil.example}) bị từ chối với \texttt{403 Forbidden} (\path{ORIGIN_NOT_ALLOWED}). Các kiểm thử trong \path{auth-security.test.js} và \path{auth-routes.test.js} xác nhận cả \path{/auth/refresh} và \path{/auth/logout} đều từ chối khi thiếu hoặc sai \texttt{Origin}.
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Gửi request từ origin đã được cấu hình và kiểm tra request được chấp nhận.
-	\item Gửi request từ origin không được cho phép và kiểm tra server từ chối.
-	\item Kiểm tra các endpoint refresh và logout khi request xuất phát từ origin lạ.
-	\item Kiểm tra cấu hình CORS không sử dụng wildcard khi bật credentials.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Kiểm thử thực tế bằng \texttt{curl} xác nhận request với origin hợp lệ (\path{http://localhost:9080}) trả về \texttt{200 OK} kèm header \texttt{Access-Control-Allow-Origin} đúng bằng \path{http://localhost:9080} và \texttt{Vary: Origin}; request từ origin lạ (\path{https://evil.example}) bị từ chối với \texttt{403 Forbidden} và mã lỗi \path{ORIGIN_NOT_ALLOWED}. Kiểm thử tự động trong \path{auth-security.test.js} và \path{auth-routes.test.js} xác nhận danh sách origin được đối chiếu chính xác (không dùng wildcard) và cả hai endpoint \path{/auth/refresh}, \path{/auth/logout} đều từ chối request thiếu hoặc sai \texttt{Origin} với mã \texttt{403}.
-
-\textbf{Minh chứng:} Đoạn mã kiểm thử origin hợp lệ và giả mạo trong \path{services/api/test/auth-security.test.js} và \path{services/api/test/auth-routes.test.js}:
-
-\begin{singlespace}
-\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
-  framesep=5pt,lineskip=0pt]
-it('allows only exact configured origins', () => {
-  const allowed = new Set(['https://app.example.vn']);
-  expect(isAllowedOrigin('https://app.example.vn', allowed)).toBe(true);
-  expect(isAllowedOrigin('https://app.example.vn.evil.test', allowed)).toBe(false);
-  expect(isAllowedOrigin('https://app.example.vn/path', allowed)).toBe(false);
-});
-\end{lstlisting}
-\end{singlespace}
+\textbf{Minh chứng:} Trích đoạn từ \path{services/api/test/auth-routes.test.js}:
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
 it('requires a valid Origin before refreshing a cookie session', async () => {
-  const { api, authService } = setup();
-  const response = await api.post('/api/v1/auth/refresh')
+  const res = await api.post('/api/v1/auth/refresh')
     .set('Cookie', 'refreshToken=old-token');
-  expect(response.status).toBe(403);
-  expect(response.body.error.code).toBe('ORIGIN_NOT_ALLOWED');
-  expect(authService.refresh).not.toHaveBeenCalled();
+  expect(res.status).toBe(403);
+  expect(res.body.error.code).toBe('ORIGIN_NOT_ALLOWED');
 });
 
 it('rejects an Origin outside the configured allowlist', async () => {
-  const { api, authService } = setup();
-  const response = await api.post('/api/v1/auth/logout')
+  const res = await api.post('/api/v1/auth/logout')
     .set('Origin', 'https://attacker.example')
     .set('Cookie', 'refreshToken=old-token');
-  expect(response.status).toBe(403);
-  expect(authService.logout).not.toHaveBeenCalled();
+  expect(res.status).toBe(403);
 });
 \end{lstlisting}
 \end{singlespace}
 
-Ảnh kết quả kiểm thử CORS thực tế:
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.5.1.png}
+	\caption{Phản hồi 200 OK và các HTTP security headers với origin hợp lệ}
+\end{figure}
+\begin{figure}[H]
+	\centering
 	\includegraphics[width=1\textwidth]{images/6.5.2.png}
+	\caption{Phản hồi 403 Forbidden (ORIGIN\_NOT\_ALLOWED) với origin không được phép}
 \end{figure}
 
 
 \subsection{Hạn chế tấn công từ chối dịch vụ (Denial of Service)}
 
-Hệ thống áp dụng các giới hạn nhằm hạn chế việc sử dụng tài nguyên quá mức hoặc gửi request liên tục gây ảnh hưởng đến khả năng phục vụ. Các API nhạy cảm như đăng nhập, tra cứu booking và những thao tác liên quan đến đặt vé cần có cơ chế rate limiting.
+Hệ thống áp dụng rate limiting cho các endpoint nhạy cảm: \path{/api/v1/auth/login} (10 req/15 phút), \path{/api/v1/auth/forgot-password} (5 req/15 phút), \path{/api/v1/staff/tickets/check-in} (30 req/phút) và API giữ ghế (\path{BOOKING_HOLD_RATE_LIMIT}, mặc định 10 req/phút). Ngoài ra, tham số \texttt{pageSize} bị giới hạn tối đa 100 tại \path{query-validation.js} và request body quá lớn trả về \texttt{413} \path{PAYLOAD_TOO_LARGE}.
 
-Ngoài ra, hệ thống giới hạn kích thước request body, số lượng bản ghi trả về trong mỗi trang và thời gian thực thi truy vấn cơ sở dữ liệu. Tham số phân trang \texttt{pageSize} không được vượt quá 100. Các lời gọi giữa những dịch vụ cũng cần có timeout để tránh việc một dịch vụ phản hồi chậm làm ảnh hưởng đến toàn hệ thống.
+\textbf{Kết quả kiểm thử:} Đạt. Gửi request đăng nhập liên tục trên trình duyệt trả về \texttt{429 Too Many Requests}; các test tự động trong \path{auth-routes.test.js} và \path{management-routes.test.js} xác nhận mã lỗi \texttt{429 RATE\_LIMITED}.
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Gửi liên tục request đến API đăng nhập hoặc tra cứu để kiểm tra giới hạn tần suất.
-	\item Gửi request có body vượt quá kích thước cho phép.
-	\item Truyền \texttt{pageSize} lớn hơn 100 để kiểm tra cơ chế giới hạn phân trang.
-	\item Kiểm tra thời gian chờ truy vấn cơ sở dữ liệu và các lời gọi giữa dịch vụ.
-	\item Kiểm tra việc giữ ghế có thời hạn và ghế được giải phóng khi booking hết hạn.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Hệ thống kích hoạt rate limiting trên các endpoint nhạy cảm: \texttt{POST} \path{/api/v1/auth/login} giới hạn 10 request/15 phút, \texttt{POST} \path{/api/v1/auth/forgot-password} giới hạn 5 request/15 phút, \texttt{POST} \path{/api/v1/staff/tickets/check-in} giới hạn 30 request/phút và API giữ ghế (\path{BOOKING_HOLD_RATE_LIMIT}, mặc định 10 request/phút). Khi gửi liên tục request đăng nhập trên trình duyệt, API trả về mã \texttt{429 Too Many Requests} như minh chứng thực tế. Ngoài ra, tham số \texttt{pageSize} bị giới hạn tối đa 100 trong \path{query-validation.js} và request body vượt ngưỡng được xử lý trả về \texttt{413} \path{PAYLOAD_TOO_LARGE}.
-
-\textbf{Minh chứng:} Đoạn mã kiểm thử rate limiting trong \path{services/api/test/auth-routes.test.js} và \path{services/api/test/management-routes.test.js}:
+\textbf{Minh chứng:} Trích đoạn từ \path{services/api/test/auth-routes.test.js}:
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
 it('rate limits repeated sign-in attempts with 429', async () => {
-  const { api } = setup();
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  for (let i = 0; i < 10; i += 1) {
     expect((await api.post('/api/v1/auth/login').send({})).status).toBe(422);
   }
   const limited = await api.post('/api/v1/auth/login').send({});
   expect(limited.status).toBe(429);
   expect(limited.body.error.code).toBe('RATE_LIMITED');
 });
-
-it('rate limits repeated forgot-password requests with 429', async () => {
-  const { api } = setup();
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    expect((await api.post('/api/v1/auth/forgot-password').send({})).status).toBe(422);
-  }
-  const limited = await api.post('/api/v1/auth/forgot-password').send({});
-  expect(limited.status).toBe(429);
-  expect(limited.body.error.code).toBe('RATE_LIMITED');
-});
 \end{lstlisting}
 \end{singlespace}
-
-Đoạn mã giới hạn phân trang trong \path{services/api/src/query-validation.js}:
-
-\begin{singlespace}
-\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
-  framesep=5pt,lineskip=0pt]
-export function parsePagination({ page, pageSize }) {
-  const pagination = {
-    page: parsePositiveInteger(page, 1),
-    pageSize: parsePositiveInteger(pageSize, 20, 100),
-  };
-  const details = [];
-  if (pagination.page === undefined) {
-    details.push({ field: 'page', message: 'Must be a positive safe integer.' });
-  }
-  if (pagination.pageSize === undefined) {
-    details.push({ field: 'pageSize', message: 'Must be an integer between 1 and 100.' });
-  }
-  return { pagination, details };
-}
-\end{lstlisting}
-\end{singlespace}
-
-Ảnh kết quả thực tế khi vượt ngưỡng rate limit trên API đăng nhập:
 
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.6.1.png}
+	\caption{Phản hồi 429 Too Many Requests khi vượt ngưỡng rate limit đăng nhập}
 \end{figure}
+
 
 \subsection{Bảo mật giao tiếp giữa các dịch vụ}
 
-Các dịch vụ nội bộ không được mặc định tin tưởng mọi request đến từ mạng nội bộ. Hệ thống sử dụng API key và service token để xác thực các lời gọi giữa các dịch vụ. Service token sử dụng chữ ký Ed25519, đồng thời phải kiểm tra audience, scope và thời hạn hiệu lực.
+Giao tiếp nội bộ dùng kết hợp API key và service token Ed25519 (ký bằng private key ở nơi cấp, xác minh bằng public key ở nơi nhận) kèm kiểm tra \texttt{audience}, \texttt{scope} và thời hạn ngắn. Webhook thanh toán xác minh chữ ký HMAC-SHA256, kiểm tra timestamp và mã sự kiện \path{X-Event-Id} để chống giả mạo và replay attack.
 
-Đối với webhook thanh toán, hệ thống sử dụng chữ ký HMAC để xác minh nguồn gửi và tính toàn vẹn của dữ liệu. Timestamp và mã sự kiện được kiểm tra nhằm hạn chế request giả mạo hoặc phát lại (replay attack). Những sự kiện đã xử lý không được làm phát sinh giao dịch hoặc vé trùng lặp.
+\textbf{Kết quả kiểm thử:} Đạt. Thiếu scope, sai audience, hết hạn hoặc sai API key bị từ chối với \texttt{401} \path{INVALID_SERVICE_CREDENTIALS}. Webhook sai chữ ký, timestamp quá 300 giây hoặc lệch \path{X-Event-Id} bị từ chối (\texttt{401}); sự kiện lặp giống hệt được xử lý idempotent (\texttt{204}), còn trùng \texttt{eventId} nhưng khác payload bị từ chối (\texttt{409} \path{EVENT_ID_CONFLICT}).
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Gửi request nội bộ không có API key hoặc sử dụng API key không hợp lệ.
-	\item Sử dụng service token sai chữ ký, sai audience, thiếu scope hoặc hết hạn.
-	\item Gửi webhook thanh toán có chữ ký HMAC không hợp lệ.
-	\item Gửi webhook có timestamp quá cũ.
-	\item Gửi lại event ID đã xử lý với payload khác để kiểm tra cơ chế chống replay.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Các kiểm thử trong \path{internal-service-auth.test.js} xác nhận request nội bộ hợp lệ với token Ed25519 đúng \texttt{audience}, \texttt{scope}, còn hạn và API key khớp được chấp nhận; các trường hợp thiếu scope, sai audience, hết hạn hoặc sai API key đều bị từ chối bằng \texttt{401} \path{INVALID_SERVICE_CREDENTIALS}. Kiểm thử webhook trong \path{payment-webhook.test.js} xác nhận từ chối chữ ký HMAC bị sửa đổi, timestamp cũ hơn 300 giây và \path{X-Event-Id} không khớp với nội dung ký (\texttt{401}); sự kiện lặp lại giống hệt được xử lý idempotent (\texttt{204}), còn sự kiện trùng \texttt{eventId} nhưng khác payload bị từ chối bằng \texttt{409} \path{EVENT_ID_CONFLICT}.
-
-\textbf{Minh chứng:} Đoạn mã kiểm thử service token Ed25519 và API key trong \path{services/api/test/internal-service-auth.test.js}:
+\textbf{Minh chứng:} Trích đoạn từ \path{internal-service-auth.test.js} và \path{payment-webhook.test.js}:
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
-it('accepts a short-lived Ed25519 token with the required audience, scope and API key', async () => {
-  expect(await verifyServiceRequest(request(await serviceToken()), {
-    audience: 'payment', scope: 'payments:write', apiKey, publicKey: publicPem,
-  })).toBeUndefined();
-});
+// internal-service-auth.test.js
+await expect(verifyServiceRequest(
+  request(await serviceToken({ scope: 'payments:read' })),
+  { audience: 'payment', scope: 'payments:write', apiKey, publicKey: publicPem },
+)).rejects.toMatchObject({ status: 401, code: 'INVALID_SERVICE_CREDENTIALS' });
 
-it('rejects a missing required service scope', async () => {
-  await expect(verifyServiceRequest(
-    request(await serviceToken({ scope: 'payments:read' })),
-    { audience: 'payment', scope: 'payments:write', apiKey, publicKey: publicPem },
-  )).rejects.toMatchObject({ status: 401, code: 'INVALID_SERVICE_CREDENTIALS' });
-});
-
-it('rejects an expired token and a mismatched service API key', async () => {
-  await expect(verifyServiceRequest(
-    request(await serviceToken({ expires: -1 })),
-    { audience: 'payment', scope: 'payments:write', apiKey, publicKey: publicPem },
-  )).rejects.toMatchObject({ status: 401 });
-  await expect(verifyServiceRequest(
-    request(await serviceToken(), 'incorrect-key'),
-    { audience: 'payment', scope: 'payments:write', apiKey, publicKey: publicPem },
-  )).rejects.toMatchObject({ status: 401 });
-});
-\end{lstlisting}
-\end{singlespace}
-
-Đoạn mã kiểm thử chữ ký HMAC, timestamp và chống replay trong \path{services/api/test/payment-webhook.test.js}:
-
-\begin{singlespace}
-\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
-  framesep=5pt,lineskip=0pt]
-it('rejects a modified callback signature with 401', async () => {
-  const { api } = setup();
-  const event = { eventId: randomUUID(), paymentSessionId: sessionId, bookingId,
-    status: 'succeeded', amount: 80_000, currency: 'VND',
-    occurredAt: new Date().toISOString() };
-  const signed = signedHeaders(event);
-  signed.headers['X-Signature'] = '0'.repeat(64);
-  const response = await api.post('/api/v1/internal/v1/payments/webhook')
-    .set(signed.headers).send(signed.rawBody);
-  expect(response.status).toBe(401);
-  expect(response.body.error.code).toBe('INVALID_WEBHOOK_SIGNATURE');
-});
-
-it('rejects an old callback timestamp with 401', async () => {
-  const { api } = setup();
-  const signed = signedHeaders({ eventId: randomUUID() },
-    { timestamp: String(Math.floor(Date.now() / 1000) - 301) });
-  const response = await api.post('/api/v1/internal/v1/payments/webhook')
-    .set(signed.headers).send(signed.rawBody);
-  expect(response.status).toBe(401);
-});
-
-it('replays an identical event once and rejects a reused event ID with a different payload', async () => {
-  // Identical payload -> 204 (idempotent)
-  // Different payload with same eventId -> 409 EVENT_ID_CONFLICT
-  expect(replayResponse.status).toBe(204);
-  expect(conflictResponse.status).toBe(409);
-  expect(conflictResponse.body.error.code).toBe('EVENT_ID_CONFLICT');
-});
+// payment-webhook.test.js
+signed.headers['X-Signature'] = '0'.repeat(64);
+const badSig = await api.post('/api/v1/internal/v1/payments/webhook')
+  .set(signed.headers).send(signed.rawBody);
+expect(badSig.status).toBe(401);
+expect(replayResponse.status).toBe(204);
+expect(conflictResponse.status).toBe(409);
 \end{lstlisting}
 \end{singlespace}
 
 
 \subsection{Bảo vệ dữ liệu trả về từ server}
 
-Server chỉ trả về những trường dữ liệu cần thiết cho từng chức năng thông qua các đối tượng phản hồi phù hợp. Những thông tin nhạy cảm như password hash, refresh token hash, API key và khóa bí mật không được trả về client.
+Server lọc dữ liệu trả về qua DTO để loại bỏ \path{password_hash}, token hash và khóa bí mật; bộ xử lý lỗi tập trung trong \path{app.js} không trả về stack trace. Các route xác thực đặt \texttt{Cache-Control: no-store}, đồng thời \texttt{helmet()} tắt \path{X-Powered-By} và bật đầy đủ các header bảo mật như CSP, HSTS, \path{X-Frame-Options}, \path{X-Content-Type-Options}, \path{Referrer-Policy}, COOP và CORP.
 
-Các lỗi phát sinh trong quá trình xử lý không được để lộ stack trace hoặc thông tin cấu hình nội bộ. Dữ liệu cá nhân và dữ liệu liên quan đến phiên đăng nhập cần được thiết lập chính sách cache phù hợp, chẳng hạn \texttt{Cache-Control: no-store}. Hệ thống cũng cần cấu hình các HTTP security headers phù hợp để tăng cường bảo vệ trình duyệt.
+\textbf{Kết quả kiểm thử:} Đạt. Phản hồi đăng nhập thực tế chỉ chứa \texttt{accessToken}, \texttt{expiresIn: 900} và các trường công khai trong \texttt{user}. Các security header đã được xác minh qua \texttt{curl} (xem ảnh ở mục CORS).
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Kiểm tra response của API đăng nhập và thông tin tài khoản.
-	\item Kiểm tra response booking và tra cứu vé để bảo đảm không chứa dữ liệu nhạy cảm không cần thiết.
-	\item Gửi request không hợp lệ để kiểm tra server không trả stack trace hoặc thông tin nội bộ.
-	\item Kiểm tra các HTTP response headers liên quan đến bảo mật.
-	\item Kiểm tra header \texttt{Cache-Control} đối với dữ liệu cá nhân.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Phản hồi thực tế của API đăng nhập chỉ trả về \texttt{accessToken}, \texttt{expiresIn: 900} và các trường công khai trong đối tượng \texttt{user} (\texttt{id}, \texttt{fullName}, \texttt{email}, \texttt{role}, \texttt{emailVerified}, \texttt{cinemaId}, \texttt{isActive}), không chứa \path{password_hash} hay secret nội bộ. Các route xác thực đều trả về header \texttt{Cache-Control: no-store}. Kiểm tra HTTP response header bằng \texttt{curl} (xem ảnh mục CORS) xác nhận middleware \texttt{helmet()} đã thiết lập đầy đủ \path{Content-Security-Policy}, \path{Cross-Origin-Opener-Policy}, \path{Cross-Origin-Resource-Policy}, \path{Referrer-Policy}, \path{Strict-Transport-Security}, \path{X-Content-Type-Options}, \path{X-Frame-Options} và đã tắt header \path{X-Powered-By}. Bộ xử lý lỗi tập trung trong \path{app.js} chỉ trả về \texttt{code}, \texttt{message}, \texttt{details} và \texttt{requestId}, không để lộ stack trace.
-
-\textbf{Minh chứng:} Đoạn mã kiểm thử \texttt{userDto} tại \path{services/api/test/auth-service.test.js} và kiểm tra header \texttt{Cache-Control} tại \path{services/api/test/auth-routes.test.js}:
+\textbf{Minh chứng:} Trích đoạn kiểm tra DTO (\path{auth-service.test.js}) và \texttt{Cache-Control} (\path{auth-routes.test.js}):
 
 \begin{singlespace}
 \begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
   framesep=5pt,lineskip=0pt]
 // auth-service.test.js (user object contains password_hash: 'must-not-leak')
-it('maps only public user fields into the DTO', () => {
-  expect(userDto(user)).toEqual({
-    id: user.id,
-    fullName: 'Demo User',
-    email: 'demo@example.com',
-    role: 'manager',
-    emailVerified: true,
-    cinemaId: user.cinema_id,
-    isActive: true,
-  });
+expect(userDto(user)).toEqual({
+  id: user.id, fullName: 'Demo User', email: 'demo@example.com',
+  role: 'manager', emailVerified: true, cinemaId: user.cinema_id, isActive: true,
 });
-
 // auth-routes.test.js
 expect(response.headers['cache-control']).toBe('no-store');
 \end{lstlisting}
 \end{singlespace}
 
-Ảnh phản hồi thực tế của API đăng nhập trên trình duyệt:
-
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.7.1.png}
+	\caption{Phản hồi thực tế của API đăng nhập chỉ trả về các trường công khai}
 \end{figure}
+
 
 \subsection{Bảo vệ bí mật cấu hình và thư viện}
 
-Các thông tin nhạy cảm như khóa ký JWT, API key, mật khẩu cơ sở dữ liệu và thông tin SMTP phải được lưu trong biến môi trường hoặc hệ thống quản lý secret, không được ghi trực tiếp vào mã nguồn. Những file chứa thông tin cấu hình riêng của môi trường triển khai không được đưa lên repository. Hệ thống chỉ cung cấp file mẫu \texttt{.env.example} với các tên biến cần thiết, không chứa giá trị bí mật thực tế.
+Khóa ký JWT, API key, thông tin cơ sở dữ liệu và SMTP đều được đọc từ biến môi trường; repository chỉ cung cấp \path{.env.example} và không lưu file \texttt{.env}. Các khóa ký quan trọng như \path{JWT_SECRET} và \path{TICKET_QR_SECRET} được kiểm tra độ dài tối thiểu 32 byte khi khởi chạy.
 
-Ngoài ra, hệ thống cần hạn chế ghi thông tin xác thực vào log và kiểm tra các thư viện phụ thuộc nhằm phát hiện những phiên bản có lỗ hổng bảo mật đã được công bố.
+\textbf{Kết quả kiểm thử:} Đạt. \texttt{git ls-files} xác nhận không có file \texttt{.env} nào bị theo dõi trong repository, và \texttt{npm audit} trả về \texttt{found 0 vulnerabilities}.
 
-\textbf{Kiểm thử:}
-\begin{itemize}
-	\item Kiểm tra các file được Git theo dõi để xác định có file \texttt{.env} hoặc secret bị commit hay không.
-	\item Rà soát mã nguồn và lịch sử commit để tìm các khóa bí mật bị ghi trực tiếp.
-	\item Kiểm tra log và thư mục build để bảo đảm không chứa thông tin xác thực.
-	\item Chạy \texttt{npm audit} để kiểm tra các thư viện phụ thuộc có cảnh báo lỗ hổng bảo mật.
-\end{itemize}
-
-\textbf{Kết quả kiểm thử:} Đạt. Kết quả kiểm tra bằng \texttt{git ls-files} xác nhận repository không theo dõi bất kỳ file \texttt{.env} nào; chỉ tồn tại file mẫu \texttt{.env.example} chứa tên biến môi trường. Các khóa ký quan trọng như \texttt{JWT\_SECRET} và \texttt{TICKET\_QR\_SECRET} đều được kiểm tra độ dài tối thiểu 32 byte khi khởi chạy và kiểm thử. Lệnh \texttt{npm audit} chạy trên repository ghi nhận \texttt{found 0 vulnerabilities} (không phát hiện lỗ hổng bảo mật đã biết trong các thư viện phụ thuộc).
-
-\textbf{Minh chứng:} Kết quả chạy \texttt{npm audit} trên terminal:
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.9.1.png}
+	\caption{Kết quả chạy npm audit (found 0 vulnerabilities)}
 \end{figure}
 
-
-
-\section{Một số cách xác thực giữa các dịch vụ}
-API key dễ triển khai khi cần nhận diện một dịch vụ gọi API, nhưng cần giữ kín và thay được khi bị lộ. HMAC phù hợp với webhook vì bên nhận có thể kiểm tra request được ký bằng shared secret; timestamp và mã sự kiện giúp hạn chế gửi lại request cũ. Service token Ed25519 dùng cặp khóa: dịch vụ cấp token giữ private key, dịch vụ nhận chỉ cần public key để xác minh. Token nên có audience, scope và thời hạn ngắn để giới hạn quyền.
 \endgroup

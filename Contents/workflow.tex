@@ -19,37 +19,26 @@ Tuấn & Luồng đặt vé, payment và notification. & Thông báo thanh toán
 
 \section{Quá trình phối hợp}
 
-Trong quá trình thực hiện dự án, các thành viên phối hợp thông
-qua việc phân chia nhiệm vụ theo từng chức năng, trao đổi tiến
-độ và thống nhất phương án triển khai trước khi thực hiện.
-Do mỗi thành viên phụ trách những phần việc khác nhau, nhóm
-thường xuyên trao đổi để làm rõ yêu cầu, thống nhất cách xử lý
-và hạn chế sự chồng chéo trong quá trình phát triển. Khi gặp
-khó khăn hoặc phát sinh lỗi, các thành viên cùng thảo luận,
-chia sẻ thông tin và hỗ trợ kiểm tra để tìm ra hướng giải quyết.
-
-Nhóm sử dụng Git và Pull Request để quản lý mã nguồn, theo dõi
-các thay đổi và tích hợp phần việc của từng thành viên. Trước
-khi hợp nhất, các thay đổi được xem xét nhằm hạn chế xung đột
-và ảnh hưởng đến những chức năng đã hoàn thành. Bên cạnh đó,
-nhóm chủ động trao đổi và kiểm thử lại các chức năng liên quan
-sau mỗi lần tích hợp. Dữ liệu demo và kịch bản trình bày cũng
-được thống nhất để các thành viên có thể phối hợp thực hiện
-buổi demo một cách đồng nhất.
+Các thành viên trao đổi thường xuyên để thống nhất yêu cầu, hợp đồng API và kịch bản demo, hạn chế chồng chéo giữa các phần việc. Mã nguồn được quản lý bằng Git và tích hợp qua Pull Request; mỗi thay đổi đều được review trước khi merge và kiểm thử lại các luồng liên quan sau khi tích hợp.
 
 \section{Commit và Pull Request}
-Nhóm theo dõi phần việc bằng commit và Pull Request để tiện trao đổi, review và ghép code. Thống kê đóng góp được trình bày trong Bảng\ \ref{tab:contributions}.
+Nhóm theo dõi phần việc bằng commit và Pull Request để tiện trao đổi, review và ghép code. Thống kê đóng góp (chỉ được tính trên nhánh main) được trình bày trong Bảng\ \ref{tab:contributions}.
 
 \begin{table}[H]
 \centering
 \small
-\begin{tabularx}{\textwidth}{|p{4cm}|p{6cm}|p{3cm}|X|}
+\begin{tabularx}{\textwidth}{
+		|>{\centering\arraybackslash}p{3cm}
+		|>{\centering\arraybackslash}p{5cm}
+		|>{\centering\arraybackslash}p{2.2cm}
+		|>{\centering\arraybackslash}X|
+	}
 \hline
-\rowcolor{headerblue} MSSV & Thành viên & Số commit & Số PR đã merge \\ \hline
-& Đỗ Đức Thịnh Thịnh & & \\ \hline
-& Hoàng Trần Minh Khoa & & \\ \hline
-& Nguyễn Văn Nguyên & & \\ \hline
-& Phan Anh Tuấn & & \\ \hline
+\rowcolor{headerblue} \raisebox{-2.5ex}{MSSV} & \raisebox{-2.5ex}{Thành viên} & Số commit (không tính merge) & Số PR đã open \& merge (chưa tính PR có tham gia commit) \\ \hline
+24120509 & Đỗ Đức Thịnh & 59 & 13 \\ \hline
+24120344& Hoàng Trần Minh Khoa & 75 & 12\\ \hline
+24120395& Nguyễn Văn Nguyên & 48 & 12 \\ \hline
+24120508& Phan Anh Tuấn & 20 & 6 \\ \hline
 \end{tabularx}
 \caption{Thống kê đóng góp của các thành viên}
 \label{tab:contributions}
@@ -57,21 +46,4 @@ Nhóm theo dõi phần việc bằng commit và Pull Request để tiện trao �
 
 \section{Khó khăn và kinh nghiệm}
 
-Trong quá trình thực hiện dự án, một trong những khó khăn lớn
-của nhóm là việc phối hợp giữa các thành viên khi mỗi người
-phụ trách những chức năng và thành phần khác nhau của hệ thống.
-Sự khác biệt trong cách triển khai, cấu trúc mã nguồn và tiến
-độ hoàn thành đôi khi gây khó khăn khi tích hợp các phần chức
-năng. Ngoài ra, việc cập nhật thay đổi chưa đồng bộ có thể dẫn
-đến xung đột khi hợp nhất mã nguồn hoặc phát sinh lỗi giữa các
-thành phần đã được phát triển riêng lẻ.
-
-Qua quá trình thực hiện, nhóm rút ra kinh nghiệm cần thống nhất
-sớm về phạm vi công việc, giao tiếp API, quy ước lập trình và
-cách tổ chức mã nguồn. Các thành viên cần thường xuyên cập nhật
-tiến độ, thông báo kịp thời những thay đổi có ảnh hưởng đến
-các phần việc khác và chủ động hỗ trợ nhau khi gặp khó khăn.
-Bên cạnh đó, việc sử dụng Git và Pull Request để quản lý thay
-đổi, kết hợp kiểm thử và tích hợp thường xuyên giúp nhóm hạn
-chế xung đột, phát hiện lỗi sớm và nâng cao hiệu quả làm việc
-nhóm.
+Khó khăn chính của nhóm là sự khác biệt về cách triển khai và tiến độ cập nhật giữa các thành viên, dễ gây xung đột hoặc lỗi khi tích hợp các phần phát triển riêng lẻ. Từ đó, nhóm rút ra kinh nghiệm cần thống nhất sớm về giao tiếp API, quy ước code và cấu trúc thư mục, đồng thời tích hợp và kiểm thử thường xuyên qua Git/PR để phát hiện lỗi sớm.

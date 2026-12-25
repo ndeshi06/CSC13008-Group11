@@ -4,11 +4,11 @@
 
 \section{Kiểm thử hệ thống}
 Nhóm cần kiểm tra hệ thống ở nhiều mức. Unit test dùng để kiểm tra các quy tắc nhỏ như tính giá, chọn ghế và validation. API test kiểm tra request hợp lệ cũng như các lỗi thường gặp. Component test kiểm tra form và các thành phần giao diện. Cuối cùng, Playwright có thể chạy lại các luồng như đăng nhập, đặt vé và tra cứu vé trên ứng dụng.
-% cần sửa
 \section{Số liệu coverage hiện có}
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.2.1.1.png}
+	\caption{Kết quả code coverage của API}
 \end{figure}
 Line coverage của API là 81,52\% (1.447/1.775 dòng), còn branch coverage là 67,97\% (938/1.380 nhánh).
 
@@ -52,47 +52,9 @@ trong Bảng~\ref{tab:performance}.
 	\label{tab:performance}
 \end{table}
 
-Đối với kiểm thử API, nhóm sử dụng Autocannon trên môi trường
-Docker Compose local với dữ liệu demo đã được khởi tạo bằng
-seed. Tập dữ liệu kiểm thử có 42 suất chiếu phù hợp với điều
-kiện truy vấn và API trả về tối đa 20 kết quả mỗi trang.
-Mỗi endpoint được kiểm thử trong 20 giây với 10 kết nối
-đồng thời.
+Các phép đo được thực hiện trên môi trường Docker Compose local (CPU Intel Core i5-10300H, 8 CPU logic) với dữ liệu demo gồm 42 suất chiếu phù hợp điều kiện truy vấn (tối đa 20 kết quả/trang). Mỗi endpoint API được đo bằng Autocannon trong 20 giây với 10 kết nối đồng thời. Lighthouse chạy ở chế độ desktop (Chrome 158, 1350$\times$940, RTT 40 ms, băng thông 10.240 Kbps, CPU slowdown 1$\times$).
 
-Đối với API lịch chiếu, kết quả ghi nhận 14.333 request thành
-công, đạt tốc độ trung bình 716,65 request/giây. Độ trễ trung
-bình là 13,45 ms và độ trễ tại phân vị 99 (p99) là 26 ms.
-Toàn bộ request đều nhận phản hồi HTTP 200, không ghi nhận
-lỗi hoặc timeout.
-
-Đối với API trạng thái ghế, hệ thống đạt tốc độ trung bình
-9.954 request/giây với tổng cộng 19.909 request trong thời
-gian kiểm thử. Độ trễ trung bình là 9,54 ms và p99 là 15 ms.
-Không ghi nhận request lỗi hoặc timeout.
-
-Đối với giao diện trang chủ, nhóm sử dụng Lighthouse ở chế
-độ desktop với kích thước hiển thị 1350$\times$940, RTT mô
-phỏng 40 ms, băng thông 10.240 Kbps và CPU slowdown 1$\times$.
-Kết quả đạt 80/100 điểm Performance, với FCP là 0,3 giây,
-LCP là 1,8 giây, TBT là 0 ms và CLS là 0,243.
-
-Dung lượng bundle trang chủ đạt 172,7 KB (168,7 KiB) sau
-gzip, thấp hơn giới hạn mục tiêu 250 KB. Số liệu được tính
-trên tổng dung lượng các tệp JavaScript và CSS thực tế được
-tải khi truy cập trang chủ, không tính trùng các tệp.
-
-Các phép đo được triển khai bằng Docker Compose
-trên máy local sử dụng CPU Intel Core i5-10300H với 8 CPU
-logic. Lighthouse sử dụng Chrome phiên bản 158.
-
-Nhìn chung, các API đạt độ trễ thấp và không phát sinh lỗi
-trong điều kiện kiểm thử đã thiết lập. Dung lượng bundle
-trang chủ cũng nằm trong giới hạn đề ra. Tuy nhiên, chỉ số
-CLS đạt 0,243 vẫn cao hơn ngưỡng khuyến nghị 0,1, cho thấy
-giao diện còn hiện tượng dịch chuyển bố cục trong quá trình
-tải trang. Nhóm có thể cải thiện bằng cách xác định trước
-kích thước poster và hình ảnh, đồng thời dành sẵn không gian
-cho các thành phần được tải bất đồng bộ.
+Nhìn chung, các API đạt độ trễ thấp và không phát sinh lỗi; dung lượng bundle trang chủ nằm trong giới hạn đề ra. Tuy nhiên, chỉ số CLS đạt 0,243 vẫn cao hơn ngưỡng khuyến nghị 0,1 do dịch chuyển bố cục khi tải trang. Nhóm có thể cải thiện bằng cách xác định trước kích thước poster/hình ảnh và dành sẵn không gian cho các thành phần tải bất đồng bộ.
 
 \section{Phân tích truy vấn bằng EXPLAIN ANALYZE}
 \texttt{EXPLAIN ANALYZE} cho PostgreSQL vừa thực thi truy vấn vừa in ra kế hoạch mà database đã chọn. Kết quả cho biết số dòng ước tính và số dòng thực tế ở từng bước, các kiểu scan/join, thời gian lập kế hoạch và thời gian thực thi. Nhờ đó, nhóm có thể xem truy vấn có dùng index ở các điều kiện phù hợp hay không và phát hiện bước nào tốn thời gian.
