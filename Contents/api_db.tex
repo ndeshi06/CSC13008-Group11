@@ -208,7 +208,9 @@ nhưng không thể bắt đầu lúc 19 giờ 59. PostgreSQL dùng khoảng n�
 $[t_{\text{đầu}}, t_{\text{cuối}})$ và ràng buộc loại trừ với
 \texttt{btree\_gist}.
 
-\begin{lstlisting}[language=SQL]
+\begin{singlespace}
+\begin{lstlisting}[language=SQL,frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
+  framesep=5pt,lineskip=0pt]
 ALTER TABLE showtimes
   ADD CONSTRAINT showtimes_no_overlapping_active_times
   EXCLUDE USING gist (
@@ -216,6 +218,7 @@ ALTER TABLE showtimes
     tstzrange(starts_at, ends_at, '[)') WITH &&
   ) WHERE (status IN ('on_sale', 'started', 'completed'));
 \end{lstlisting}
+\end{singlespace}
 
 Lịch nháp có thể chồng nhau. Khi mở bán, PostgreSQL kiểm tra
 xung đột kể cả khi hai quản lý đồng thời cập nhật lịch.
@@ -341,11 +344,14 @@ Với yêu cầu tìm suất của một phim ngày 25/12/2026 tại Việt Nam,
 Core đổi hai mốc nửa đêm sang UTC rồi so sánh trực tiếp với
 \dbid{starts_at}. Với mã phim là tham số thứ nhất, điều kiện lọc tương đương như sau.
 
-\begin{lstlisting}[language=SQL]
+\begin{singlespace}
+\begin{lstlisting}[language=SQL,frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
+  framesep=5pt,lineskip=0pt]
 WHERE movie_id = $1
   AND starts_at >= '2026-12-24T17:00:00Z'
   AND starts_at <  '2026-12-25T17:00:00Z'
 \end{lstlisting}
+\end{singlespace}
 
 \paragraph{Chỉ mục duy nhất có điều kiện}
 Trên \dbid{pricing_rules}, chỉ mục \dbid{uq_active_pricing_rule}
