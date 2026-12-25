@@ -2,46 +2,95 @@
 
 \section{Kiểm thử hệ thống}
 Nhóm cần kiểm tra hệ thống ở nhiều mức. Unit test dùng để kiểm tra các quy tắc nhỏ như tính giá, chọn ghế và validation. API test kiểm tra request hợp lệ cũng như các lỗi thường gặp. Component test kiểm tra form và các thành phần giao diện. Cuối cùng, Playwright có thể chạy lại các luồng như đăng nhập, đặt vé và tra cứu vé trên ứng dụng.
-
-\begin{table}[H]
-\centering
-\small
-\begin{tabularx}{\textwidth}{|p{2.6cm}|p{3cm}|X|}
-\hline
-\rowcolor{headerblue} Loại test & Công cụ theo đề bài & Nội dung cần kiểm tra \\ \hline
-Unit & Vitest & Tính giá, quy tắc ghế, validation và reducer. \\ \hline
-API & Vitest, Supertest & Request thành công và các lỗi 400, 401, 403, 404, 409, 422. \\ \hline
-Database & PostgreSQL test riêng & Migration, constraint, transaction và hai khách cùng chọn một ghế. \\ \hline
-Giao diện & React Testing Library & Form báo lỗi đúng và component như SeatMap hoặc DataTable. \\ \hline
-Luồng người dùng & Playwright & Đăng ký/đăng nhập, đặt vé, tra cứu và chức năng vận hành. \\ \hline
-\end{tabularx}
-\caption{Các mức kiểm thử được yêu cầu cho dự án}
-\end{table}
-
-\section{Coverage}
-Line coverage của API là 70,18\% (1.212/1.727 dòng) và branch coverage là 54,92\% (743/1.353 nhánh). Line coverage cao hơn mức tối thiểu 60\% trong đề bài; một số nhánh vẫn chưa được chạy qua.
-
-% TODO: Chạy coverage trên commit cuối và chèn ảnh trang tổng quan coverage services/api tại đây.
+% cần sửa
+\section{Số liệu coverage hiện có}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/6.2.1.1.png}
+\end{figure}
+Line coverage của API là 70,17\% (1.212/1.727 dòng), còn branch coverage là 54,91\% (743/1.353 nhánh). Line coverage cao hơn mức tối thiểu 60\% trong đề bài.
 
 \section{Đo hiệu năng}
-Nhóm dùng Autocannon để đo API lịch chiếu và API trạng thái ghế, đồng thời dùng Lighthouse để đo trang chủ. Các kết quả được tổng hợp trong Bảng\ \ref{tab:performance}.
+
+Nhóm sử dụng Autocannon để đánh giá hiệu năng của các API
+lịch chiếu và trạng thái ghế, đồng thời sử dụng Lighthouse
+để đánh giá hiệu năng tải trang chủ. Kết quả đo được tổng hợp
+trong Bảng~\ref{tab:performance}.
 
 \begin{table}[H]
-\centering
-\small
-\begin{tabularx}{\textwidth}{|p{3cm}|p{3.1cm}|p{2cm}|X|}
-\hline
-\rowcolor{headerblue} Hạng mục & Mục tiêu & Kết quả & Ghi chú \\ \hline
-API lịch chiếu & Dưới 200 ms & TB 13,84 ms; p99 25 ms & 6.971 req/s; 13.942 request; 0 lỗi; 10 kết nối trong 20 giây. \\ \hline
-API trạng thái ghế & Dưới 100 ms & TB 9,54 ms; p99 15 ms & 9.954 req/s; 19.909 request; 0 lỗi; 10 kết nối trong 20 giây. \\ \hline
-Lighthouse desktop & Performance từ 80 & 80/100 & FCP 0,3 s; LCP 1,8 s; TBT 0 ms; CLS 0,243. \\ \hline
-Bundle trang chủ & Tối đa 250 KB gzip & 172,7 KB (168,7 KiB) & Tổng gzip của JS/CSS thực tế được tải ở route trang chủ, tính từng file riêng. \\ \hline
-\end{tabularx}
-\caption{Kết quả đo hiệu năng}
-\label{tab:performance}
+	\centering
+	\small
+	\begin{tabularx}{\textwidth}{|p{3cm}|p{3.1cm}|p{2cm}|X|}
+		\hline
+		\rowcolor{headerblue}
+		Hạng mục & Mục tiêu & Kết quả & Ghi chú \\ \hline
+		
+		API lịch chiếu
+		& Dưới 200 ms
+		& TB 13,45 ms; p99 26 ms
+		& 716,65 req/s; 14.333 request; 0 lỗi; 10 kết nối trong 20 giây. \\ \hline
+		
+		API trạng thái ghế
+		& Dưới 100 ms
+		& TB 9,54 ms; p99 15 ms
+		& 9.954 req/s; 19.909 request; 0 lỗi; 10 kết nối trong 20 giây. \\ \hline
+		
+		Lighthouse desktop
+		& Performance từ 80
+		& 80/100
+		& FCP 0,3 s; LCP 1,8 s; TBT 0 ms; CLS 0,243. \\ \hline
+		
+		Bundle trang chủ
+		& Tối đa 250 KB gzip
+		& 172,7 KB (168,7 KiB)
+		& Tổng dung lượng gzip của các tệp JS/CSS thực tế được tải trên trang chủ, tính riêng từng tệp. \\ \hline
+		
+	\end{tabularx}
+	\caption{Kết quả đo hiệu năng hệ thống}
+	\label{tab:performance}
 \end{table}
 
-Khi đo Autocannon, nhóm gọi API trên môi trường Docker Compose local với dữ liệu demo đã seed. Lịch chiếu có 42 kết quả phù hợp và API trả 20 kết quả mỗi trang. Đo mỗi endpoint trong 20 giây với 10 kết nối đồng thời. Các số liệu latency/RPS trong bảng là kết quả từ một lượt chạy cho từng endpoint. Lighthouse chạy ở chế độ desktop với kích thước 1350$\times$940, mô phỏng RTT 40 ms, băng thông 10.240 Kbps và CPU slowdown 1$\times$. Kết quả được đo trên source `origin/main` commit `404b760`, chạy bằng Docker Compose trên máy local (Intel Core i5-10300H, 8 CPU logic). Lighthouse dùng Chrome 158. Điểm Lighthouse vừa đạt mục tiêu 80; CLS 0,243 còn cho thấy một số thành phần dịch chuyển khi trang hiển thị, nên nhóm có thể cải thiện kích thước cố định cho poster.
+Đối với kiểm thử API, nhóm sử dụng Autocannon trên môi trường
+Docker Compose local với dữ liệu demo đã được khởi tạo bằng
+seed. Tập dữ liệu kiểm thử có 42 suất chiếu phù hợp với điều
+kiện truy vấn và API trả về tối đa 20 kết quả mỗi trang.
+Mỗi endpoint được kiểm thử trong 20 giây với 10 kết nối
+đồng thời.
+
+Đối với API lịch chiếu, kết quả ghi nhận 14.333 request thành
+công, đạt tốc độ trung bình 716,65 request/giây. Độ trễ trung
+bình là 13,45 ms và độ trễ tại phân vị 99 (p99) là 26 ms.
+Toàn bộ request đều nhận phản hồi HTTP 200, không ghi nhận
+lỗi hoặc timeout.
+
+Đối với API trạng thái ghế, hệ thống đạt tốc độ trung bình
+9.954 request/giây với tổng cộng 19.909 request trong thời
+gian kiểm thử. Độ trễ trung bình là 9,54 ms và p99 là 15 ms.
+Không ghi nhận request lỗi hoặc timeout.
+
+Đối với giao diện trang chủ, nhóm sử dụng Lighthouse ở chế
+độ desktop với kích thước hiển thị 1350$\times$940, RTT mô
+phỏng 40 ms, băng thông 10.240 Kbps và CPU slowdown 1$\times$.
+Kết quả đạt 80/100 điểm Performance, với FCP là 0,3 giây,
+LCP là 1,8 giây, TBT là 0 ms và CLS là 0,243.
+
+Dung lượng bundle trang chủ đạt 172,7 KB (168,7 KiB) sau
+gzip, thấp hơn giới hạn mục tiêu 250 KB. Số liệu được tính
+trên tổng dung lượng các tệp JavaScript và CSS thực tế được
+tải khi truy cập trang chủ, không tính trùng các tệp.
+
+Các phép đo được triển khai bằng Docker Compose
+trên máy local sử dụng CPU Intel Core i5-10300H với 8 CPU
+logic. Lighthouse sử dụng Chrome phiên bản 158.
+
+Nhìn chung, các API đạt độ trễ thấp và không phát sinh lỗi
+trong điều kiện kiểm thử đã thiết lập. Dung lượng bundle
+trang chủ cũng nằm trong giới hạn đề ra. Tuy nhiên, chỉ số
+CLS đạt 0,243 vẫn cao hơn ngưỡng khuyến nghị 0,1, cho thấy
+giao diện còn hiện tượng dịch chuyển bố cục trong quá trình
+tải trang. Nhóm có thể cải thiện bằng cách xác định trước
+kích thước poster và hình ảnh, đồng thời dành sẵn không gian
+cho các thành phần được tải bất đồng bộ.
 
 \section{Phân tích truy vấn bằng EXPLAIN ANALYZE}
 \texttt{EXPLAIN ANALYZE} cho PostgreSQL vừa thực thi truy vấn vừa in ra kế hoạch mà database đã chọn. Kết quả cho biết số dòng ước tính và số dòng thực tế ở từng bước, các kiểu scan/join, thời gian lập kế hoạch và thời gian thực thi. Nhờ đó, nhóm có thể xem truy vấn có dùng index ở các điều kiện phù hợp hay không và phát hiện bước nào tốn thời gian.
@@ -61,10 +110,4 @@ Sơ đồ ghế một suất & 1,052 ms & 0,316 ms & Trả 96 ghế; dùng index
 \caption{Một số kết quả EXPLAIN ANALYZE trên database demo}
 \end{table}
 
-Ở query lịch chiếu, database dùng index để tìm phim theo khóa chính và dùng index theo phòng khi kiểm tra loại ghế có giá áp dụng. Với bảng nhỏ như rooms, cinemas và pricing\_rules, query plan chọn sequential scan; điều này hợp lý với lượng dữ liệu demo hiện tại vì đọc tuần tự bảng nhỏ có chi phí thấp. Truy vấn sơ đồ ghế lấy ghế theo room và nối inventory bằng khóa (showtime\_id, seat\_id). Thời gian đo chỉ phản ánh dataset demo hiện tại; cần đo lại với dữ liệu lớn hơn trước khi kết luận về khả năng mở rộng.
-
-\begin{figure}[H]
-\centering
-\fbox{\parbox[c][4cm][c]{0.88\textwidth}{\centering PLACEHOLDER ẢNH: báo cáo Lighthouse desktop hoặc kết quả Autocannon/EXPLAIN ANALYZE. Thay bằng ảnh chụp từ lần đo trên.}}
-\caption{Kết quả đo hiệu năng và phân tích truy vấn}
-\end{figure}
+Ở query lịch chiếu, database dùng index để tìm phim theo khóa chính và dùng index theo phòng khi kiểm tra loại ghế có giá áp dụng. Với bảng nhỏ như rooms, cinemas và pricing\_rules, query plan chọn sequential scan; điều này hợp lý với lượng dữ liệu demo hiện tại vì đọc tuần tự bảng nhỏ có chi phí thấp. Truy vấn sơ đồ ghế lấy ghế theo room và nối inventory bằng khóa (showtime\_id, seat\_id). Thời gian đo chỉ phản ánh dataset demo hiện tại.

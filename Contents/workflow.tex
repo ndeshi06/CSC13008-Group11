@@ -10,15 +10,32 @@ Nhóm chia việc theo các chức năng sẽ trình bày trong buổi demo. M�
 \hline
 \rowcolor{headerblue} Thành viên & Phần phụ trách & Phần demo \\ \hline
 Thịnh & Admin, manager và staff. & Các chức năng quản lý và vận hành rạp. \\ \hline
-Khoa & Giao diện chính và luồng khách vãng lai đặt vé. & Đặt vé thành công và xem vé. \\ \hline
-Nguyên & Lọc/tìm phim theo rạp, lịch sử vé và tra cứu vé. & Tìm phim, xem vé đã mua và tra cứu bằng mã đặt chỗ. \\ \hline
-Tuấn & Luồng đặt vé, payment và notification. & Thanh toán thành công hoặc hủy; xem email tại Mailpit cổng 8025; demo đăng ký, đặt vé và hủy vé. \\ \hline
+Khoa & Giao diện chính và luồng khách đặt vé. & Mô tả giao diện, luồng khách vãng lai đặt vé (thành công). \\ \hline
+Nguyên & Lọc/tìm phim theo rạp, lịch sử vé và tra cứu vé. & Tìm phim, xem vé đã đặt và tra cứu bằng mã đặt chỗ. \\ \hline
+Tuấn & Luồng đặt vé, payment và notification. & Thông báo thanh toán thành công hoặc hủy thanh toán; đăng ký/đăng nhập; thông báo đặt vé thành công hoặc hủy vé. \\ \hline
 \end{tabularx}
 \caption{Phân công phần việc và nội dung demo}
 \end{table}
 
 \section{Quá trình phối hợp}
-Vì một lượt đặt vé liên quan đến giao diện, dịch vụ đặt vé, thanh toán và thông báo, nhóm cần thống nhất dữ liệu trao đổi giữa các phần trước khi ghép. Khi sửa một chức năng, nhóm cần chạy lại luồng liên quan để kiểm tra những phần khác có bị ảnh hưởng không. Dữ liệu demo cũng cần được chuẩn bị trước để các thành viên trình bày được cùng một kịch bản.
+
+Trong quá trình thực hiện dự án, các thành viên phối hợp thông
+qua việc phân chia nhiệm vụ theo từng chức năng, trao đổi tiến
+độ và thống nhất phương án triển khai trước khi thực hiện.
+Do mỗi thành viên phụ trách những phần việc khác nhau, nhóm
+thường xuyên trao đổi để làm rõ yêu cầu, thống nhất cách xử lý
+và hạn chế sự chồng chéo trong quá trình phát triển. Khi gặp
+khó khăn hoặc phát sinh lỗi, các thành viên cùng thảo luận,
+chia sẻ thông tin và hỗ trợ kiểm tra để tìm ra hướng giải quyết.
+
+Nhóm sử dụng Git và Pull Request để quản lý mã nguồn, theo dõi
+các thay đổi và tích hợp phần việc của từng thành viên. Trước
+khi hợp nhất, các thay đổi được xem xét nhằm hạn chế xung đột
+và ảnh hưởng đến những chức năng đã hoàn thành. Bên cạnh đó,
+nhóm chủ động trao đổi và kiểm thử lại các chức năng liên quan
+sau mỗi lần tích hợp. Dữ liệu demo và kịch bản trình bày cũng
+được thống nhất để các thành viên có thể phối hợp thực hiện
+buổi demo một cách đồng nhất.
 
 \section{Commit và Pull Request}
 Nhóm theo dõi phần việc bằng commit và Pull Request để tiện trao đổi, review và ghép code. Thống kê đóng góp được trình bày trong Bảng\ \ref{tab:contributions}.
@@ -26,20 +43,35 @@ Nhóm theo dõi phần việc bằng commit và Pull Request để tiện trao �
 \begin{table}[H]
 \centering
 \small
-\begin{tabularx}{\textwidth}{|p{2cm}|p{2.1cm}|p{2.4cm}|X|}
+\begin{tabularx}{\textwidth}{|p{4cm}|p{6cm}|p{3cm}|X|}
 \hline
-\rowcolor{headerblue} Thành viên & Số commit & Số PR đã merge & Ví dụ phần việc/PR \\ \hline
-Thịnh & & & \\ \hline
-Khoa & & & \\ \hline
-Nguyên & & & \\ \hline
-Tuấn & & & \\ \hline
+\rowcolor{headerblue} MSSV & Thành viên & Số commit & Số PR đã merge \\ \hline
+& Đỗ Đức Thịnh Thịnh & & \\ \hline
+& Hoàng Trần Minh Khoa & & \\ \hline
+& Nguyễn Văn Nguyên & & \\ \hline
+& Phan Anh Tuấn & & \\ \hline
 \end{tabularx}
 \caption{Thống kê đóng góp của các thành viên}
 \label{tab:contributions}
 \end{table}
 
 \section{Khó khăn và kinh nghiệm}
-Một khó khăn của hệ thống là các bước đặt vé phụ thuộc nhau: suất chiếu phải còn hoạt động, ghế phải còn trống và kết quả thanh toán cần được cập nhật đúng. Vì vậy, nhóm nên kiểm tra cả trường hợp thành công lẫn trường hợp khách hủy hoặc thao tác không hợp lệ. Qua quá trình làm, nhóm thấy việc chia chức năng rõ ràng giúp dễ theo dõi tiến độ; việc ghép và chạy thử sớm giúp phát hiện lỗi tích hợp trước buổi demo.
 
-% TODO: Điền số commit, PR đã merge và ví dụ phần việc từ repository GitHub chính.
-% TODO: Chỉnh đoạn khó khăn/kinh nghiệm theo đúng trải nghiệm thực tế của nhóm.
+Trong quá trình thực hiện dự án, một trong những khó khăn lớn
+của nhóm là việc phối hợp giữa các thành viên khi mỗi người
+phụ trách những chức năng và thành phần khác nhau của hệ thống.
+Sự khác biệt trong cách triển khai, cấu trúc mã nguồn và tiến
+độ hoàn thành đôi khi gây khó khăn khi tích hợp các phần chức
+năng. Ngoài ra, việc cập nhật thay đổi chưa đồng bộ có thể dẫn
+đến xung đột khi hợp nhất mã nguồn hoặc phát sinh lỗi giữa các
+thành phần đã được phát triển riêng lẻ.
+
+Qua quá trình thực hiện, nhóm rút ra kinh nghiệm cần thống nhất
+sớm về phạm vi công việc, giao tiếp API, quy ước lập trình và
+cách tổ chức mã nguồn. Các thành viên cần thường xuyên cập nhật
+tiến độ, thông báo kịp thời những thay đổi có ảnh hưởng đến
+các phần việc khác và chủ động hỗ trợ nhau khi gặp khó khăn.
+Bên cạnh đó, việc sử dụng Git và Pull Request để quản lý thay
+đổi, kết hợp kiểm thử và tích hợp thường xuyên giúp nhóm hạn
+chế xung đột, phát hiện lỗi sớm và nâng cao hiệu quả làm việc
+nhóm.

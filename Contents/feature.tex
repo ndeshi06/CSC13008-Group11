@@ -9,7 +9,7 @@ Chức năng tìm kiếm và lọc giúp khách thu hẹp danh sách khi có nhi
 
 \begin{figure}[H]
 \centering
-\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: trang danh sách phim hoặc trang chi tiết phim. Thay bằng ảnh chụp giao diện desktop.}}
+\includegraphics[width=1\textwidth]{images/5.1.1.png}
 \caption{Trang xem danh sách và thông tin phim}
 \end{figure}
 
@@ -22,18 +22,28 @@ Hệ thống hỗ trợ cả khách đã đăng nhập và khách vãng lai. Kh�
 
 \begin{figure}[H]
 \centering
-\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: sơ đồ chọn ghế và màn hình nhập thông tin đặt vé. Có thể dùng ảnh mobile cho một trong hai màn hình.}}
-\caption{Các bước chọn ghế và nhập thông tin đặt vé}
+\includegraphics[width=0.83\textwidth]{images/5.2.1.png}
+\caption{Chọn ghế}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.2.2.png}
+	\caption{Chọn combo bắp nước}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.8\textwidth]{images/5.2.3.png}
+	\caption{Nhập thông tin đặt vé}
 \end{figure}
 
 \section{Thanh toán và nhận vé}
-Sau khi kiểm tra đơn, khách chuyển sang bước thanh toán. Trong phạm vi đồ án, thanh toán được thực hiện qua dịch vụ giả lập để mô phỏng quá trình giao dịch mà không cần kết nối cổng thanh toán thật. Dịch vụ trả về kết quả cho hệ thống để đơn đặt vé được cập nhật tương ứng.
+Sau khi kiểm tra đơn, khách chuyển sang bước thanh toán. Trong phạm vi đồ án, thanh toán được thực hiện qua dịch vụ giả lập thanh toán của SePay để mô phỏng quá trình giao dịch. Dịch vụ trả về kết quả cho hệ thống để đơn đặt vé được cập nhật tương ứng.
 
 Khi thanh toán thành công, khách nhìn thấy thông báo hoàn tất và thông tin vé để sử dụng khi đến rạp. Vé điện tử có mã đặt chỗ và mã QR theo luồng nghiệp vụ của hệ thống. Khách nên lưu lại thông tin này để tiện tra cứu hoặc xuất trình khi cần. Trong buổi demo, nhóm cũng trình bày trường hợp khách hủy thanh toán để minh họa cách giao diện phản hồi khi giao dịch không đi đến bước hoàn tất.
 
 \begin{figure}[H]
 \centering
-\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: kết quả thanh toán thành công và vé điện tử có mã QR.}}
+\includegraphics[width=0.8\textwidth]{images/5.3.1.png}
 \caption{Thông báo kết quả và thông tin vé sau thanh toán}
 \end{figure}
 
@@ -44,19 +54,79 @@ Sau khi rời khỏi màn hình đặt vé, khách vãng lai vẫn có thể tì
 
 \begin{figure}[H]
 \centering
-\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: màn hình tra cứu vé bằng mã đặt chỗ hoặc trang lịch sử vé của khách đã đăng nhập.}}
-\caption{Tra cứu vé và xem lại lịch sử đặt vé}
+\includegraphics[width=1\textwidth]{images/5.4.1.png}
+\caption{Tra cứu vé (Khách vãng lai)}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.9\textwidth]{images/5.4.2.png}
+	\caption{Xem lịch sử đặt vé (khách đã đăng nhập)}
 \end{figure}
 
-\section{Chức năng dành cho nhân viên và quản lý}
-Ngoài các chức năng dành cho khách hàng, hệ thống còn có khu vực phục vụ vận hành rạp. Nhân viên rạp có thể xem danh sách khách hàng của các suất chiếu thuộc cụm rạp được phân công. Phạm vi dữ liệu được giới hạn theo cụm rạp để nhân viên chỉ thao tác với thông tin liên quan đến công việc của mình.
+\section{Thiết lập và quản trị hệ thống (Admin)}
+Quản trị viên là người chịu trách nhiệm thiết lập các dữ liệu và cấu hình nền tảng cho toàn bộ hệ thống. Sau khi đăng nhập bằng tài khoản quản trị, Admin có thể tạo các cụm rạp, thiết lập phòng chiếu và xây dựng sơ đồ ghế tương ứng cho từng phòng. Đây là những dữ liệu cơ bản để hệ thống quản lý vị trí ghế, trạng thái ghế và phục vụ quá trình đặt vé của khách hàng.
 
-Quản lý rạp có các quyền của nhân viên và có thể quản lý suất chiếu, xem thông tin đặt chỗ và báo cáo trong cụm rạp phụ trách. Quản trị viên có phạm vi quản lý toàn hệ thống, bao gồm dữ liệu cụm rạp, phòng chiếu, phim, bảng giá, suất chiếu, đặt chỗ và người dùng. Cách chia vai trò này giúp phân biệt thao tác vận hành hằng ngày với các thao tác cấu hình chung của toàn hệ thống.
+Sau khi hoàn tất thiết lập cơ sở vật chất, Admin tiếp tục quản lý danh sách thể loại phim và thông tin phim. Các dữ liệu này được sử dụng để hiển thị nội dung trên website, giúp khách hàng tìm kiếm và lựa chọn phim muốn xem. Bên cạnh đó, quản trị viên có thể cấu hình bảng giá vé và danh sách combo bắp nước để áp dụng trong quá trình đặt vé và thanh toán.
+
+Một nhiệm vụ quan trọng khác của Admin là lập lịch suất chiếu. Quản trị viên thiết lập các thông tin cần thiết cho suất chiếu, bao gồm phim, thời gian chiếu và các dữ liệu liên quan. Sau khi được tạo, suất chiếu có thể được quản lý rạp tiếp tục phân công phòng chiếu và đưa vào mở bán. Các bước thiết lập này tạo cơ sở để hệ thống triển khai hoạt động kinh doanh và phục vụ khách hàng.
+
+Ngoài ra quản trị viên còn có thể xem danh sách tài khoản, phân quyền và chức năng của tài khoản, gán cụm rạp cho quản lý, kích hoạt/vô hiệu hoá tài khoản, và xem báo cáo tổng quan doanh thu của tất cả cụm rạp. Cách chia vai trò này giúp phân biệt thao tác vận hành hằng ngày với các thao tác cấu hình chung của toàn hệ thống.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.5.1.png}
+	\caption{Quản lý cụm rạp}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.5.2.png}
+	\caption{Quản lý phòng chiếu và sơ đồ ghế của phòng chiếu}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.8\textwidth]{images/5.5.3a.png}
+	\includegraphics[width=0.8\textwidth]{images/5.5.3b.png}
+	\caption{Quản lý phim và thể loại}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.8\textwidth]{images/5.5.4a.png}
+	\includegraphics[width=0.8\textwidth]{images/5.5.4b.png}
+	\caption{Cấu hình bảng giá và bắp nước}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.5.5.png}
+	\caption{Quản lý suất chiếu}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.5.6.png}
+	\caption{Quản lý tài khoản}
+\end{figure}
+\section{Chức năng dành cho nhân viên và quản lý}
+Ngoài các chức năng dành cho khách hàng và quản trị viên hệ thống, hệ thống còn có khu vực phục vụ vận hành rạp. Nhân viên rạp có thể xem danh sách khách hàng của các suất chiếu thuộc cụm rạp được phân công. Phạm vi dữ liệu được giới hạn theo cụm rạp để nhân viên chỉ thao tác với thông tin liên quan đến công việc của mình.
+
+Quản lý rạp có các quyền của nhân viên (trừ soát vé) và có thể quản lý suất chiếu, xem thông tin đặt chỗ và báo cáo trong cụm rạp phụ trách.
 
 \begin{figure}[H]
 \centering
-\fbox{\parbox[c][5cm][c]{0.9\textwidth}{\centering PLACEHOLDER ẢNH: màn hình quản lý suất chiếu, danh sách đặt chỗ hoặc trang quản trị.}}
-\caption{Khu vực chức năng dành cho nhân viên và quản lý}
+\includegraphics[width=1\textwidth]{images/5.6.1.png}
+\caption{Quản lý suất chiếu và xem danh sách khán giả}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.6.2.png}
+	\caption{Quản lý đặt chỗ}
+\end{figure}
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.6.3.png}
+	\caption{Quản lý doanh thu}
 \end{figure}
 
-\noindent\textit{Ghi chú:} Thay các khung placeholder bằng ảnh chụp ứng dụng đang chạy. Nên có ảnh giao diện trên desktop và mobile; cần che thông tin cá nhân hoặc mã đặt chỗ thật trước khi đưa ảnh vào báo cáo.
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{images/5.6.4.png}
+	\caption{Nhân viên soát vé}
+\end{figure}
