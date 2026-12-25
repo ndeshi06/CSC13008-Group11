@@ -54,12 +54,18 @@ describe('booking repository', () => {
       });
 
       expect(db).toHaveBeenCalledWith('showtimes as st');
-      expect(builder.join).toHaveBeenCalledTimes(2);
+      expect(builder.join).toHaveBeenCalledTimes(3);
       expect(builder.where).toHaveBeenCalledWith({
         'st.id': 'showtime-1',
         'st.status': 'on_sale',
         'r.is_active': true,
+        'c.is_active': true,
       });
+      expect(builder.where).toHaveBeenCalledWith(
+      'st.starts_at',
+      '>',
+      expect.anything(),
+      );
       expect(builder.whereNot).toHaveBeenCalledWith('m.status', 'ended');
       expect(builder.whereRaw).toHaveBeenCalled();
       expect(builder.first).toHaveBeenCalled();
