@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1204" height="1272" viewBox="0 0 1204 1272" role="img" aria-labelledby="title description">
+<title id="title">Sơ đồ quan hệ trong luồng đặt vé của Core API</title>
+<desc id="description">Các bảng danh mục, tài khoản, giữ ghế, đặt vé, thanh toán và phát hành vé. Các đường nối dùng ký hiệu chân quạ.</desc>
+<style>
+  text { font-family: "Ubuntu Sans", "Liberation Sans", Arial, sans-serif; fill: #162b42; font-weight: 500; font-size: 24px }
+  .cat .head { fill: #234c76 } .ord .head { fill: #006c68 } .ops .head { fill: #534880 }
+  .name { font-size: 27px; font-weight: 700; fill: white }
+  .type { font-size: 21px; font-weight: 450; fill: #465b71; text-anchor: end }
+  .badge { text-anchor: middle; font-weight: 750; font-size: 19px }
+  .pk { fill: #804701 } .fk { fill: #155295 } .uq { fill: #5b3782 }
+  .edge { fill: none; stroke:#344f67; stroke-width:3; stroke-linejoin:round }
+</style>
+<defs>
+  <g id="body">
+    <rect width="344" height="222" rx="11" fill="white" stroke="#a0b1c2" stroke-width="2.2"/>
+    <path d="M1 96 H343 M1 138 H343 M1 180 H343" stroke="#dbe3eb" stroke-width="1.6"/>
+  </g>
+  <path id="bar" d="M0 54V11Q0 0 11 0H333Q344 0 344 11V54Z"/>
+  <g id="PK"><rect rx="5" width="43" height="29" fill="#fcedcd"/><text x="21.5" y="21.5" class="badge pk">PK</text></g>
+  <g id="FK"><rect rx="5" width="43" height="29" fill="#deedfc"/><text x="21.5" y="21.5" class="badge fk">FK</text></g>
+  <g id="UQ"><rect rx="5" width="43" height="29" fill="#eee5fc"/><text x="21.5" y="21.5" class="badge uq">UQ</text></g>
+  <g id="PF"><use xlink:href="#PK"/><use xlink:href="#FK" x="47"/></g>
+  <path id="one" d="M10 -12V12 M21 -12V12"/>
+  <g id="opt"><path d="M10 -12V12"/><circle cx="26" r="7.5" fill="white"/></g>
+  <g id="many"><path d="M0 -13L18 0L0 13"/><circle cx="28" r="7.5" fill="white"/></g>
+  <path id="some" d="M0 -13L18 0L0 13 M26 -12V12"/>
+</defs>
+<rect width="100%" height="100%" fill="white"/>
+<g class="edge">
+  <!-- cinemas / rooms -->
+  <path d="M348 121H430"/>
+  <use xlink:href="#one" transform="translate(348 121) rotate(0)"/><use xlink:href="#many" transform="translate(430 121) rotate(180)"/>
+  <!-- rooms / seats -->
+  <path d="M774 121H856"/>
+  <use xlink:href="#one" transform="translate(774 121) rotate(0)"/><use xlink:href="#many" transform="translate(856 121) rotate(180)"/>
+  <!-- rooms / showtimes -->
+  <path d="M602 226V314"/>
+  <use xlink:href="#one" transform="translate(602 226) rotate(90)"/><use xlink:href="#many" transform="translate(602 314) rotate(270)"/>
+  <!-- movies / showtimes -->
+  <path d="M348 431H430"/>
+  <use xlink:href="#one" transform="translate(348 431) rotate(0)"/><use xlink:href="#many" transform="translate(430 431) rotate(180)"/>
+  <!-- seats / showtime_seats -->
+  <path d="M1028 226V314"/>
+  <use xlink:href="#one" transform="translate(1028 226) rotate(90)"/><use xlink:href="#many" transform="translate(1028 314) rotate(270)"/>
+  <!-- showtimes / showtime_seats -->
+  <path d="M774 431H856"/>
+  <use xlink:href="#one" transform="translate(774 431) rotate(0)"/><use xlink:href="#many" transform="translate(856 431) rotate(180)"/>
+  <!-- showtimes / bookings -->
+  <path d="M602 536V624"/>
+  <use xlink:href="#one" transform="translate(602 536) rotate(90)"/><use xlink:href="#many" transform="translate(602 624) rotate(270)"/>
+  <!-- users / bookings -->
+  <path d="M348 741H430"/>
+  <use xlink:href="#opt" transform="translate(348 741) rotate(0)"/><use xlink:href="#many" transform="translate(430 741) rotate(180)"/>
+  <!-- bookings / showtime_seats -->
+  <path d="M712 624v-34q0 -10 10 -10H908q10 0 10 -10V536"/>
+  <use xlink:href="#opt" transform="translate(712 624) rotate(270)"/><use xlink:href="#many" transform="translate(918 536) rotate(90)"/>
+  <!-- bookings / booking_seats -->
+  <path d="M774 741H856"/>
+  <use xlink:href="#one" transform="translate(774 741) rotate(0)"/><use xlink:href="#some" transform="translate(856 741) rotate(180)"/>
+  <!-- showtime_seats / booking_seats -->
+  <path d="M1028 536V624"/>
+  <use xlink:href="#one" transform="translate(1028 536) rotate(90)"/><use xlink:href="#many" transform="translate(1028 624) rotate(270)"/>
+  <!-- bookings / core_payment_sessions -->
+  <path d="M492 846v34q0 10 -10 10H296q-10 0 -10 10V934"/>
+  <use xlink:href="#one" transform="translate(492 846) rotate(90)"/><use xlink:href="#many" transform="translate(286 934) rotate(270)"/>
+  <!-- bookings / notification_outbox -->
+  <path d="M602 846V934"/>
+  <use xlink:href="#one" transform="translate(602 846) rotate(90)"/><use xlink:href="#many" transform="translate(602 934) rotate(270)"/>
+  <!-- booking_seats / tickets -->
+  <path d="M1028 846V934"/>
+  <use xlink:href="#one" transform="translate(1028 846) rotate(90)"/><use xlink:href="#opt" transform="translate(1028 934) rotate(270)"/>
+</g>
+<g id="cinemas" class="cat" transform="translate(4 4)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">cinemas</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <text x="67" y="125">name</text><text class="type" x="329" y="125">text</text>
+  <text x="67" y="167">city</text><text class="type" x="329" y="167">text</text>
+  <text x="67" y="209">is_active</text><text class="type" x="329" y="209">boolean</text>
+</g>
+<g id="rooms" class="cat" transform="translate(430 4)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">rooms</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#FK" x="12" y="102.5"/><text x="67" y="125">cinema_id</text><text class="type" x="329" y="125">uuid</text>
+  <text x="67" y="167">name</text><text class="type" x="329" y="167">text</text>
+  <text x="67" y="209">is_active</text><text class="type" x="329" y="209">boolean</text>
+</g>
+<g id="seats" class="cat" transform="translate(856 4)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">seats</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#FK" x="12" y="102.5"/><text x="67" y="125">room_id</text><text class="type" x="329" y="125">uuid</text>
+  <text x="67" y="167">row_label</text><text class="type" x="329" y="167">varchar(5)</text>
+  <text x="67" y="209">seat_number</text><text class="type" x="329" y="209">integer</text>
+</g>
+<g id="movies" class="cat" transform="translate(4 314)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">movies</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#UQ" x="12" y="102.5"/><text x="67" y="125">slug</text><text class="type" x="329" y="125">text</text>
+  <text x="67" y="167">title</text><text class="type" x="329" y="167">text</text>
+  <text x="67" y="209">status</text><text class="type" x="329" y="209">text</text>
+</g>
+<g id="showtimes" class="cat" transform="translate(430 314)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">showtimes</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#FK" x="12" y="102.5"/><text x="67" y="125">movie_id</text><text class="type" x="329" y="125">uuid</text>
+  <use xlink:href="#FK" x="12" y="144.5"/><text x="67" y="167">room_id</text><text class="type" x="329" y="167">uuid</text>
+  <text x="67" y="209">starts_at</text><text class="type" x="329" y="209">timestamptz</text>
+</g>
+<g id="showtime_seats" class="ord" transform="translate(856 314)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">showtime_seats</text>
+  <use xlink:href="#PF" x="12" y="60.5"/><text x="112" y="83">showtime_id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#PF" x="12" y="102.5"/><text x="112" y="125">seat_id</text><text class="type" x="329" y="125">uuid</text>
+  <use xlink:href="#FK" x="59" y="144.5"/><text x="112" y="167">room_id</text><text class="type" x="329" y="167">uuid</text>
+  <use xlink:href="#FK" x="59" y="186.5"/><text x="112" y="209">booking_id</text><text class="type" x="329" y="209">uuid</text>
+</g>
+<g id="users" class="cat" transform="translate(4 624)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">users</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#UQ" x="12" y="102.5"/><text x="67" y="125">email</text><text class="type" x="329" y="125">text</text>
+  <text x="67" y="167">full_name</text><text class="type" x="329" y="167">text</text>
+  <text x="67" y="209">role</text><text class="type" x="329" y="209">text</text>
+</g>
+<g id="bookings" class="ord" transform="translate(430 624)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">bookings</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#FK" x="12" y="102.5"/><text x="67" y="125">showtime_id</text><text class="type" x="329" y="125">uuid</text>
+  <use xlink:href="#FK" x="12" y="144.5"/><text x="67" y="167">user_id</text><text class="type" x="329" y="167">uuid</text>
+  <use xlink:href="#UQ" x="12" y="186.5"/><text x="67" y="209">booking_code</text><text class="type" x="329" y="209">text</text>
+</g>
+<g id="booking_seats" class="ord" transform="translate(856 624)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">booking_seats</text>
+  <use xlink:href="#PF" x="12" y="60.5"/><text x="112" y="83">booking_id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#PF" x="12" y="102.5"/><text x="112" y="125">seat_id</text><text class="type" x="329" y="125">uuid</text>
+  <use xlink:href="#FK" x="59" y="144.5"/><text x="112" y="167">showtime_id</text><text class="type" x="329" y="167">uuid</text>
+  <text x="112" y="209">unit_price</text><text class="type" x="329" y="209">integer</text>
+</g>
+<g id="core_payment_sessions" class="ops" transform="translate(4 934)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">core_payment_sessions</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#FK" x="12" y="102.5"/><text x="67" y="125">booking_id</text><text class="type" x="329" y="125">uuid</text>
+  <text x="67" y="167">amount</text><text class="type" x="329" y="167">bigint</text>
+  <text x="67" y="209">status</text><text class="type" x="329" y="209">text</text>
+</g>
+<g id="notification_outbox" class="ops" transform="translate(430 934)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">notification_outbox</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">event_id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#FK" x="12" y="102.5"/><text x="67" y="125">booking_id</text><text class="type" x="329" y="125">uuid</text>
+  <text x="67" y="167">event_type</text><text class="type" x="329" y="167">text</text>
+  <text x="67" y="209">status</text><text class="type" x="329" y="209">text</text>
+</g>
+<g id="tickets" class="ops" transform="translate(856 934)">
+  <use xlink:href="#body"/><use xlink:href="#bar" class="head"/>
+  <text class="name" x="16" y="36">tickets</text>
+  <use xlink:href="#PK" x="12" y="60.5"/><text x="67" y="83">id</text><text class="type" x="329" y="83">uuid</text>
+  <use xlink:href="#FK" x="12" y="102.5"/><text x="67" y="125">booking_id</text><text class="type" x="329" y="125">uuid</text>
+  <use xlink:href="#FK" x="12" y="144.5"/><text x="67" y="167">seat_id</text><text class="type" x="329" y="167">uuid</text>
+  <use xlink:href="#UQ" x="12" y="186.5"/><text x="67" y="209">qr_payload_hash</text><text class="type" x="329" y="209">bytea</text>
+</g>
+<g transform="translate(0 1156)">
+<path d="M4 18H1200" stroke="#c2ced9" stroke-width="2"/>
+  <use xlink:href="#PK" x="22" y="30"/><text x="77" y="53">Khóa chính</text>
+  <use xlink:href="#FK" x="433" y="30"/><text x="488" y="53">Khóa ngoại</text>
+  <use xlink:href="#UQ" x="843" y="30"/><text x="898" y="53">Ràng buộc duy nhất</text>
+  <g class="edge"><path d="M22 91h55"/><use xlink:href="#one" transform="translate(22 91) rotate(0)"/></g><text x="92" y="99">Đúng một</text>
+  <g class="edge"><path d="M281 91h55"/><use xlink:href="#opt" transform="translate(281 91) rotate(0)"/></g><text x="351" y="99">Không hoặc một</text>
+  <g class="edge"><path d="M605 91h55"/><use xlink:href="#some" transform="translate(605 91) rotate(0)"/></g><text x="675" y="99">Một hoặc nhiều</text>
+  <g class="edge"><path d="M901 91h55"/><use xlink:href="#many" transform="translate(901 91) rotate(0)"/></g><text x="971" y="99">Không hoặc nhiều</text>
+</g>
+</svg>
