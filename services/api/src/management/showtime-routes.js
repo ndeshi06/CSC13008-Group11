@@ -72,7 +72,14 @@ function showtimeDto(row) {
   };
 }
 
+async function lockActiveCinema(trx, cinemaId) {
+  const cinema = await trx('cinemas').where({ id: cinemaId }).forShare().first('is_active');
+  if (!cinema) throw new ManagementError(404, 'NOT_FOUND', 'Cinema not found.');
+  if (!cinema.is_active) throw new ManagementError(409, 'CINEMA_INACTIVE', 'Cinema is inactive.');
+}
+
 async function assertScheduleInputs(trx, { movieId, cinemaId, roomId, startsAt, format }, { requireFuture = true } = {}) {
+  await lockActiveCinema(trx, cinemaId);
   const room = await trx('rooms').where({ id: roomId, cinema_id: cinemaId }).forUpdate().first();
   if (!room || !room.is_active) throw new ManagementError(404, 'NOT_FOUND', 'Room not found.');
   if (!room.supported_formats.includes(format)) throw new ManagementError(422, 'VALIDATION_ERROR', 'Room does not support this format.');
@@ -204,6 +211,7 @@ export function registerShowtimeRoutes(api, { jwtSecret = process.env.JWT_SECRET
         if (!allowedTransitions[current.status]?.has(target)) {
           throw new ManagementError(409, 'SHOWTIME_STATUS_CONFLICT', 'The requested showtime transition is not allowed.');
         }
+        if (target === 'on_sale') await lockActiveCinema(trx, current.cinema_id);
         const now = new Date();
         if (target === 'on_sale') {
           if (current.starts_at <= now || !current.is_active) throw new ManagementError(409, 'SHOWTIME_NOT_READY', 'Showtime is not ready for sale.');

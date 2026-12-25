@@ -142,7 +142,7 @@ Các endpoint và DTO quản trị dưới đây đã được triển khai ở 
 
 | Module | API | Quyền |
 | --- | --- | --- |
-| Cụm rạp | /admin/cinemas, /admin/cinemas/{id} | admin |
+| Cụm rạp | /admin/cinemas, /admin/cinemas/{cinemaId} | admin |
 | Phòng/ghế | /admin/rooms, /admin/rooms/{id}/seats | admin |
 | Phòng để lập lịch | /management/rooms | admin/manager scopeToCinema |
 | Phim/thể loại | /admin/movies, /admin/genres | admin |
@@ -151,7 +151,25 @@ Các endpoint và DTO quản trị dưới đây đã được triển khai ở 
 | Đặt chỗ | /management/bookings, /management/bookings/{bookingId}, /management/bookings/{bookingId}/cancel | admin/manager scopeToCinema |
 | User | /admin/users, /admin/users/{id}/access | admin |
 
-Các danh sách có pagination, input được validate ở server. Xóa resource đang được tham chiếu trả `409 RESOURCE_IN_USE`; sửa sơ đồ ghế/phòng có suất chiếu được ngăn chặn. Manager/staff nhận `404` với cinema ngoài scope được gán. Admin/manager hủy booking theo cùng policy: hold hoặc payment pending còn hạn được hủy ngay; booking confirmed cần còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Hủy giải phóng ghế, hết hạn payment session đang pending và yêu cầu Idempotency-Key.
+Các danh sách có pagination, input được validate ở server. Xóa hẳn tài nguyên đang được tham chiếu trả `409 RESOURCE_IN_USE`. API chặn sửa sơ đồ ghế của phòng đã có suất chiếu. Manager/staff nhận `404` với cinema ngoài scope được gán. Admin/manager hủy booking theo cùng policy: hold hoặc payment pending còn hạn được hủy ngay; booking confirmed cần còn ít nhất 60 phút trước giờ chiếu và chưa check-in. Hủy giải phóng ghế, hết hạn payment session đang pending và yêu cầu Idempotency-Key.
+
+### Quản lý rạp (Issue #63)
+
+Các đường dẫn dưới đây dùng prefix `/api/v1`. Mọi thao tác trên `/admin/cinemas` yêu cầu Bearer token của admin. Thiếu token trả `401`. Customer, staff và manager nhận `403`, kể cả khi truy cập rạp được phân công.
+
+| Thao tác | Kết quả |
+| --- | --- |
+| `GET /admin/cinemas?page=1&pageSize=20` | `200` với `data` gồm cả rạp ngừng hoạt động và `pagination` gồm `page`, `pageSize`, `total`. Tối đa 100 rạp mỗi trang. |
+| `GET /admin/cinemas/{cinemaId}` | `200` với một `AdminCinema`. |
+| `POST /admin/cinemas` | `201` với `AdminCinema` vừa tạo. Mặc định `isActive=true`. |
+| `PATCH /admin/cinemas/{cinemaId}` | `200` với `AdminCinema` sau cập nhật. Gửi ít nhất một trường. Dùng `{"isActive":true}` để kích hoạt lại. |
+| `DELETE /admin/cinemas/{cinemaId}` | Vô hiệu hóa và trả `204` không có body, kể cả khi rạp đã ngừng hoạt động. |
+
+`AdminCinema` gồm `id`, `name`, `address`, `city`, `phone`, `email`, `isActive` và `roomCount`. Chỉ đọc `id` và `roomCount`. Tổng số phòng bao gồm cả phòng ngừng hoạt động. Khi tạo rạp, bắt buộc nhập tên, địa chỉ và thành phố, tối đa lần lượt 150, 300 và 100 ký tự sau khi trim. Số điện thoại gồm 9–15 chữ số, có thể bắt đầu bằng `+`. Email tối đa 254 ký tự. Hai trường liên hệ có thể bỏ qua hoặc gửi `null` để xóa. UUID sai trả `400`, rạp không tồn tại trả `404`, body không hợp lệ trả `422` kèm `error.details`.
+
+`DELETE` và `PATCH {"isActive":false}` trả `409 RESOURCE_IN_USE` nếu có suất `on_sale` hoặc `started`, booking `held` hoặc `pending_payment` còn hạn, hoặc booking `confirmed` cho suất chưa kết thúc. Khi gặp lỗi, mọi trường đều giữ nguyên. Phòng, suất nháp, suất đã hủy và lịch sử vé đã xem không tự chặn thao tác.
+
+Danh sách công khai `GET /cinemas` chỉ trả rạp hoạt động với `id`, `name`, `address`, `city`. Rạp ngừng hoạt động bị ẩn khỏi danh sách combo, suất và phim theo lịch chiếu. Xem sơ đồ ghế hoặc giữ chỗ mới tại rạp này trả `404 NOT_FOUND`. Tạo, chỉnh lịch hoặc mở bán suất trả `409 CINEMA_INACTIVE`. Kích hoạt lại rạp giữ nguyên trạng thái riêng của từng phòng và suất chiếu.
 
 ## Core ↔ payment service
 
