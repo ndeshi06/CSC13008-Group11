@@ -1,1 +1,357 @@
 \chapter{Thiết kế API và Cơ sở dữ liệu}
+\label{chap:api-db}
+
+% Đối chiếu với docs/api và services/*/db/migrations trên main (5390299).
+\begingroup
+\setlength{\emergencystretch}{2em}
+\setlength{\intextsep}{10pt}
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,
+  numbers=none,backgroundcolor=\color{headerblue!35},
+  keywordstyle=\color{blue!45!black},stringstyle=\color{teal!55!black}}
+\hypersetup{hidelinks}
+\newcommand{\dbid}[1]{\mbox{\nolinkurl{#1}}}
+\newcommand{\sourcefile}[2]{\href{https://github.com/ndeshi06/CSC13008-Group11/blob/5390299c68bdfb98fbf0678e6c036c9b47e067db/#1}{#2}}
+\newcommand{\dbindex}[2]{\begin{tabular}[t]{@{}l@{}}
+  \dbid{#1}\\\dbid{(#2)}\end{tabular}}
+\newcolumntype{D}{>{\raggedright\arraybackslash}X}
+
+\section{Thiết kế API}
+\subsection{Quy ước giao tiếp}
+
+Trình duyệt gọi Core API qua \texttt{/api/v1}. Core kiểm tra quyền,
+tính tiền và gọi Payment, Notification qua các API nội bộ có tiền tố
+\texttt{/internal/v1}.
+
+\begin{itemize}[leftmargin=1.4em, nosep]
+  \item \textbf{Đường dẫn.} UUID xác định tài nguyên trên đường dẫn.
+  Bộ lọc và tham số phân trang nằm trong chuỗi truy vấn.
+  \item \textbf{Dữ liệu.} JSON dùng camelCase, tiền dùng số nguyên VND.
+  Thời điểm theo ISO~8601 UTC, ngày lọc suất tính theo giờ Việt Nam.
+  \item \textbf{Phân trang.} Kết quả gồm \texttt{data} và
+  \texttt{pagination} với \texttt{page} (từ 1), \texttt{pageSize}
+  (mặc định 20, tối đa 100) và \texttt{total} (tổng số bản ghi).
+  \item \textbf{Xác thực.} Tiêu đề \texttt{Authorization} dùng Bearer
+  với JWT của tài khoản hoặc \texttt{guestToken} dành riêng cho một đơn
+  của khách vãng lai.
+  \item \textbf{Lỗi.} Phản hồi gồm \texttt{requestId} để tra nhật ký và
+  \texttt{error} chứa \texttt{code}, \texttt{message}, có thể kèm
+  \texttt{details} cho từng trường sai.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small\singlespacing
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\linewidth}{@{}l l D@{}}
+\toprule
+\textbf{HTTP} & \textbf{Đường dẫn sau \texttt{/api/v1}} & \textbf{Mục đích} \\
+\midrule
+GET & \texttt{/showtimes?date=2026-12-25} & Lọc lịch theo ngày. \\
+GET & \texttt{/showtimes/\{showtimeId\}/seats} & Xem giá và tình trạng ghế. \\
+POST & \texttt{/bookings/holds} & Giữ các ghế đã chọn. \\
+PATCH & \texttt{/bookings/\{bookingId\}} & Cập nhật liên hệ và combo. \\
+POST & \texttt{/bookings/\{bookingId\}/payment-sessions} & Tạo phiên thanh toán. \\
+GET & \texttt{/bookings/\{bookingId\}/tickets} & Lấy vé đã phát hành. \\
+POST & \texttt{/staff/tickets/check-in} & Ghi nhận khách vào rạp. \\
+\bottomrule
+\end{tabularx}
+\caption{Các lời gọi API từ lúc tìm suất đến khi soát vé}
+\end{table}
+
+\newpage
+\subsection{Trích đoạn OpenAPI 3.1 cho thao tác giữ ghế}
+
+Trích đoạn sau chuyển mục \texttt{paths} trong
+\sourcefile{docs/api/openapi.json}{\texttt{docs/api/openapi.json}}
+sang YAML, rút gọn mô tả và giữ hai mã phản hồi chính.
+Trường \texttt{security} cho phép gọi ẩn danh hoặc gửi JWT.
+Mỗi yêu cầu giữ từ 1 đến 8 ghế khác nhau.
+
+\begin{singlespace}
+\begin{lstlisting}[frame=leftline,rulecolor=\color{blue!50!black},xleftmargin=1em,
+  framesep=5pt,lineskip=0pt]
+/bookings/holds:
+  post:
+    operationId: createHold
+    security: [{}, {bearerAuth: []}]
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, format: uuid}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [showtimeId, seatIds]
+            properties:
+              showtimeId: {type: string, format: uuid}
+              seatIds:
+                type: array
+                minItems: 1
+                maxItems: 8
+                uniqueItems: true
+                items: {type: string, format: uuid}
+    responses:
+      '201':
+        description: Created or replayed an unexpired hold.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HoldResult'}
+      '409':
+        description: SEAT_UNAVAILABLE, HOLD_EXPIRED or IDEMPOTENCY_CONFLICT.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+\end{lstlisting}
+\end{singlespace}
+
+\noindent
+\texttt{HoldResult} chứa \texttt{booking} và chỉ có thêm \texttt{guestToken}
+với khách vãng lai. Core tính tiền theo suất và loại ghế. Ví dụ, khi khách giữ
+hai ghế giá 80\,000 đồng mỗi ghế, Core trả về đơn ở trạng thái
+\texttt{held} với \texttt{total} bằng 160\,000 và \texttt{expiresAt}
+cách thời điểm tạo 5 phút.
+
+\newpage
+\subsection{Xử lý yêu cầu gửi lại và xung đột}
+
+Giả sử khách chọn ghế A5 và A6 lúc 19 giờ. Core đã tạo đơn nhưng
+trình duyệt mất kết nối trước khi nhận phản hồi. Nếu gửi lại cùng
+\texttt{Idempotency-Key} lúc 19 giờ 02, khách nhận lại mã đơn cũ với
+hạn giữ ghế vẫn là 19 giờ 05. Đảo thứ tự hai ghế không làm thay đổi
+yêu cầu vì Core sắp xếp danh sách mã ghế trước khi tính giá trị băm.
+
+\begin{table}[H]
+\centering\small\singlespacing
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\linewidth}{@{}D l D@{}}
+\toprule
+\textbf{Tình huống} & \textbf{HTTP và mã lỗi} & \textbf{Xử lý ở giao diện} \\
+\midrule
+Khóa gửi lên sai định dạng UUID. & 400 \dbid{BAD_REQUEST} & Kiểm tra cách tạo khóa. \\
+Suất đã ngừng bán. & 404 \dbid{NOT_FOUND} & Chọn lại suất chiếu. \\
+Khách khác đã giữ A5. & 409 \dbid{SEAT_UNAVAILABLE} & Tải lại sơ đồ ghế. \\
+Gửi lại yêu cầu sau khi hết hạn. & 409 \dbid{HOLD_EXPIRED} & Chọn lại ghế và tạo yêu cầu mới. \\
+Dùng khóa cũ cho tập ghế khác. & 409 \dbid{IDEMPOTENCY_CONFLICT} & Tạo khóa mới khi đổi lựa chọn. \\
+Chỉ chọn một nửa ghế đôi. & 422 \dbid{INVALID_SEAT_SELECTION} & Yêu cầu chọn đủ cặp. \\
+Vượt hạn mức giữ ghế. & 429 \dbid{RATE_LIMITED} & Chờ theo \texttt{Retry-After}. \\
+\bottomrule
+\end{tabularx}
+\caption{Phân biệt lỗi đầu vào và xung đột khi giữ ghế}
+\end{table}
+
+\subsection{Trao đổi kết quả thanh toán và gửi vé}
+
+Core tạo mã phiên và gửi số tiền đã tính đến Payment qua
+\texttt{POST /internal/v1/payment-sessions}. Khi nhận kết quả từ
+SePay, Payment gửi sự kiện đến Core qua
+\texttt{POST} \dbid{/api/v1/internal/v1/payments/webhook}.
+Core kiểm tra chữ ký, thời gian gửi, mã đơn, mã phiên, số tiền và
+đơn vị tiền tệ trước khi cập nhật đơn.
+
+Với đơn \dbid{pending_payment} còn hạn và suất chưa bị hủy,
+khi nhận kết quả thanh toán thành công, Core
+xác nhận đơn, phát hành vé và ghi sự kiện gửi thư trong cùng một giao dịch.
+Khi nhận lại cùng sự kiện và nội dung, Core trả \texttt{204} mà không
+phát hành thêm vé. Nếu cùng \texttt{eventId} nhưng nội dung khác,
+Core trả \texttt{409} với mã \dbid{EVENT_ID_CONFLICT}.
+
+\newpage
+\section{Thiết kế cơ sở dữ liệu}
+\subsection{Sơ đồ thực thể và quan hệ (ERD)}
+
+Core, Payment và Notification dùng ba CSDL PostgreSQL riêng và
+trao đổi mã định danh qua API. Trong \sourcefile{docs/database-erd.md}{CSDL của Core}
+(Hình~\ref{fig:core-erd}), khóa chính ghép của \dbid{showtime_seats}
+giúp quản lý riêng ghế A5 ở suất 18 giờ và suất 21 giờ.
+
+\begin{figure}[H]
+\centering
+\singlespacing
+\includegraphics[width=\linewidth]{core-erd.pdf}
+\caption{Quan hệ giữa các bảng trong luồng đặt vé của Core API}
+\label{fig:core-erd}
+\end{figure}
+
+\newpage
+\subsection{Danh mục và ràng buộc lịch chiếu}
+
+Mỗi suất chiếu tham chiếu một phòng. Core xác định rạp qua
+\dbid{rooms.cinema_id} nên không cần lưu lại mã rạp trong từng suất.
+
+\begin{table}[H]
+\centering\small\singlespacing
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}l D@{}}
+\toprule
+\textbf{Bảng} & \textbf{Dữ liệu và quy tắc lưu trữ} \\
+\midrule
+\dbid{cinemas} & Tên, địa chỉ, thành phố, điện thoại, email. Cờ \dbid{is_active} cho phép ngừng hoạt động mà vẫn giữ lịch sử. \\
+\dbid{rooms} & Tên phòng duy nhất trong một rạp. Mỗi phòng hỗ trợ ít nhất một định dạng trong 2D, 3D và IMAX. \\
+\dbid{seats} & Vị trí duy nhất theo phòng, hàng và số ghế. \dbid{pair_id} khác NULL khi và chỉ khi ghế thuộc loại đôi. \\
+\dbid{movies} & Tên phim, thời lượng dương, phân loại độ tuổi, ngày phát hành, áp phích và trạng thái. \dbid{slug} là duy nhất. \\
+\dbid{genres}, \dbid{movie_genres} & Tên thể loại duy nhất. Bảng nối có khóa chính \dbid{(movie_id, genre_id)} cho quan hệ nhiều--nhiều. \\
+\dbid{showtimes} & Phim, phòng, định dạng, trạng thái và hai mốc \dbid{timestamptz}. Giờ kết thúc phải sau giờ bắt đầu. \\
+\dbid{pricing_rules} & Giá vé theo rạp, định dạng và loại ghế. Giá là số nguyên không âm. \\
+\dbid{combos} & Tên, mô tả, hình ảnh, giá và trạng thái bán của combo tại từng rạp. \\
+\bottomrule
+\end{tabularx}
+\caption{Danh mục rạp, phim, suất chiếu và giá bán}
+\end{table}
+
+\paragraph{Ngăn trùng lịch trong một phòng}
+Nếu một suất kết thúc lúc 20 giờ, suất sau có thể bắt đầu lúc 20 giờ
+nhưng không thể bắt đầu lúc 19 giờ 59. PostgreSQL dùng khoảng nửa mở
+$[t_{\text{đầu}}, t_{\text{cuối}})$ và ràng buộc loại trừ với
+\texttt{btree\_gist}.
+
+\begin{lstlisting}[language=SQL]
+ALTER TABLE showtimes
+  ADD CONSTRAINT showtimes_no_overlapping_active_times
+  EXCLUDE USING gist (
+    room_id WITH =,
+    tstzrange(starts_at, ends_at, '[)') WITH &&
+  ) WHERE (status IN ('on_sale', 'started', 'completed'));
+\end{lstlisting}
+
+Lịch nháp có thể chồng nhau. Khi mở bán, PostgreSQL kiểm tra
+xung đột kể cả khi hai quản lý đồng thời cập nhật lịch.
+
+\newpage
+\subsection{Tài khoản, đơn đặt vé và giao dịch giữ ghế}
+
+\begin{table}[H]
+\centering\small\singlespacing
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}l D@{}}
+\toprule
+\textbf{Bảng} & \textbf{Dữ liệu và ràng buộc} \\
+\midrule
+\dbid{users} & Email duy nhất. Nhân viên và quản lý thuộc một rạp. Khách hàng và quản trị viên có \dbid{cinema_id} bằng NULL. \\
+\dbid{refresh_sessions} & Lưu mã băm token, nhóm phiên \dbid{family_id}, thời điểm hết hạn và thu hồi. \dbid{replaced_by} trỏ đến phiên kế tiếp. \\
+\dbid{auth_action_tokens} & Khóa chính \dbid{token_hash}. Token dùng một lần để xác minh email, đặt hoặc đặt lại mật khẩu. \\
+\dbid{bookings} & Mã đơn duy nhất, suất, chủ đơn, liên hệ, trạng thái, hạn và tổng tiền. Khách vãng lai có \dbid{user_id} bằng NULL. \\
+\dbid{showtime_seats} & Khóa chính \dbid{(showtime_id, seat_id)}. Cột \dbid{booking_id} trỏ đến đơn đang chiếm ghế, có thể để trống. \\
+\dbid{booking_seats} & Mỗi cặp đơn và ghế có một dòng ghi đơn giá khi giữ ghế. \\
+\dbid{booking_combos} & Mỗi cặp đơn và combo lưu đơn giá khi chốt đơn và số lượng từ 1 đến 20. \\
+\bottomrule
+\end{tabularx}
+\caption{Tài khoản, quyền sử dụng ghế và chi tiết đơn}
+\end{table}
+
+\paragraph{Ràng buộc giữa ghế, phòng và suất}
+Trong \dbid{showtime_seats}, hai khóa ngoại ghép
+\dbid{(showtime_id, room_id)} và \dbid{(seat_id, room_id)} dùng chung
+mã phòng. Vì vậy, ghế phải thuộc phòng chiếu của suất đã chọn.
+Cặp \dbid{(booking_id, showtime_id)} còn buộc đơn giữ ghế phải thuộc
+đúng suất đó.
+
+\paragraph{Khi hai khách cùng chọn A5}
+\begin{enumerate}[leftmargin=1.6em,nosep]
+  \item Bảng \dbid{hold_idempotency_keys} lưu mã băm của khóa và
+  yêu cầu ít nhất 24 giờ. Khóa ngoại được kiểm tra cuối giao dịch
+  nên Core có thể ghi khóa trước khi tạo đơn.
+  \item Core khóa các dòng ghế của cả suất bằng \texttt{FOR UPDATE}
+  theo thứ tự mã ghế. Sau khi lấy được khóa, Core đọc
+  \texttt{clock\_timestamp()} và giải phóng các đơn đã hết hạn.
+  \item Core kiểm tra ghế trống, cặp ghế đôi và quy tắc tránh để lại
+  ghế lẻ. Nếu hợp lệ, Core tạo đơn, gán ghế và lưu đơn giá cùng lúc.
+  \item Giao dịch thứ hai thấy A5 đã có chủ. Core hoàn tác toàn bộ
+  yêu cầu này và trả \texttt{409} với mã \dbid{SEAT_UNAVAILABLE}.
+\end{enumerate}
+
+\newpage
+\subsection{Các bảng thanh toán, vé và thông báo}
+
+Một đơn có thể trải qua nhiều lần thanh toán. Mỗi lần, Core cấp
+một mã phiên để đối chiếu kết quả với Payment.
+
+\begin{table}[H]
+\centering\small\singlespacing
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\linewidth}{@{}l D@{}}
+\toprule
+\textbf{Bảng của Core} & \textbf{Dữ liệu và mục đích} \\
+\midrule
+\dbid{core_payment_sessions} & Mã đơn, số tiền, hạn, trạng thái và dữ liệu chuyển đến trang thanh toán. \\
+\dbid{payment_webhook_events} & Khóa chính \dbid{event_id}, mã phiên và mã băm nội dung để nhận diện sự kiện gửi lại. \\
+\dbid{tickets} & Mỗi cặp \dbid{(booking_id, seat_id)} tham chiếu một dòng ghế của đơn và chỉ có tối đa một vé. Lưu mã băm QR, giờ và người soát vé. \\
+\dbid{notification_outbox} & Thông báo chờ gửi, số lần thử và thời điểm có thể gửi tiếp. Cặp mã đơn và loại sự kiện là duy nhất. \\
+\dbid{booking_lookup_tokens} & Mã băm token tra cứu, mã đơn và hạn truy cập. \\
+\dbid{hold_idempotency_keys} & Gắn khóa giữ ghế với một đơn duy nhất. \\
+\dbid{payment_creation_keys} & Gắn khóa tạo phiên với đơn và phiên đã tạo. \\
+\dbid{booking_cancel_idempotency} & Ghi nhận yêu cầu hủy theo đơn. \\
+\dbid{checkin_idempotency_keys} & Ghi nhận yêu cầu soát vé theo mã vé. \\
+\bottomrule
+\end{tabularx}
+\caption{Các bảng nghiệp vụ và kiểm soát yêu cầu lặp tại Core}
+\end{table}
+
+\begin{table}[H]
+\centering\small\singlespacing
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\linewidth}{@{}l D@{}}
+\toprule
+\textbf{Bảng} & \textbf{Dịch vụ và dữ liệu quản lý} \\
+\midrule
+\dbid{payment_sessions} & Payment lưu phiên, mã hóa đơn, mã giao dịch SePay và đường dẫn thanh toán. Hai mã SePay có ràng buộc duy nhất riêng. \\
+\dbid{payment_idempotency_keys} & Payment lưu mã băm khóa và yêu cầu tạo phiên, tham chiếu \dbid{payment_sessions.id}. \\
+\dbid{payment_webhook_outbox} & Payment lưu sự kiện gắn với phiên, nội dung JSONB, số lần thử và lịch gửi về Core. \\
+\dbid{notification_messages} & Notification lưu mẫu thư, người nhận, dữ liệu JSONB và trạng thái gửi. \dbid{event_id} duy nhất để tránh xếp hàng hai lần. \\
+\bottomrule
+\end{tabularx}
+\caption{Dữ liệu do Payment và Notification quản lý}
+\end{table}
+
+Phản hồi \texttt{202} của \texttt{POST /internal/v1/notifications} cho biết
+thư đã vào hàng đợi. Notification có thể thử gửi lại thư độc lập với
+giao dịch xác nhận vé.
+
+\newpage
+\subsection{Thiết kế chỉ mục}
+
+PostgreSQL tạo chỉ mục duy nhất cho khóa chính và các ràng buộc
+\texttt{UNIQUE}. Ngoài các chỉ mục này và chỉ mục GiST cho lịch chiếu,
+nhóm bổ sung các chỉ mục theo cách hệ thống tìm suất, kiểm tra đơn
+và xử lý công việc đến hạn.
+
+\begin{table}[H]
+\centering\small\singlespacing
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\linewidth}{@{}l D@{}}
+\toprule
+\textbf{Bảng và cột lập chỉ mục} & \textbf{Truy vấn được hỗ trợ} \\
+\midrule
+\dbindex{showtimes}{movie_id, starts_at} & Tìm suất theo phim và thời gian. Hai chỉ mục tương tự thay mã phim bằng mã phòng hoặc định dạng. \\
+\dbindex{bookings}{showtime_id, status, expires_at} & Tìm đơn giữ ghế hoặc chờ thanh toán đã hết hạn trong cùng suất. \\
+\dbindex{bookings}{user_id, created_at} & Xem lịch sử đặt vé của một tài khoản theo thời gian tạo. \\
+\dbindex{showtime_seats}{booking_id} & Tìm ghế cần giải phóng theo đơn. Chỉ lập chỉ mục cho dòng có chủ. \\
+\dbindex{notification_outbox}{available_at, created_at} & Hai chỉ mục riêng cho trạng thái \texttt{queued} và \texttt{failed} giúp tìm thông báo đến lượt gửi. \\
+\dbindex{notification_messages}{status, available_at} & Chọn thư theo trạng thái và thời điểm có thể thử lại. \\
+\bottomrule
+\end{tabularx}
+\caption{Một số chỉ mục phục vụ truy vấn thường gặp}
+\end{table}
+
+\paragraph{Lọc suất theo ngày}
+Với yêu cầu tìm suất của một phim ngày 25/12/2026 tại Việt Nam,
+Core đổi hai mốc nửa đêm sang UTC rồi so sánh trực tiếp với
+\dbid{starts_at}. Với mã phim là tham số thứ nhất, điều kiện lọc tương đương như sau.
+
+\begin{lstlisting}[language=SQL]
+WHERE movie_id = $1
+  AND starts_at >= '2026-12-24T17:00:00Z'
+  AND starts_at <  '2026-12-25T17:00:00Z'
+\end{lstlisting}
+
+\paragraph{Chỉ mục duy nhất có điều kiện}
+Trên \dbid{pricing_rules}, chỉ mục \dbid{uq_active_pricing_rule}
+giới hạn mỗi bộ (rạp, định dạng, loại ghế) ở tối đa một giá đang áp dụng.
+Các mức giá cũ vẫn được lưu. Tương tự, trên \dbid{core_payment_sessions},
+chỉ mục \dbid{core_payment_one_pending_per_booking} giới hạn mỗi đơn
+ở một phiên \texttt{pending} tại một thời điểm.
+
+\endgroup
