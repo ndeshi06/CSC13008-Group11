@@ -16,6 +16,7 @@ Hình~\ref{fig:system-architecture} mô tả các thành phần chính và nhữ
 
 \begin{figure}[H]
 \centering
+\hspace*{-1.5cm}%
 \begin{tikzpicture}[
   font=\footnotesize,
   component/.style={
@@ -370,53 +371,47 @@ SEO
 
 \subsection{Phương pháp kết xuất được sử dụng trong đồ án}
 
-Ứng dụng Front-end của nhóm sử dụng React 19 và Vite, khởi tạo bằng hàm \texttt{createRoot} trong file \texttt{apps/web/src/main.jsx}. Cấu hình này cho thấy ứng dụng đang sử dụng CSR, không triển khai SSR.
+Trong quá trình xây dựng ứng dụng Front-end, nhóm lựa chọn React 19 kết hợp với Vite để phát triển hệ thống theo mô hình Single-Page Application (SPA). Với định hướng này, giao diện được kết xuất trực tiếp tại trình duyệt thông qua hàm \texttt{createRoot}. Vì vậy, Client-Side Rendering (CSR) được lựa chọn làm phương pháp kết xuất chính thay vì Server-Side Rendering (SSR).
 
-Các trang được quản lý bằng React Router. Dữ liệu nghiệp vụ được lấy từ Core API thông qua các request HTTP. TanStack Query hỗ trợ quản lý dữ liệu phía client, trong khi React Context được sử dụng để quản lý trạng thái xác thực và phiên đặt vé.
+Để tổ chức các chức năng phía giao diện, React Router được sử dụng nhằm quản lý điều hướng giữa các trang. Việc trao đổi dữ liệu nghiệp vụ được thực hiện thông qua các request HTTP đến Core API, trong đó TanStack Query đảm nhiệm quản lý dữ liệu và trạng thái truy vấn ở phía client. Bên cạnh đó, React Context được áp dụng để chia sẻ và quản lý những trạng thái cần thiết giữa các thành phần giao diện, đặc biệt là thông tin xác thực và phiên đặt vé.
 
-Việc lựa chọn CSR phù hợp với phạm vi đồ án vì hệ thống có nhiều thao tác tương tác như chọn ghế, cập nhật combo, theo dõi trạng thái đơn và thực hiện thanh toán. Front-end cũng có thể được build thành tài nguyên tĩnh và triển khai qua Nginx, giúp đơn giản hóa quá trình đóng gói và triển khai bằng Docker Compose.
+Lựa chọn CSR xuất phát từ đặc điểm nghiệp vụ của hệ thống, trong đó người dùng thường xuyên tương tác với giao diện qua các thao tác như lựa chọn ghế, cập nhật combo, theo dõi trạng thái đơn đặt vé và thực hiện thanh toán. Phương pháp này đáp ứng nhu cầu cập nhật giao diện theo trạng thái tương tác, đồng thời cho phép đóng gói Front-end thành các tài nguyên tĩnh để triển khai thông qua Nginx. Nhờ đó, quá trình tích hợp và triển khai ứng dụng bằng Docker Compose được đơn giản hóa, phù hợp với phạm vi và định hướng kỹ thuật của đồ án.
 
 \subsection{Số liệu đo hiệu năng hiện có}
 
-Nhóm sử dụng Lighthouse để đánh giá hiệu năng giao diện trang chủ trong môi trường desktop. Kết quả đo CSR hiện có được tổng hợp trong Bảng~\ref{tab:csr-ssr-metrics}.
+Trong phạm vi đồ án, nhóm lựa chọn và triển khai phương pháp Client-Side Rendering (CSR) cho ứng dụng Front-end. Nhóm chưa triển khai phiên bản Server-Side Rendering (SSR) tương ứng, do đó chưa có môi trường và dữ liệu đo lường thực tế để thực hiện so sánh hiệu năng giữa hai phương pháp.
+
+Vì vậy, nhóm không đưa ra bảng số liệu so sánh CSR và SSR nhằm tránh sử dụng những giá trị ước lượng hoặc không có cơ sở kiểm chứng. Việc đánh giá hiệu năng trong phạm vi đồ án tập trung vào phiên bản Front-end hiện tại. Nếu có nhu cầu so sánh hai phương pháp trong tương lai, nhóm cần xây dựng thêm phiên bản SSR và thực hiện đo lường trên cùng trang, cùng dữ liệu, thiết bị và cấu hình kiểm thử để bảo đảm tính khách quan.
 
 \begin{table}[H]
 \centering
-\small
-\renewcommand{\arraystretch}{1.25}
-\begin{tabularx}{\textwidth}{|p{3.2cm}|X|X|}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|X|c|}
 \hline
 \rowcolor{headerblue}
-\textbf{Chỉ số} & \textbf{CSR -- Kết quả hiện có} & \textbf{SSR -- Kết quả đo} \\
+\textbf{Chỉ số} & \textbf{CSR -- Kết quả hiện có} \\
 \hline
-Lighthouse Performance
-& 80/100
-& Chưa triển khai, chưa đo \\
+Lighthouse Performance & 80/100 \\
 \hline
-First Contentful Paint (FCP)
-& 0,3 giây
-& Chưa đo \\
+First Contentful Paint (FCP) & 0,3 giây \\
 \hline
-Largest Contentful Paint (LCP)
-& 1,8 giây
-& Chưa đo \\
+Largest Contentful Paint (LCP) & 1,8 giây \\
 \hline
-Total Blocking Time (TBT)
-& 0 ms
-& Chưa đo \\
+Total Blocking Time (TBT) & 0 ms \\
 \hline
-Cumulative Layout Shift (CLS)
-& 0,243
-& Chưa đo \\
+Cumulative Layout Shift (CLS) & 0,243 \\
 \hline
-Dung lượng bundle trang chủ
-& 172,7 KB gzip
-& Không có số liệu tương ứng \\
+Dung lượng bundle trang chủ & 172,7 KB gzip \\
 \hline
 \end{tabularx}
-\caption{Số liệu CSR hiện có và tình trạng đo SSR}
+\caption{Số liệu đo hiệu năng hiện có của phương pháp CSR}
 \label{tab:csr-ssr-metrics}
 \end{table}
+
+\begin{flushleft}
+\footnotesize
+\textit{Ghi chú: Nhóm chưa triển khai Server-Side Rendering (SSR), do đó chưa có số liệu đo lường thực tế cho phương pháp này.}
+\end{flushleft}
 
 Kết quả CSR được lấy từ phép đo Lighthouse desktop đã trình bày trong chương Kiểm thử và hiệu năng. Phép đo được thực hiện trên máy local sử dụng CPU Intel Core i5-10300H với 8 CPU logic, Chrome phiên bản 158, kích thước hiển thị 1350 $\times$ 940, RTT mô phỏng 40 ms, băng thông 10.240 Kbps và CPU slowdown 1$\times$.
 
