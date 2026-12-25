@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { claimHoldKey } from '../src/booking/idempotency.js';
-import { BookingError } from '../src/booking/booking-error.js';
 
 const { randomUUID } = vi.hoisted(() => ({
   randomUUID: vi.fn(),
