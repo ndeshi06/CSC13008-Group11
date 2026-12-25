@@ -1,1 +1,278 @@
-\chapter{Kiến trúc frontend}
+\chapter{Kiến trúc Front-end}
+\label{chap:frontend-arch}
+
+\begingroup
+\setlength{\emergencystretch}{3em}
+\setlength{\intextsep}{10pt}
+\hypersetup{hidelinks}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\-\do\_\do\.\do\/}
+\newcommand{\feid}[1]{\nolinkurl{#1}}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{D}{>{\raggedright\arraybackslash}X}
+
+Ứng dụng front-end (\texttt{apps/web}) được xây dựng theo kiến trúc \textbf{Single-Page Application (SPA)} kết xuất phía client (CSR) bằng \textbf{React~19} và \textbf{Vite~8}. Hệ thống sử dụng \textbf{React Router~8} (Data Router với \feid{createBrowserRouter}) để quản lý định tuyến và tách mã theo trang (\textit{lazy-loaded route modules}), \textbf{TanStack Query~v5} cho dữ liệu máy chủ (\textit{server state}), \textbf{React Context} kết hợp \feid{useReducer} để triển khai luồng dữ liệu một chiều lấy cảm hứng từ Flux cho phiên đặt vé và xác thực, cùng \textbf{Tailwind CSS~v4}, \textbf{Radix UI Slot} và \textbf{React Hook Form + Zod} cho giao diện và kiểm tra hợp lệ biểu mẫu.
+
+Toàn bộ cây ứng dụng được khởi tạo tại \feid{apps/web/src/main.jsx} theo thứ tự bao bọc các Provider từ ngoài vào trong: \feid{StrictMode} $\rightarrow$ \feid{QueryClientProvider} $\rightarrow$ \feid{AuthProvider} $\rightarrow$ \feid{BookingProvider} $\rightarrow$ \feid{RouterProvider}.
+
+\section{Cây Route và cơ chế phân quyền}
+
+Cây định tuyến được khai báo tập trung tại \feid{apps/web/src/app/router.jsx} dựa trên danh mục trang tại \feid{apps/web/src/app/routes.js}. Mọi trang chức năng đều được tải lười thông qua thuộc tính \texttt{lazy: () => import(...)}, đi kèm ranh giới xử lý lỗi tập trung (\feid{ErrorBoundary: RouteError}) và giao diện chờ tải (\feid{HydrateFallback: RouteLoading}).
+
+\begin{figure}[H]
+\centering
+\singlespacing
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  x=1cm, y=1cm, >=stealth, font=\footnotesize,
+  rootbox/.style={draw=blue!55!black, fill=headerblue, rounded corners=3pt, line width=0.8pt, align=center, inner sep=5pt, font=\footnotesize\bfseries, anchor=north},
+  guardbox/.style={draw=teal!60!black, fill=teal!10, rounded corners=3pt, line width=0.7pt, align=center, inner sep=5pt, anchor=north},
+  leafbox/.style={draw=gray!70, fill=gray!6, rounded corners=2.5pt, line width=0.6pt, align=left, inner sep=5pt, anchor=north},
+  workbox/.style={draw=orange!70!black, fill=orange!10, rounded corners=3pt, line width=0.7pt, align=left, inner sep=5pt, anchor=north}
+]
+  % Row 1: Root router (total width ~15.4cm so scale stays near 1.0)
+  \node[rootbox, text width=5.0cm] (router) at (7.6, 15.2) {RouterProvider\\(\texttt{createBrowserRouter})};
+
+  % Row 2: PublicLayout & WorkspaceLayout
+  \node[guardbox, text width=6.4cm] (pub) at (4.4, 13.3) {\textbf{\texttt{/} (PublicLayout)}\\{\scriptsize Chặn \texttt{staff}, \texttt{manager}, \texttt{admin}}};
+  \node[workbox, text width=5.6cm] (work) at (12.0, 13.3) {\textbf{Không gian vận hành}\\{\scriptsize \texttt{WorkspaceLayout} (kiểm tra theo vai trò)}};
+
+  % Row 3: Public children
+  \node[leafbox, text width=2.4cm] (home) at (1.3, 11.1) {\textbf{index}\\Trang chủ (\texttt{/})\\và \texttt{*} (\texttt{NotFound})};
+  \node[leafbox, text width=3.2cm] (auth) at (4.6, 11.1) {\textbf{\texttt{/auth/*}}\\\texttt{login}, \texttt{register},\\\texttt{verify-email},\\\texttt{forgot-password},\\\texttt{reset-password}};
+  \node[guardbox, text width=4.4cm] (custguard) at (9.0, 11.1) {\textbf{\texttt{CustomerExperienceGuard}}\\{\scriptsize Chỉ \texttt{guest} và \texttt{customer}}};
+
+  % Row 4: AccountGuard, Discovery, Booking
+  \node[guardbox, text width=3.4cm] (accguard) at (1.8, 7.5) {\textbf{\texttt{/account}}\\{\scriptsize \texttt{AccountGuard} + \texttt{AccountLayout}}};
+  \node[leafbox, text width=4.8cm] (disc) at (6.6, 7.5) {\textbf{Khám phá \& Tra cứu}\\{\scriptsize \texttt{/movies}, \texttt{/movies/:movieId}\\\texttt{/showtimes}, \texttt{/cinemas}\\\texttt{/booking-lookup}\\\texttt{/bookings/:bookingId/success}}};
+  \node[leafbox, text width=4.3cm] (book) at (12.1, 7.5) {\textbf{Luồng đặt vé 4 bước}\\{\scriptsize \texttt{/booking/:showtimeId/}\\\quad\texttt{seats}, \texttt{combos},\\\quad\texttt{checkout}, \texttt{payment}}};
+
+  % Row 5: Account leaves
+  \node[leafbox, text width=3.4cm] (accleaf) at (1.8, 4.9) {\texttt{index} $\rightarrow$ \texttt{profile}\\\texttt{/account/profile}\\\texttt{/account/bookings}\\\texttt{/account/settings}};
+
+  % Row 6: Workspace roles laid out horizontally (clearly below accleaf)
+  \node[workbox, text width=6.2cm] (admin) at (3.2, 1.3) {\textbf{\texttt{/admin/*}} (\textit{chỉ admin})\\{\scriptsize \texttt{index}, \texttt{cinemas}, \texttt{rooms}, \texttt{movies}, \texttt{genres}, \texttt{showtimes}, \texttt{pricing}, \texttt{combos}, \texttt{bookings}, \texttt{users}, \texttt{reports}}};
+  \node[workbox, text width=4.0cm] (manager) at (8.9, 1.3) {\textbf{\texttt{/manager/*}} (\textit{admin, manager})\\{\scriptsize \texttt{index}, \texttt{showtimes}, \texttt{bookings}, \texttt{reports}}};
+  \node[workbox, text width=3.6cm] (staff) at (13.3, 1.3) {\textbf{\texttt{/staff/*}} (\textit{admin, manager, staff})\\{\scriptsize \texttt{index} (Soát vé QR), \texttt{showtimes}}};
+
+  % Arrows: Root -> Layouts
+  \draw[->] (router.south) -- ++(0,-0.4) -| (pub.north);
+  \draw[->] (router.south) -- ++(0,-0.4) -| (work.north);
+
+  % Arrows: PublicLayout -> children
+  \draw[->] (pub.south) -- ++(0,-0.45) -| (home.north);
+  \draw[->] (pub.south) -- ++(0,-0.45) -| (auth.north);
+  \draw[->] (pub.south) -- ++(0,-0.45) -| (custguard.north);
+  \draw[->] (pub.west) -- (-0.35, 0 |- pub.west) |- (accguard.west);
+
+  % Arrows: AccountGuard & CustomerExperienceGuard -> leaves
+  \draw[->] (accguard.south) -- (accleaf.north);
+  \draw[->] (custguard.south) -- ++(0,-0.55) -| (disc.north);
+  \draw[->] (custguard.south) -- ++(0,-0.55) -| (book.north);
+
+  % Arrows: WorkspaceLayout -> right spine -> bottom row
+  \coordinate (wlevel) at (0, 2.05);
+  \draw (work.east) -- ++(0.55,0) coordinate (wspine) -- (wspine |- wlevel) coordinate (wbar);
+  \draw[->] (wbar) -| (admin.north);
+  \draw[->] (wbar) -| (manager.north);
+  \draw[->] (wbar) -| (staff.north);
+\end{tikzpicture}%
+}
+\caption{Cây Route và cơ chế phân nhánh bảo vệ truy cập trong \texttt{apps/web}}
+\label{fig:route-tree}
+\end{figure}
+
+Hệ thống tách bạch rõ không gian khách hàng và không gian vận hành thông qua 4 lớp bảo vệ điều hướng (Bảng~\ref{tab:route-guards}). Quyền thực thi ở front-end chỉ nhằm tối ưu trải nghiệm điều hướng; mọi thao tác đọc/ghi nhạy cảm đều được kiểm tra lại ở Core API.
+
+\begin{table}[H]
+\centering\footnotesize\singlespacing
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\linewidth}{|P{3.8cm}|P{3.5cm}|P{2.2cm}|D|}
+\hline
+\rowcolor{headerblue} \textbf{Nhánh Route} & \textbf{Layout / Guard} & \textbf{Vai trò} & \textbf{Hành vi điều hướng và bảo vệ} \\
+\hline
+\texttt{/} và \texttt{/auth/*} & \feid{PublicLayout} & \texttt{guest}, \texttt{customer} & Tự động chuyển hướng tài khoản vận hành (\texttt{staff}, \texttt{manager}, \texttt{admin}) về không gian \texttt{/\{role\}}. \\
+\hline
+\feid{/movies}, \feid{/movies/:movieId}, \feid{/showtimes}, \feid{/cinemas}, \feid{/booking/*}, \feid{/bookings/:bookingId/success}, \feid{/booking-lookup} & \texttt{Customer\allowbreak{}Experience\allowbreak{}Guard} & \texttt{guest}, \texttt{customer} & Chặn vai trò vận hành truy cập trực tiếp các đường dẫn khám phá, đặt vé và tra cứu của khách bằng cách chuyển về \texttt{/\{role\}}. \\
+\hline
+\texttt{/account/*} & \feid{AccountGuard} + \feid{AccountLayout} & Chỉ \texttt{customer} & Chưa đăng nhập chuyển sang \texttt{/auth/login} kèm \feid{state.from}; vai trò vận hành chuyển về \texttt{/\{role\}}. \\
+\hline
+\texttt{/admin/*}, \texttt{/manager/*}, \texttt{/staff/*} & \feid{WorkspaceLayout} & \texttt{/admin}: \texttt{admin}; \texttt{/manager}: \texttt{admin}, \texttt{manager}; \texttt{/staff}: \texttt{admin}, \texttt{manager}, \texttt{staff} & Chưa đăng nhập chuyển sang \texttt{/auth/login}; không đủ quyền hiển thị màn hình từ chối truy cập. \\
+\hline
+\end{tabularx}
+\caption{Phân tách không gian Route và cơ chế Route Guards}
+\label{tab:route-guards}
+\end{table}
+
+\section{Sơ đồ Component chính}
+
+Mã nguồn giao diện được tổ chức theo mô hình phân lớp từ ngoài vào trong: \textbf{Providers} $\rightarrow$ \textbf{Layouts \& Guards} $\rightarrow$ \textbf{Pages} $\rightarrow$ \textbf{Feature Components} $\rightarrow$ \textbf{UI Primitives}. Cách tổ chức này tách biệt rõ khung bố cục dùng chung, luồng nghiệp vụ theo từng màn hình và các thành phần giao diện có thể tái sử dụng.
+
+\begin{figure}[H]
+\centering
+\singlespacing
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  x=1cm, y=1cm, >=stealth, font=\footnotesize,
+  layer/.style={draw=blue!55!black, fill=headerblue, rounded corners=3pt, line width=0.8pt, align=center, inner sep=5pt, anchor=north},
+  group/.style={draw=gray!75, fill=gray!6, rounded corners=3pt, line width=0.65pt, align=left, inner sep=5pt, anchor=north},
+  ui/.style={draw=teal!60!black, fill=teal!10, rounded corners=3pt, line width=0.7pt, align=center, inner sep=5pt, anchor=north}
+]
+  % Row 1: Top layer
+  \node[layer, text width=14.8cm] (prov) at (7.5, 11.4) {\textbf{Tầng khởi tạo \& Providers (\texttt{main.jsx})}: \texttt{QueryClientProvider} $\rightarrow$ \texttt{AuthProvider} $\rightarrow$ \texttt{BookingProvider} $\rightarrow$ \texttt{RouterProvider}};
+
+  % Row 2: Layout layer
+  \node[layer, text width=9.4cm] (pub) at (4.8, 9.2) {\textbf{\texttt{PublicLayout}} (Header: \texttt{MoviesMenu}, \texttt{GenresMenu}, \texttt{AccountMenu})\\+ \texttt{CustomerExperienceGuard} / \texttt{AccountGuard} / \texttt{AccountLayout}};
+  \node[layer, text width=4.4cm] (work) at (12.7, 9.2) {\textbf{\texttt{WorkspaceLayout}}\\Sidebar điều hướng theo vai trò};
+
+  % Row 3: Pages + feature components
+  \node[group, text width=4.2cm] (disc) at (2.2, 6.4) {\textbf{Khám phá phim \& lịch}\\{\scriptsize \textit{Pages:} \texttt{Home}, \texttt{Movies}, \texttt{MovieDetail}, \texttt{Showtimes}, \texttt{Cinemas}}\\[3pt]{\scriptsize \textit{Components:}\\\texttt{FeaturedMoviesCarousel},\\\texttt{MoviePosterArt},\\\texttt{ShowtimeFilters}}};
+
+  \node[group, text width=4.8cm] (book) at (7.5, 6.4) {\textbf{Luồng đặt vé \& Tra cứu}\\{\scriptsize \textit{Pages:} \texttt{BookingSeats}, \texttt{BookingCombos}, \texttt{BookingCheckout}, \texttt{BookingPayment}, \texttt{BookingResult}, \texttt{BookingLookup}}\\[3pt]{\scriptsize \textit{Components:} \texttt{BookingStepHeader}, \texttt{MissingHoldPanel}, \texttt{SeatMap}, \texttt{BookingSummarySidebar}, \texttt{TicketList} (\texttt{TicketQrGraphic})}};
+
+  \node[group, text width=4.4cm] (admin) at (12.7, 6.4) {\textbf{Tài khoản \& Vận hành}\\{\scriptsize \textit{Pages:} \texttt{Auth/*}, \texttt{Account/*}, \texttt{Workspace}}\\[3pt]{\scriptsize \textit{Components:}\\\texttt{AdminCinemas},\\\texttt{ResourceEditor},\\\texttt{RecordDetails},\\Biểu mẫu soát vé QR}};
+
+  % Row 4: UI primitives
+  \node[ui, text width=14.8cm] (uiprim) at (7.5, 1.4) {\textbf{Tầng UI Primitives dùng chung (\texttt{components/ui/})}: \texttt{Button} (CVA + Radix Slot), \texttt{StatePanel} (Empty/Error/ARIA), \texttt{StatusBadge}};
+
+  % Arrows
+  \draw[->] (prov.south -| pub.north) -- (pub.north);
+  \draw[->] (prov.south -| work.north) -- (work.north);
+
+  \draw[->] (pub.south -| disc.north) -- (disc.north);
+  \draw[->] (pub.south -| book.north) -- (book.north);
+  \draw[->] (work.south) -- (admin.north);
+  \draw[->, dashed] (pub.south east) -- ++(0,-0.45) -| ([xshift=0.6cm]admin.north west);
+
+  \draw[->, dashed] (disc.south) -- (uiprim.north -| disc.south);
+  \draw[->, dashed] (book.south) -- (uiprim.north -| book.south);
+  \draw[->, dashed] (admin.south) -- (uiprim.north -| admin.south);
+\end{tikzpicture}%
+}
+\caption{Sơ đồ phân cấp Component chính của ứng dụng Front-end}
+\label{fig:component-hierarchy}
+\end{figure}
+
+Bảng~\ref{tab:component-groups} tóm tắt trách nhiệm của các nhóm component cốt lõi trong dự án.
+
+\begin{table}[H]
+\centering\footnotesize\singlespacing
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\linewidth}{|P{2.8cm}|P{4.6cm}|D|}
+\hline
+\rowcolor{headerblue} \textbf{Nhóm Component} & \textbf{Tệp tiêu biểu} & \textbf{Trách nhiệm chính} \\
+\hline
+Layouts \& Guards & \feid{layouts/layouts.jsx}, \feid{account-layout.jsx}, \feid{account-guard.jsx} & Dựng thanh điều hướng theo vai trò, \feid{ScrollRestoration}, khung sidebar tài khoản/vận hành và kiểm tra quyền truy cập route. \\
+\hline
+Khám phá phim \& lịch & \feid{featured-movies-carousel.jsx}, \feid{movie-poster.jsx}, \feid{showtime-filters.jsx} & Hiển thị phim nổi bật, menu lọc nhanh thể loại/trạng thái, bộ lọc lịch chiếu đồng bộ URL và fallback ảnh poster. \\
+\hline
+Luồng đặt vé & \feid{seat-map.jsx}, \feid{booking-header.jsx}, \feid{booking-summary-sidebar.jsx}, \feid{ticket-list.jsx} & Thanh tiến trình 4 bước và đếm ngược giữ ghế; sơ đồ ghế hỗ trợ bàn phím và ghế đôi; tóm tắt tách bạch giá server và combo tạm tính; vẽ mã QR SVG phía client bằng \texttt{qrcode}. \\
+\hline
+Vận hành rạp & \feid{pages/workspace.jsx}, \feid{admin-cinemas.jsx} & Tái sử dụng \feid{ResourceEditor} và \feid{RecordDetails} cho các màn hình CRUD của Admin/Manager cùng màn hình soát vé QR của Staff. \\
+\hline
+UI Primitives & \feid{button.jsx}, \feid{state-panel.jsx}, \feid{status-badge.jsx} & Chuẩn hóa nút bấm, khung hiển thị lỗi/trạng thái rỗng có hỗ trợ trợ năng ARIA và nhãn trạng thái thống nhất. \\
+\hline
+\end{tabularx}
+\caption{Vai trò các nhóm Component chính trong \texttt{apps/web/src}}
+\label{tab:component-groups}
+\end{table}
+
+\section{Luồng dữ liệu Flux của luồng đặt vé}
+
+Quy trình đặt vé gồm 4 bước liên tiếp có ràng buộc chặt về thời gian giữ ghế và trạng thái thanh toán. Để đảm bảo tính dự đoán và dễ kiểm thử, nhóm triển khai \textbf{luồng dữ liệu một chiều lấy cảm hứng từ Flux bằng React Context và \feid{useReducer}}: \feid{BookingContext} (\feid{src/state/booking-provider.jsx}) đóng vai trò kênh phân phối \texttt{state} và hàm \texttt{dispatch} xuống cây giao diện, còn \feid{bookingReducer} (\feid{src/state/booking-store.js}) là hàm chuyển trạng thái thuần túy tạo ra \texttt{state} bất biến mới cho mỗi action, kết hợp \textbf{TanStack Query} cho các thao tác bất đồng bộ gọi Core API.
+
+\begin{figure}[H]
+\centering
+\singlespacing
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  x=1cm, y=1cm, >=stealth, font=\footnotesize,
+  box/.style={draw=blue!55!black, fill=headerblue, rounded corners=3pt, line width=0.8pt, align=center, inner sep=6pt},
+  api/.style={draw=orange!70!black, fill=orange!10, rounded corners=3pt, line width=0.75pt, align=center, inner sep=6pt},
+  store/.style={draw=teal!60!black, fill=teal!10, rounded corners=3pt, line width=0.8pt, align=center, inner sep=6pt}
+]
+  \node[box, text width=3.1cm] (view) at (1.7, 4.9) {\textbf{View}\\{\scriptsize \texttt{BookingSeats}, \texttt{Combos},\\\texttt{Checkout}, \texttt{Payment},\\\texttt{Result}, \texttt{SeatMap}}};
+
+  \node[box, text width=3.2cm] (disp) at (7.8, 4.9) {\textbf{Dispatcher}\\{\scriptsize \texttt{dispatch(action)}\\(\texttt{BOOKING\_ACTIONS.*})}};
+
+  \node[store, text width=3.7cm] (store) at (14.0, 4.9) {\textbf{Reducer \& State}\\{\scriptsize \texttt{bookingReducer(state, action)}\\Phân phối qua \texttt{BookingContext}}};
+
+  \node[api, text width=6.4cm] (api) at (7.8, 1.0) {\textbf{Side Effects / Core API}\\{\scriptsize TanStack Query (\texttt{useQuery}, \texttt{useMutation})\\Polling ghế (5s), thanh toán (2s), \texttt{Idempotency-Key},\\\texttt{BroadcastChannel("sepay-checkout")}}};
+
+  % Main Flux loop (generous horizontal gaps so labels never touch boxes)
+  \draw[->, line width=0.85pt] (view.east) -- node[above=3pt, font=\scriptsize] {1. Hành động UI} (disp.west);
+  \draw[->, line width=0.85pt] (disp.east) -- node[above=3pt, font=\scriptsize] {2. Action} (store.west);
+  \draw[->, line width=0.85pt] (store.north) -- ++(0,0.95) -| node[pos=0.25, above=3pt, font=\scriptsize] {3. State mới kích hoạt re-render (\texttt{useBooking})} (view.north);
+
+  % Side effect loop
+  \draw[->, line width=0.8pt] (view.south) |- node[pos=0.66, below=3pt, font=\scriptsize] {Gửi request / Polling} (api.west);
+  \draw[->, line width=0.8pt] (api.north) -- node[right=4pt, font=\scriptsize, align=left] {Kết quả API\\(\texttt{HOLD\_SUCCEEDED},\\ \texttt{SYNC\_BOOKING}, ...)} (disp.south);
+\end{tikzpicture}%
+}
+\caption{Luồng dữ liệu một chiều lấy cảm hứng từ Flux của quy trình đặt vé}
+\label{fig:flux-booking}
+\end{figure}
+
+Dòng chảy dữ liệu và các \feid{BOOKING_ACTIONS} xuyên suốt 4 bước đặt vé và giai đoạn sau đặt vé diễn ra như sau:
+
+\begin{enumerate}[leftmargin=1.4em, itemsep=3pt]
+  \item \textbf{Bước 1 -- Chọn ghế và giữ chỗ.}
+  \textit{Route:} \feid{/booking/:showtimeId/seats}.
+  Khi truy cập suất chiếu, trang gửi \feid{SET_SHOWTIME} và \feid{SET_SHOWTIME_META}. Truy vấn \texttt{["seat-map", showtimeId]} thực hiện polling mỗi \textbf{5 giây} (\feid{SEAT_POLL_INTERVAL_MS}), tự động tạm dừng khi ẩn tab (\feid{useDocumentVisibility}) hoặc khi đang gửi yêu cầu giữ ghế, đồng thời dùng biến đếm thế hệ (\feid{holdEpochRef}) để chặn phản hồi polling cũ ghi đè cache mới. Mỗi lần nhận sơ đồ ghế mới, \feid{SYNC_SEAT_MAP} đối chiếu và loại bỏ các ghế vừa bị người khác giữ. Khi người dùng chọn ghế, \feid{TOGGLE_SEAT} kiểm tra giới hạn tối đa \textbf{8 ghế} và quy tắc chọn đủ cặp đối với ghế đôi. Khi nhấn giữ ghế, hệ thống tạo \feid{Idempotency-Key} theo tập ghế đang chọn, gửi \feid{HOLD_STARTED} rồi gọi \texttt{POST}\enspace\feid{/api/v1/bookings/holds}:
+  \begin{itemize}[leftmargin=1.2em, nosep]
+    \item \textit{Thành công:} cập nhật cache \feid{seat-map}, gửi \feid{HOLD_SUCCEEDED} để lưu \feid{activeHold}, \feid{bookingRecords} và \feid{guestToken} trong RAM.
+    \item \textit{Thất bại:} gửi \feid{HOLD_FAILED}; lỗi \texttt{409 Conflict} lập tức tải lại sơ đồ ghế để gỡ ghế trùng, lỗi \texttt{429} kích hoạt đếm ngược theo \feid{Retry-After}. Nếu hết hạn giữ chỗ, \feid{EXPIRE_ACTIVE_HOLD} giải phóng phiên giữ tạm.
+  \end{itemize}
+
+  \item \textbf{Bước 2 -- Chọn bắp nước.}
+  \textit{Route:} \feid{/booking/:showtimeId/combos}.
+  Danh mục combo được tải theo \feid{cinemaId} và lưu vào state qua \feid{CACHE_COMBO_CATALOG} để \feid{BookingSummarySidebar} hiển thị tên và đơn giá tạm tính. Người dùng tăng/giảm số lượng qua \feid{SET_COMBO_QUANTITY} (tối đa \textbf{10 phần/combo} và \textbf{20 loại}) hoặc xóa toàn bộ qua \feid{CLEAR_COMBOS}.
+
+  \item \textbf{Bước 3 -- Nhập thông tin đặt vé.}
+  \textit{Route:} \feid{/booking/:showtimeId/checkout}.
+  Nếu khách đã đăng nhập, biểu mẫu tự động điền sẵn họ tên và email từ \feid{AuthContext} qua \feid{SET_CONTACT_DRAFT}. Khi gửi form, \feid{useMutation} gọi \texttt{PATCH}\enspace\feid{/api/v1/bookings/{bookingId}} kèm danh sách combo và thông tin liên hệ. Phản hồi chứa tổng tiền chính thức từ Core API được đồng bộ qua \feid{SYNC_BOOKING} trước khi chuyển sang bước thanh toán.
+
+  \item \textbf{Bước 4 -- Thanh toán.}
+  \textit{Route:} \feid{/booking/:showtimeId/payment}.
+  Thao tác tạo phiên gọi \texttt{POST}\enspace\feid{/api/v1/bookings/{bookingId}/payment-sessions} (kèm \feid{Idempotency-Key}) và lưu phiên qua \feid{SET_PAYMENT_SESSION}. Đường dẫn thanh toán được kiểm tra danh sách nguồn hợp lệ (\feid{pay-sandbox.sepay.vn} hoặc \feid{pay.sepay.vn}, đường dẫn \feid{/v1/checkout/init}). Sau khi mở cổng SePay, ứng dụng chạy polling hai tầng:
+  \begin{itemize}[leftmargin=1.2em, nosep]
+    \item \textit{Tầng 1 (\feid{payment-session}):} polling mỗi \textbf{2 giây} đến khi phiên rời trạng thái \feid{pending}, sau đó gửi \feid{SET_PAYMENT_SESSION}. Nếu phiên chuyển sang \feid{failed} hoặc \feid{expired}, giao diện thông báo lý do và cho phép tạo phiên mới (khi giữ ghế còn hạn) hoặc quay lại chọn ghế.
+    \item \textit{Tầng 2 (\feid{booking-confirm-status}):} khi phiên đạt \feid{succeeded}, tiếp tục polling trạng thái đơn mỗi \textbf{2 giây} (giới hạn \textbf{30 giây}) và gửi \feid{SYNC_BOOKING}. Ứng dụng \textbf{chỉ chuyển sang trang kết quả khi Core API xác nhận \feid{status === "confirmed"}}, không dùng browser redirect làm bằng chứng thanh toán.
+    \item \textit{Xử lý quá thời gian chờ, mất mạng và hủy:} nếu quá 30 giây chờ xác nhận hoặc xảy ra gián đoạn mạng, ứng dụng dừng polling tự động nhưng \textbf{không kết luận giao dịch thất bại}, mà hiển thị nút kiểm tra lại thủ công kèm lối tắt sang trang tra cứu vé để đối chiếu trạng thái từ máy chủ. Nếu người dùng hủy trên tab cổng thanh toán, trang return phát tín hiệu qua \feid{BroadcastChannel("sepay-checkout")} để tab đặt vé đồng bộ lại ngay.
+  \end{itemize}
+\end{enumerate}
+
+\paragraph{Sau đặt vé: kết quả, vé điện tử và khôi phục phiên.}
+Tại trang kết quả (\feid{/bookings/:bookingId/success}), ứng dụng chọn duy nhất một cơ chế xác thực (\texttt{account}, \texttt{lookup} hoặc \texttt{guest}) dựa trên token đang giữ trong bộ nhớ Context, tải thông tin đơn và danh sách vé để dựng mã QR SVG qua \feid{TicketList}. Vì \feid{activeHold} và \feid{guestToken} chỉ lưu trong RAM, nếu khách vãng lai tải lại trang (refresh) giữa chừng: ở bước chưa thanh toán, giao diện hiển thị \feid{MissingHoldPanel} hướng dẫn quay lại chọn ghế; còn khi đơn đã hoàn tất hoặc đã có mã đặt chỗ, khách sử dụng trang tra cứu \feid{/booking-lookup} (nhập mã đặt chỗ và email) để nhận \feid{lookupToken} mới trong bộ nhớ (\feid{SET_LOOKUP_RESULT}, \feid{UPDATE_LOOKUP_BOOKING}, \feid{CLEAR_LOOKUP_RESULT}) và xem lại vé hoặc hủy vé theo chính sách. Khách đã đăng nhập luôn có thể xem lại toàn bộ đơn trong \feid{/account/bookings}. Ngoài ra, \feid{BookingProvider} theo dõi danh tính từ \feid{AuthContext} và tự động gửi \feid{RESET_SESSION} khi người dùng đăng nhập, đăng xuất hoặc đổi tài khoản để cách ly dữ liệu giữa các phiên.
+
+\clearpage
+\section{Chiến lược lưu trữ từng loại State}
+
+Ứng dụng phân tách state thành \textbf{4 lớp lưu trữ theo vai trò} dựa trên nguồn chân lý (\textit{source of truth}), vòng đời và yêu cầu bảo mật (Bảng~\ref{tab:state-storage}).
+
+\begin{table}[H]
+\centering\footnotesize\singlespacing
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{|P{2.2cm}|P{3.1cm}|D|D|}
+\hline
+\rowcolor{headerblue} \textbf{Loại State} & \textbf{Công cụ lưu trữ} & \textbf{Dữ liệu cụ thể trong dự án} & \textbf{Vòng đời và quy tắc thiết kế} \\
+\hline
+\textbf{Server State} & TanStack Query~v5 (\feid{queryClient}) & Phim, lịch chiếu (refetch 60s), sơ đồ ghế (polling 5s), combo (\feid{staleTime} 2 phút), phiên thanh toán (polling 2s), xác nhận đơn, vé QR, lịch sử đặt vé, dữ liệu CRUD quản trị. & \feid{staleTime} mặc định 30s, tắt \feid{refetchOnWindowFocus}, retry tối đa 2 lần cho lỗi mạng (status 0) hoặc 5xx (không retry 4xx). Đổi tài khoản sẽ hủy và xóa toàn bộ cache riêng tư. \\
+\hline
+\textbf{URL \& Navigation State} & React Router~8 (\feid{useParams}, \feid{useSearchParams}, \feid{location.state}) & \textit{Path:} \feid{:movieId}, \feid{:showtimeId}, \feid{:bookingId}. \textit{Query:} lọc phim (\texttt{q}, \texttt{status}, \texttt{genre}, \texttt{date}, \texttt{page}), lọc lịch chiếu (\feid{movieId}, \feid{cinemaId}, \texttt{date}, \texttt{format}, \feid{timeFrom}, \feid{timeTo}, \texttt{page}), tham số return SePay. \textit{History state:} \feid{fromShowtimes}, \feid{showtimeMeta}, \feid{from}. & \textit{Path/Query} giữ bộ lọc khi tải lại, hỗ trợ deep-link và chia sẻ URL (đều được validate trước khi gọi API). Riêng \feid{location.state} nằm trên History state của trình duyệt, chỉ dùng khi chuyển trang nội bộ, không đi kèm khi sao chép URL. Không đưa token lên URL. \\
+\hline
+\textbf{Global Client State (Context)} & React Context (\feid{AuthContext}, \feid{BookingContext}) trong RAM & \feid{AuthContext}: \texttt{user}, \feid{accessToken}, \texttt{status}, đồng bộ qua \feid{cinema:auth-session}. \feid{BookingContext}: \feid{showtimeId}, \feid{selectedSeatIds}, \feid{pendingIntent}, \feid{activeHold}, \feid{selectedCombos}, \feid{comboCatalog}, \feid{contactDraft}, \feid{paymentSession}, \feid{bookingRecords}, \feid{lookupSession}, \feid{guestToken}, \feid{lookupToken}. & Tồn tại xuyên suốt phiên SPA nhưng \textbf{chỉ nằm trong RAM (in-memory)}, không ghi xuống \feid{localStorage} hay \feid{sessionStorage} nhằm hạn chế rủi ro XSS đánh cắp token. Phiên đăng nhập được duy trì riêng bằng refresh cookie \texttt{HttpOnly}. \\
+\hline
+\textbf{Local Component State} & \feid{useState}, \feid{useRef}, \feid{react-hook-form} & Ô tìm kiếm và debounce gợi ý phim; đồng hồ \feid{nowMs}, \feid{cooldownUntilMs} (rate-limit 429); lỗi form, hộp thoại hủy vé, sao chép mã QR, fallback ảnh; form xác thực (Zod), \feid{ResourceEditor}; các \feid{useRef} (\feid{holdEpochRef}, \feid{holdAbortRef}, \feid{createSessionKeyRef}). & State và ref được giải phóng khi component unmount; riêng request đang bay (\feid{AbortController}), timer và kênh sự kiện được dọn dẹp tường minh qua cleanup của \feid{useEffect}. Dùng \feid{useRef} cho biến điều phối bất đồng bộ để tránh re-render thừa. \\
+\hline
+\end{tabularx}
+\caption{Phân loại và nơi lưu trữ từng loại State ở tầng Front-end}
+\label{tab:state-storage}
+\end{table}
+
+\paragraph{Tóm tắt nguyên tắc thiết kế State.}
+Thứ nhất, \textbf{Core API là nguồn chân lý duy nhất (Single Source of Truth)} cho trạng thái ghế, báo giá cuối cùng, trạng thái thanh toán và vé điện tử; giao diện chỉ hiển thị tổng tiền tạm tính ở bước chọn combo và luôn đồng bộ lại với máy chủ ở các bước sau. Thứ hai, \textbf{cách ly và bảo mật phiên ở tầng client} được phân tách rõ theo từng loại token: các token sử dụng trong JavaScript (\feid{accessToken}, \feid{guestToken}, \feid{lookupToken}) chỉ lưu trong bộ nhớ Context, không ghi lên URL hay Web Storage; trong khi refresh token được trình duyệt quản lý qua cookie \texttt{HttpOnly}. Toàn bộ cache truy vấn riêng tư và trạng thái đặt vé trong bộ nhớ được xóa sạch ngay khi danh tính người dùng thay đổi.
+
+\endgroup
