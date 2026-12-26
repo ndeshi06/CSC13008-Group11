@@ -4,7 +4,9 @@
 
 % #1 tên nhóm, #2 label, #3 tác nhân, #4 use case, #5 tiền ĐK,
 % #6 luồng chính, #7 thay thế/ngoại lệ, #8 hậu ĐK
-\providecommand{\uctable}[8]{%
+\newcounter{ucstep}
+\providecommand{\uctable}{}
+\renewcommand{\uctable}[8]{%
 	\begin{table}[H]
 		\centering\small
 		\caption{Đặc tả Use Case: #1}\label{#2}
@@ -15,7 +17,7 @@
 			\textbf{Use Case} & #4 \\ \hline
 			\textbf{Tiền điều kiện} & #5 \\ \hline
 			\textbf{Luồng chính} &
-			\begin{enumerate}[nosep,leftmargin=*]#6\end{enumerate} \\ \hline
+			\setcounter{ucstep}{0}\renewcommand{\item}{\ifnum\value{ucstep}>0\newline\fi\stepcounter{ucstep}\theucstep.~\ignorespaces}#6 \\ \hline
 			\textbf{Thay thế / Ngoại lệ} & #7 \\ \hline
 			\textbf{Hậu điều kiện} & #8 \\ \hline
 		\end{tabularx}
