@@ -1,10 +1,10 @@
 import { Link } from "react-router";
-import { AlertCircle, ArrowLeft, Check, Clock, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarClock, Check, Clock, ShieldCheck } from "lucide-react";
 import { Button } from "../ui/button";
 import { StatePanel } from "../ui/state-panel";
 import { StatusBadge } from "../ui/status-badge";
 import { formatTimeHoChiMinh } from "../../lib/seat-booking";
-import { getBookingStatusMeta } from "../../lib/booking-flow";
+import { formatDateTimeHoChiMinh, getBookingStatusMeta } from "../../lib/booking-flow";
 import { BOOKING_STEPS } from "../../lib/booking-hooks";
 import { useAuth } from "../../state/auth-context";
 
@@ -20,6 +20,7 @@ export function BookingStepHeader({
   showtimeMeta,
 }) {
   const statusMeta = booking ? getBookingStatusMeta(booking.status) : null;
+  const showtime = { ...(showtimeMeta ?? {}), ...(booking?.showtime ?? {}) };
   const activeIndex = BOOKING_STEPS.findIndex(([step]) => step === activeStep);
 
   return (
@@ -61,17 +62,23 @@ export function BookingStepHeader({
         </ol>
       </nav>
 
-      {(booking || showtimeMeta) && (
-        <div className="booking-context-bar" aria-live="polite">
+      {(booking || showtime.movieTitle) && (
+        <div className="booking-context-bar">
           <div className="booking-context-info">
-            {showtimeMeta?.movieTitle && (
-              <strong className="booking-context-movie">{showtimeMeta.movieTitle}</strong>
+            {showtime.movieTitle && (
+              <strong className="booking-context-movie">{showtime.movieTitle}</strong>
             )}
-            {showtimeMeta?.cinemaName && (
+            {showtime.cinemaName && (
               <span className="booking-context-meta">
-                {showtimeMeta.cinemaName}
-                {showtimeMeta.roomName ? ` · ${showtimeMeta.roomName}` : ""}
-                {showtimeMeta.format ? ` · ${showtimeMeta.format}` : ""}
+                {showtime.cinemaName}
+                {showtime.roomName ? ` · ${showtime.roomName}` : ""}
+                {showtime.format ? ` · ${showtime.format}` : ""}
+              </span>
+            )}
+            {showtime.startsAt && (
+              <span className="booking-context-time">
+                <CalendarClock size={14} aria-hidden="true" />
+                {formatDateTimeHoChiMinh(showtime.startsAt)}
               </span>
             )}
             {statusMeta && (
@@ -132,7 +139,7 @@ export function MissingHoldPanel({
           ? "Định dạng mã suất chiếu trên đường dẫn không hợp lệ. Vui lòng chọn lại từ trang lịch chiếu."
           : expired
             ? "Thời gian giữ ghế tạm thời (5 phút) đã kết thúc. Vui lòng quay lại chọn ghế để tạo phiên giữ chỗ mới."
-            : "Phiên giữ ghế (guest token) chỉ được lưu trong bộ nhớ trình duyệt. Hãy chọn và giữ ghế trước khi tiếp tục, hoặc tra cứu lại vé đã xác nhận."
+            : "Bạn chưa giữ ghế nào cho suất này, hoặc trang vừa được tải lại. Hãy chọn và giữ ghế để tiếp tục, hoặc tra cứu vé đã đặt."
       }
       actions={
         <>
@@ -157,14 +164,24 @@ export function MissingHoldPanel({
   );
 }
 
+export function HoldRecoveryPanel() {
+  return (
+    <section className="booking-card" role="status" aria-label="Đang kiểm tra ghế đang giữ">
+      <p>Đang kiểm tra ghế bạn đang giữ…</p>
+      <div className="skeleton-line title" aria-hidden="true" />
+      <div className="skeleton-line" aria-hidden="true" />
+    </section>
+  );
+}
+
 export function GuestTokenMemoryNote({ visible }) {
   if (!visible) return null;
   return (
     <p className="seat-security-note">
       <ShieldCheck size={15} aria-hidden="true" />
       <span>
-        Phiên khách (guest token) chỉ được giữ trong bộ nhớ phiên này, không lưu vào URL hay
-        localStorage.
+        Bạn đang đặt vé không cần tài khoản. Vui lòng không tải lại hay đóng trang cho tới khi
+        thanh toán xong để không mất ghế đang giữ.
       </span>
     </p>
   );

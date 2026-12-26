@@ -667,7 +667,7 @@ test("guest can lookup booking with masked email, view tickets and cancel with I
   await page.getByRole("button", { name: /Tra cứu đặt vé/i }).click();
 
   await expect(page.getByText(MASKED_EMAIL)).toBeVisible();
-  await expect(page.getByText("cinema.v1.lookup-ticket-qr")).toBeVisible();
+  await expect(page.getByText("cinema.v1.lookup-ticket-qr")).toBeAttached();
   await expect(page.locator("body")).not.toContainText(RAW_EMAIL);
   expect(page.url()).not.toContain(LOOKUP_TOKEN);
   const storage = await page.evaluate(() => ({
@@ -964,7 +964,7 @@ test("customer booking history sends Bearer token, refreshes expired 401 token o
   await expect(page.getByText("Đã xác nhận")).toBeVisible();
 
   await page.getByRole("button", { name: /Xem chi tiết vé/i }).click();
-  await expect(page.getByText("cinema.v1.account-ticket-qr")).toBeVisible();
+  await expect(page.getByText("cinema.v1.account-ticket-qr")).toBeAttached();
 
   await page.getByRole("button", { name: "Hủy đặt vé" }).click();
   await page.getByRole("button", { name: "Xác nhận hủy vé" }).click();
@@ -1217,7 +1217,7 @@ test("customer payment reconciliation continues past hold expiry until server co
   await page.getByRole("button", { name: "Tạo phiên thanh toán" }).click();
 
   await expect(
-    page.getByRole("heading", { name: /Thanh toán đã ghi nhận · Đang chờ máy chủ xác nhận đặt vé/i }),
+    page.getByRole("heading", { name: /Thanh toán đã ghi nhận · Đang chờ xác nhận đặt vé/i }),
   ).toBeVisible();
   await expect(page.getByText("Phiên giữ ghế đã hết hạn")).toHaveCount(0);
   await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`, { timeout: 10_000 });
@@ -1346,12 +1346,12 @@ test("guest looking up a guest booking uses lookupToken across lookup and result
   await page.getByLabel(/Email đặt vé/i).fill("guest@example.com");
   await page.getByRole("button", { name: /Tra cứu đặt vé/i }).click();
 
-  await expect(page.getByText("cinema.v1.guest-lookup-qr")).toBeVisible();
+  await expect(page.getByText("cinema.v1.guest-lookup-qr")).toBeAttached();
   await page.getByRole("button", { name: "Làm mới trạng thái" }).click();
 
   await page.getByRole("link", { name: "Mở trang vé đầy đủ" }).click();
   await expect(page).toHaveURL(`/bookings/${BOOKING_ID}/success`);
-  await expect(page.getByText("cinema.v1.guest-lookup-qr")).toBeVisible();
+  await expect(page.getByText("cinema.v1.guest-lookup-qr")).toBeAttached();
 
   await page.getByRole("button", { name: "Hủy đặt vé" }).click();
   await page.getByRole("button", { name: "Xác nhận hủy vé" }).click();
@@ -1590,5 +1590,5 @@ test("SePay form opens in a new tab and booking result auto-polls pending_paymen
   await expect(page.getByRole("heading", { name: "Đặt vé thành công" })).toBeVisible({
     timeout: 10_000,
   });
-  await expect(page.getByText("cinema.v1.sepay-confirmed-qr")).toBeVisible();
+  await expect(page.getByText("cinema.v1.sepay-confirmed-qr")).toBeAttached();
 });

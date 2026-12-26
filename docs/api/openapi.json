@@ -2775,7 +2775,23 @@
             "lookupToken": []
           }
         ],
-        "description": "Booking confirmed được hủy trước giờ chiếu ít nhất 60 phút và chưa check-in; refund chỉ mô phỏng. Hold chưa hết hạn có thể hủy ngay. Server trả canCancel và 409 CANCELLATION_NOT_ALLOWED.",
+        "description": "Booking confirmed được hủy trước giờ chiếu ít nhất 60 phút và chưa check-in; refund chỉ mô phỏng. Hold chưa hết hạn có thể hủy ngay. Server trả canCancel và 409 CANCELLATION_NOT_ALLOWED. Gửi onlyHold=true khi chỉ muốn trả ghế đang giữ: booking đã confirmed sẽ không bị hủy và trả 409 BOOKING_ALREADY_CONFIRMED.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "onlyHold": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "name": "bookingId",
@@ -6500,6 +6516,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "showtime": {
+            "$ref": "#/components/schemas/AccountBookingShowtime",
+            "description": "Phim, rạp, phòng và giờ chiếu để khách nhận ra suất đang đặt."
+          },
           "showtimeId": {
             "type": "string",
             "format": "uuid"
@@ -6621,6 +6641,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "showtime": {
+            "$ref": "#/components/schemas/AccountBookingShowtime",
+            "description": "Phim, rạp, phòng và giờ chiếu của đơn. Không có trong phản hồi giữ ghế và các API quản trị."
+          },
           "id": {
             "type": "string",
             "format": "uuid"

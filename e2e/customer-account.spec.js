@@ -324,6 +324,9 @@ test("Issue #61: customer profile update syncs header menu, distinguishes histor
     });
   });
 
+  // Font web tải xong giữa chừng làm menu xê dịch dưới con trỏ chuột, khiến bước hover chập chờn.
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
+
   // 1. Truy cập trang chủ & kiểm tra phân biệt điều hướng Customer vs Guest + hover dropdown Phim
   await page.goto("/");
   const mainNav = page.getByRole("navigation", { name: "Điều hướng chính" });

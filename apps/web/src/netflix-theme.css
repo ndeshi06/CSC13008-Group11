@@ -12,7 +12,7 @@
   --color-surface-tint: rgba(229, 9, 20, 0.14);
 
   --color-primary: #e50914;
-  --color-primary-hover: #f40612;
+  --color-primary-hover: #c40812;
   --color-primary-active: #b20710;
   --color-primary-soft: rgba(229, 9, 20, 0.16);
   --color-accent: #f5c518;
@@ -109,7 +109,8 @@ body {
 }
 
 main#main {
-  animation: netflixFadeUp 340ms var(--ease-ui) both;
+  /* "backwards" only: a kept transform would break position: fixed inside main */
+  animation: netflixFadeUp 340ms var(--ease-ui) backwards;
 }
 
 /* ============================================================================
@@ -258,25 +259,9 @@ button.btn,
 .btn-primary,
 .btn[data-variant="primary"],
 .cinema-button[data-variant="default"],
-.quick-book-submit {
-  background: #e50914 !important;
-  border-color: #e50914 !important;
-  color: #ffffff !important;
-  font-weight: 700;
-  box-shadow: 0 4px 16px rgba(229, 9, 20, 0.28);
-}
-
 .btn-primary:hover:not(:disabled),
 .btn[data-variant="primary"]:hover:not(:disabled),
 .cinema-button[data-variant="default"]:hover:not(:disabled),
-.quick-book-submit:hover:not(:disabled) {
-  background: #f40612 !important;
-  border-color: #f40612 !important;
-  color: #ffffff !important;
-  transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(229, 9, 20, 0.42);
-}
-
 .btn-primary:active:not(:disabled),
 .btn[data-variant="primary"]:active:not(:disabled),
 .cinema-button[data-variant="default"]:active:not(:disabled) {
@@ -327,7 +312,7 @@ button.btn,
 }
 
 .eyebrow {
-  color: #e50914 !important;
+  color: #ff5a63 !important;
   letter-spacing: 0.14em;
   font-weight: 800;
 }
@@ -380,7 +365,7 @@ select:not([multiple]) {
 }
 
 /* ============================================================================
- * 3. HOME BILLBOARD HERO & QUICK BOOKING BAR (NETFLIX CINEMATIC STAGE)
+ * 3. HOME BILLBOARD HERO (NETFLIX CINEMATIC STAGE)
  * ========================================================================== */
 .home-hero-bar {
   position: relative;
@@ -420,8 +405,7 @@ select:not([multiple]) {
     linear-gradient(180deg, rgba(20, 20, 20, 0.2) 0%, rgba(20, 20, 20, 0.96) 100%);
 }
 
-.home-hero-top,
-.quick-book-bar {
+.home-hero-top {
   position: relative;
   z-index: 1;
 }
@@ -525,19 +509,6 @@ select:not([multiple]) {
 .home-shortcut-link.is-primary:hover {
   background: rgba(255, 255, 255, 0.85) !important;
   color: #141414 !important;
-}
-
-.quick-book-bar {
-  margin-top: 22px !important;
-  padding: 16px 18px !important;
-  border-radius: 14px !important;
-  background: rgba(20, 20, 20, 0.84) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  backdrop-filter: blur(14px);
-}
-
-.quick-book-field label {
-  color: #b3b3b3 !important;
 }
 
 /* ============================================================================
@@ -974,10 +945,10 @@ select:not([multiple]) {
 }
 
 .booking-step-item {
-  color: #888888 !important;
+  color: #b3b3b3 !important;
 }
 
-.booking-step-item.is-active {
+.booking-step-item.is-current {
   color: #ffffff !important;
   border-color: #e50914 !important;
   background: rgba(229, 9, 20, 0.16) !important;
@@ -1083,11 +1054,17 @@ select:not([multiple]) {
   color: #a1a1aa !important;
 }
 
-.seat-btn.seat-state-booked,
+.seat-btn.seat-state-booked {
+  background: #3f3f46 !important;
+  border-color: #52525b !important;
+  color: #b4b4bd !important;
+  text-decoration: line-through;
+}
+
 .seat-btn.seat-state-unavailable {
-  background: #1a1a1d !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  color: #52525b !important;
+  background: transparent !important;
+  border: 1px dashed #52525b !important;
+  color: #8e8e98 !important;
 }
 
 .swatch-available {
@@ -1100,10 +1077,19 @@ select:not([multiple]) {
   border-color: #ff4d57 !important;
 }
 
-.swatch-booked,
+.swatch-held {
+  background: repeating-linear-gradient(-45deg, #27272a, #27272a 3px, #3f3f46 3px, #3f3f46 6px) !important;
+  border: 1.5px dashed #71717a !important;
+}
+
+.swatch-booked {
+  background: #3f3f46 !important;
+  border-color: #52525b !important;
+}
+
 .swatch-unavailable {
-  background: #1a1a1d !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: transparent !important;
+  border: 1px dashed #52525b !important;
 }
 
 /* Keep QR code canvases/images on crisp white pad for reliable camera scanning */
@@ -1772,7 +1758,7 @@ h1, h2, h3, h4,
   color: #b3b3b3 !important;
 }
 
-.booking-step-item.is-active a {
+.booking-step-item.is-current a {
   background: #e50914 !important;
   border-color: #e50914 !important;
   color: #ffffff !important;
@@ -1807,6 +1793,214 @@ h1, h2, h3, h4,
   background: #e50914 !important;
   border-color: #e50914 !important;
   color: #ffffff !important;
+}
+
+/* Brand red is too dark for small text on dark surfaces (contrast below 4.5:1) */
+.account-role-pill,
+.history-format-pill,
+.overview-panel-link,
+.account-subnav-link.is-active {
+  color: #ff7a81 !important;
+}
+
+.home-tab-btn.is-active .home-tab-count {
+  background: rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Page width follows the window on laptops and large screens instead of stopping at 1200px */
+:root {
+  --page-width: clamp(1200px, 90vw, 1440px);
+}
+
+.home-hero-bar {
+  gap: 0;
+}
+
+.home-hero-sub {
+  max-width: 72ch;
+}
+
+.home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 18px;
+}
+
+.home-hero-actions .home-hero-spotlight {
+  margin-top: 0;
+}
+
+/* Poster size also follows the window height so titles are not pushed below the fold */
+.featured-viewport {
+  --slide-w: clamp(180px, 25vh, 256px);
+  --slide-gap: 14px;
+}
+
+@media (min-width: 1024px) {
+  /* The right half of the hero shows the spotlight poster instead of staying empty */
+  .home-hero-backdrop {
+    left: 54%;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 45%);
+  }
+
+  .home-hero-backdrop img {
+    opacity: 0.62;
+    filter: none;
+    object-position: center 60%;
+  }
+
+  .home-hero-backdrop::after {
+    background: linear-gradient(180deg, rgba(16, 16, 16, 0.1) 30%, rgba(16, 16, 16, 0.85) 100%);
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1199px) {
+  .home-hero-sub {
+    max-width: 52ch;
+  }
+
+}
+
+@media (max-width: 767px) {
+  .featured-carousel-section {
+    padding-inline: 8px;
+  }
+
+  .featured-carousel-header {
+    padding: 0 10px;
+  }
+
+  .home-hero-bar {
+    padding: 22px 16px 16px !important;
+  }
+
+  .header-inner > nav {
+    gap: 6px 8px;
+  }
+
+  .header-inner nav .nav-dropdown-trigger {
+    gap: 3px;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Two compact cards per row instead of one very tall card */
+  .movie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .movie-card-body {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .movie-card-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Showtime line, swipe hint and mobile action bar in the booking flow */
+.booking-context-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.seat-swipe-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: #d2d2d2;
+}
+
+.ticket-payload-row summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.seat-mobile-bar {
+  display: none;
+}
+
+/* 24px touch target around the 8px dot */
+.featured-dots {
+  gap: 0;
+}
+
+.featured-dot,
+.featured-dot.is-active {
+  box-sizing: content-box;
+  border: 8px solid transparent;
+  background-clip: padding-box !important;
+}
+
+.workspace > * {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  /* The wrapped mobile menu is ~160px tall, too much to keep on screen */
+  .site-header {
+    position: relative;
+  }
+
+  .seat-map-viewport.is-scrollable .seat-row-badge:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    box-shadow: 0 0 0 4px #181818;
+  }
+
+  .seat-keyboard-hint {
+    display: none;
+  }
+
+  .seat-booking-page:has(.seat-mobile-bar) {
+    padding-bottom: 110px;
+  }
+
+  .seat-mobile-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: #181818;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  .seat-mobile-bar-info {
+    display: grid;
+    min-width: 0;
+    font-size: 13px;
+    color: #d2d2d2;
+  }
+
+  .seat-mobile-bar-info strong {
+    color: #ffffff;
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .seat-mobile-bar .cinema-button {
+    flex-shrink: 0;
+    min-height: 44px;
+  }
 }
 
 /* ============================================================================

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -22,7 +22,6 @@ import {
 } from "../lib/movie-format";
 import {
   formatDateTabMeta,
-  formatShowDate,
   formatShowTime,
   formatShowTimeRange,
   formatVnd,
@@ -35,8 +34,18 @@ const MOVIE_TABS = [
   { id: "coming_soon", label: "Sắp chiếu" },
 ];
 
+function HomeLoadError({ message, busy, onRetry }) {
+  return (
+    <div className="home-empty-box" role="alert">
+      <p>{message} Vui lòng kiểm tra mạng và thử lại.</p>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRetry}>
+        {busy ? "Đang thử lại…" : "Thử lại"}
+      </Button>
+    </div>
+  );
+}
+
 export function Component() {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const heroTicketShortcut = !user
     ? { to: "/booking-lookup", label: "Tra cứu vé", icon: Search }
@@ -48,11 +57,6 @@ export function Component() {
           ? { to: "/staff", label: "Soát vé", icon: Ticket }
           : { to: "/account/bookings", label: "Lịch sử đặt vé", icon: Ticket };
   const HeroShortcutIcon = heroTicketShortcut.icon;
-
-  // Quick booking bar state
-  const [quickMovieId, setQuickMovieId] = useState("");
-  const [quickCinemaId, setQuickCinemaId] = useState("");
-  const [quickShowtimeId, setQuickShowtimeId] = useState("");
 
   // Movie shelf tab state
   const [movieTab, setMovieTab] = useState("now_showing");
@@ -130,53 +134,6 @@ export function Component() {
     return customerMovies.filter((movie) => movie.status === movieTab).slice(0, 8);
   }, [customerMovies, movieTab]);
 
-  // Quick booking dropdown options
-  const quickShowtimeOptions = useMemo(() => {
-    return showtimes.filter((st) => {
-      if (quickMovieId && st.movieId !== quickMovieId) return false;
-      if (quickCinemaId && st.cinemaId !== quickCinemaId) return false;
-      return true;
-    });
-  }, [showtimes, quickMovieId, quickCinemaId]);
-
-  const effectiveQuickShowtimeId = quickShowtimeOptions.some((s) => s.id === quickShowtimeId)
-    ? quickShowtimeId
-    : "";
-
-  function handleQuickBookSubmit(event) {
-    event.preventDefault();
-    if (effectiveQuickShowtimeId) {
-      const st = quickShowtimeOptions.find((item) => item.id === effectiveQuickShowtimeId);
-      if (st) {
-        const movie = moviesById.get(st.movieId);
-        const cinema = cinemasById.get(st.cinemaId);
-        navigate(`/booking/${encodeURIComponent(st.id)}/seats`, {
-          state: {
-            fromShowtimes: "/showtimes",
-            showtimeMeta: {
-              id: st.id,
-              movieId: st.movieId,
-              cinemaId: st.cinemaId,
-              movieTitle: movie?.title ?? "Phim đang cập nhật",
-              cinemaName: cinema?.name ?? "Rạp chiếu",
-              roomName: st.roomName,
-              startsAt: st.startsAt,
-              endsAt: st.endsAt,
-              format: st.format,
-            },
-          },
-        });
-        return;
-      }
-    }
-
-    const params = new URLSearchParams();
-    if (quickMovieId) params.set("movieId", quickMovieId);
-    if (quickCinemaId) params.set("cinemaId", quickCinemaId);
-    const query = params.toString();
-    navigate(query ? `/showtimes?${query}` : "/showtimes");
-  }
-
   // MoMo-style schedule widget: available dates and grouped movies
   const cinemaFilteredShowtimes = useMemo(() => {
     if (!scheduleCinemaId) return showtimes;
@@ -234,7 +191,7 @@ export function Component() {
 
   return (
     <div className="container home-portal">
-      {/* Netflix-Inspired Cinematic Billboard & Quick Ticket Bar */}
+      {/* Netflix-Inspired Cinematic Billboard */}
       <section className="home-hero-bar">
         {spotlightMovie?.posterUrl && (
           <div className="home-hero-backdrop" aria-hidden="true">
@@ -251,105 +208,34 @@ export function Component() {
             <p className="home-hero-sub">
               Chọn phim, rạp và suất chiếu phù hợp — giữ ghế trực tuyến và nhận mã QR vào rạp ngay.
             </p>
-            {spotlightMovie && (
-              <div className="home-hero-spotlight">
-                <span className="home-spotlight-pill">Đang hot</span>
-                <Link
-                  to={`/movies/${spotlightMovie.id}`}
-                  className="home-spotlight-link"
-                >
-                  {spotlightMovie.title}
+            <div className="home-hero-actions">
+              <div className="home-hero-shortcuts">
+                <Link to="/showtimes" className="home-shortcut-link is-primary">
+                  <CalendarDays size={16} aria-hidden="true" /> Xem lịch chiếu
                 </Link>
-                {spotlightMovie.ageRating && (
-                  <span className="movie-age-badge is-inline" data-age={spotlightMovie.ageRating}>
-                    {spotlightMovie.ageRating}
-                  </span>
-                )}
+                <Link to={heroTicketShortcut.to} className="home-shortcut-link">
+                  <HeroShortcutIcon size={16} aria-hidden="true" /> {heroTicketShortcut.label}
+                </Link>
               </div>
-            )}
-          </div>
-          <div className="home-hero-shortcuts">
-            <Link to="/showtimes" className="home-shortcut-link is-primary">
-              <CalendarDays size={16} aria-hidden="true" /> Xem lịch chiếu
-            </Link>
-            <Link to={heroTicketShortcut.to} className="home-shortcut-link">
-              <HeroShortcutIcon size={16} aria-hidden="true" /> {heroTicketShortcut.label}
-            </Link>
+              {spotlightMovie && (
+                <div className="home-hero-spotlight">
+                  <span className="home-spotlight-pill">Đang hot</span>
+                  <Link
+                    to={`/movies/${spotlightMovie.id}`}
+                    className="home-spotlight-link"
+                  >
+                    {spotlightMovie.title}
+                  </Link>
+                  {spotlightMovie.ageRating && (
+                    <span className="movie-age-badge is-inline" data-age={spotlightMovie.ageRating}>
+                      {spotlightMovie.ageRating}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-
-        <form
-          className="quick-book-bar"
-          onSubmit={handleQuickBookSubmit}
-          aria-label="Mua vé nhanh"
-        >
-          <div className="quick-book-field">
-            <label htmlFor="quick-movie">1. Chọn phim</label>
-            <select
-              id="quick-movie"
-              value={quickMovieId}
-              onChange={(event) => {
-                setQuickMovieId(event.target.value);
-                setQuickShowtimeId("");
-              }}
-            >
-              <option value="">Tất cả phim đang mở bán</option>
-              {customerMovies.map((movie) => (
-                <option key={movie.id} value={movie.id}>
-                  {movie.title} ({movie.ageRating})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="quick-book-field">
-            <label htmlFor="quick-cinema">2. Chọn rạp</label>
-            <select
-              id="quick-cinema"
-              value={quickCinemaId}
-              onChange={(event) => {
-                setQuickCinemaId(event.target.value);
-                setQuickShowtimeId("");
-              }}
-            >
-              <option value="">Tất cả cụm rạp</option>
-              {cinemas.map((cinema) => (
-                <option key={cinema.id} value={cinema.id}>
-                  {cinema.name} {cinema.city ? `(${cinema.city})` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="quick-book-field">
-            <label htmlFor="quick-showtime">3. Chọn suất chiếu</label>
-            <select
-              id="quick-showtime"
-              value={effectiveQuickShowtimeId}
-              onChange={(event) => setQuickShowtimeId(event.target.value)}
-              disabled={quickShowtimeOptions.length === 0}
-            >
-              <option value="">
-                {quickShowtimeOptions.length === 0
-                  ? "Chưa có suất phù hợp"
-                  : `Chọn giờ chiếu (${quickShowtimeOptions.length} suất)`}
-              </option>
-              {quickShowtimeOptions.map((st) => {
-                const movieTitle = moviesById.get(st.movieId)?.title ?? "Phim";
-                return (
-                  <option key={st.id} value={st.id}>
-                    {formatShowDate(st.startsAt)} · {formatShowTime(st.startsAt)} · {st.format} —{" "}
-                    {movieTitle}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          <Button type="submit" className="quick-book-submit">
-            <Ticket size={16} aria-hidden="true" /> Mua vé nhanh
-          </Button>
-        </form>
       </section>
 
       {/* Section 1: Phim nổi bật (Auto-sliding every 3.5s, click to jump straight to booking) */}
@@ -403,6 +289,12 @@ export function Component() {
               </div>
             ))}
           </div>
+        ) : moviesQuery.isError ? (
+          <HomeLoadError
+            message="Chưa tải được danh sách phim."
+            busy={moviesQuery.isFetching}
+            onRetry={() => moviesQuery.refetch()}
+          />
         ) : displayedMovies.length === 0 ? (
           <div className="home-empty-box">
             <p>Hiện chưa có phim nào trong mục này.</p>
@@ -560,6 +452,12 @@ export function Component() {
                 <div className="skeleton-line" />
                 <div className="skeleton-line short" />
               </div>
+            ) : showtimesQuery.isError ? (
+              <HomeLoadError
+                message="Chưa tải được lịch chiếu."
+                busy={showtimesQuery.isFetching}
+                onRetry={() => showtimesQuery.refetch()}
+              />
             ) : scheduleGroups.length === 0 ? (
               <div className="momo-schedule-empty">
                 <CalendarDays size={24} aria-hidden="true" />

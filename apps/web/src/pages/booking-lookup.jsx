@@ -18,6 +18,7 @@ import {
 import { Button } from "../components/ui/button";
 import { StatePanel } from "../components/ui/state-panel";
 import { StatusBadge } from "../components/ui/status-badge";
+import { ShowtimeSummary } from "../components/booking/showtime-summary";
 import { TicketList } from "../components/booking/ticket-list";
 import {
   cancelBooking,
@@ -433,7 +434,7 @@ function GuestBookingLookup() {
             <div className="lookup-form-footer">
               <p className="seat-security-note">
                 <ShieldCheck size={15} aria-hidden="true" />
-                Mã tra cứu (lookup token) chỉ giữ trong bộ nhớ phiên này để bảo vệ đơn hàng của bạn.
+                Kết quả tra cứu sẽ tự xóa khi bạn tải lại hoặc đóng trang.
               </p>
 
               <div className="filter-submit-group">
@@ -491,7 +492,7 @@ function GuestBookingLookup() {
                 <div>
                   <h3>Đang chờ xác nhận thanh toán</h3>
                   <p>
-                    Máy chủ chưa xác nhận thanh toán hoàn tất cho đơn này. Hãy làm mới sau vài giây.
+                    Đơn này chưa được xác nhận thanh toán. Hãy làm mới sau vài giây.
                   </p>
                 </div>
               </div>
@@ -507,13 +508,15 @@ function GuestBookingLookup() {
               </div>
             )}
 
+            <ShowtimeSummary showtime={booking.showtime} />
+
             <dl className="payment-facts-grid">
               <div>
                 <dt>Email liên hệ (đã che)</dt>
                 <dd>{lookupSession.maskedEmail || "Đã ẩn vì bảo mật"}</dd>
               </div>
               <div>
-                <dt>Trạng thái (Core API)</dt>
+                <dt>Trạng thái</dt>
                 <dd>{statusMeta?.label}</dd>
               </div>
               <div>
@@ -646,6 +649,7 @@ function GuestBookingLookup() {
                   <TicketList
                     tickets={ticketsQuery.data?.data ?? []}
                     bookingCode={booking.bookingCode}
+                    showtime={booking.showtime}
                   />
                 )}
               </div>

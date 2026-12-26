@@ -7,6 +7,7 @@ import {
   getSeatInventory,
   saveHold,
   readHold,
+  readShowtimeSummary,
 } from '../src/booking/booking-repository.js';
 
 function makeBuilder(results = {}) {
@@ -274,6 +275,26 @@ describe('booking repository', () => {
         .rejects.toMatchObject({ code: 'SEAT_UNAVAILABLE' });
 
       expect(bookingSeatsBuilder.insert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('readShowtimeSummary', () => {
+    it('returns the movie, cinema, room and time of a screening', async () => {
+      const db = makeDb(makeBuilder({ first: {
+        id: 'showtime-1', starts_at: new Date('2026-12-25T12:00:00.000Z'), ends_at: new Date('2026-12-25T14:00:00.000Z'),
+        format: '2D', movie_id: 'movie-1', movie_title: 'Chuyến tàu đêm', poster_url: null, age_rating: 'T13',
+        cinema_id: 'cinema-1', cinema_name: 'CINEMA Quận 1', city: 'TP.HCM', room_id: 'room-1', room_name: 'Phòng 1',
+      } }));
+
+      await expect(readShowtimeSummary(db, 'showtime-1')).resolves.toEqual({
+        id: 'showtime-1', movieId: 'movie-1', movieTitle: 'Chuyến tàu đêm', posterUrl: null, ageRating: 'T13',
+        cinemaId: 'cinema-1', cinemaName: 'CINEMA Quận 1', city: 'TP.HCM', roomId: 'room-1', roomName: 'Phòng 1',
+        startsAt: '2026-12-25T12:00:00.000Z', endsAt: '2026-12-25T14:00:00.000Z', format: '2D',
+      });
+    });
+
+    it('returns null for an unknown screening', async () => {
+      await expect(readShowtimeSummary(makeDb(makeBuilder()), 'missing')).resolves.toBeNull();
     });
   });
 

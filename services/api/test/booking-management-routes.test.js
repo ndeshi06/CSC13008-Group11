@@ -61,7 +61,12 @@ function makeDb(overrides = {}) {
     bookings: { first: defaultBooking() },
     'booking_combos as bc': { rows: [] },
     showtimes: { first: { starts_at: new Date(Date.now() + 3 * 60 * 60_000) } },
-    'showtimes as st': { first: { cinema_id: '80000000-0000-4000-8000-000000000001' } },
+    'showtimes as st': { first: {
+      id: showtimeId, starts_at: new Date(Date.now() + 3 * 60 * 60_000), ends_at: new Date(Date.now() + 5 * 60 * 60_000),
+      format: '2D', movie_id: '90000000-0000-4000-8000-000000000001', movie_title: 'Chuyến tàu đêm',
+      cinema_id: '80000000-0000-4000-8000-000000000001', cinema_name: 'CINEMA Quận 1', city: 'TP.HCM',
+      room_id: 'a0000000-0000-4000-8000-000000000001', room_name: 'Phòng 1',
+    } },
     tickets: { first: null, rows: [], countFirst: { total: 0 } },
     'tickets as t': { rows: [] },
     booking_lookup_tokens: { first: null },
@@ -456,6 +461,7 @@ describe('booking management routes', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.id).toBe(bookingId);
+    expect(response.body.showtime).toMatchObject({ id: showtimeId, movieTitle: 'Chuyến tàu đêm', roomName: 'Phòng 1' });
   });
 
   it('does not expose a registered-user booking to a guest token', async () => {
@@ -1392,6 +1398,28 @@ describe('booking management routes', () => {
     expect(response.body.status).toBe('cancelled');
   });
 
+  it('does not cancel a booking that was paid while the customer was releasing the hold', async () => {
+    const { api, token, db } = await setup({ booking: defaultBooking({ status: 'confirmed' }) });
+
+    expectError(
+      await auth(api.post(`/api/v1/bookings/${bookingId}/cancel`), token)
+        .set('Idempotency-Key', idempotencyKey)
+        .send({ onlyHold: true }),
+      409,
+      'BOOKING_ALREADY_CONFIRMED',
+    );
+    expect(db.calls).not.toContainEqual(
+      expect.objectContaining({ table: 'bookings', operation: 'update' }),
+    );
+    expectError(
+      await auth(api.post(`/api/v1/bookings/${bookingId}/cancel`), token)
+        .set('Idempotency-Key', idempotencyKey)
+        .send({ onlyHold: 'yes' }),
+      400,
+      'BAD_REQUEST',
+    );
+  });
+
   it('cancels a held booking, releases seats and expires pending payment sessions', async () => {
     const { api, token, db } = await setup({
       db: {
@@ -1434,5 +1462,6 @@ describe('booking management routes', () => {
         }),
       ]),
     );
+    expect(db.calls.some(({ table }) => table === 'notification_outbox')).toBe(false);
   });
 });

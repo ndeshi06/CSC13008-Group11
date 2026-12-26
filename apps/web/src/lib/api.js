@@ -692,12 +692,13 @@ export function lookupBooking({ bookingCode, email, accessToken } = {}, options 
 
 export function cancelBooking(
   bookingId,
-  { idempotencyKey, accessToken, guestToken, lookupToken, authMode } = {},
+  { idempotencyKey, accessToken, guestToken, lookupToken, authMode, onlyHold } = {},
   options = {},
 ) {
   const auth = resolveBookingAuthOptions({ accessToken, guestToken, lookupToken, authMode });
   return postWithIdempotencyRetry(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
     ...auth,
+    ...(onlyHold ? { body: { onlyHold: true } } : {}),
     idempotencyKey,
     signal: options.signal,
     maxRetries: options.maxRetries ?? 2,

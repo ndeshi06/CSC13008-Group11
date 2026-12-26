@@ -455,3 +455,34 @@ test("bookingReducer clears activeHold when booking reaches terminal state while
   assert.equal(lookupState.activeHold, null);
   assert.equal(lookupState.lookupSession.booking.status, "cancelled");
 });
+
+test("validateContactForm accepts phone numbers typed with separators", () => {
+  const contact = { fullName: "Test Customer", email: "customer@example.test" };
+  const result = validateContactForm({ ...contact, phone: "090 123.45-67" });
+  assert.equal(result.valid, true);
+  assert.equal(result.normalized.phone, "0901234567");
+  assert.equal(validateContactForm({ ...contact, phone: "090 abc 4567" }).valid, false);
+});
+
+test("bookingReducer RESTORE_HOLD brings back a live hold without replacing a newer one", () => {
+  const booking = {
+    id: "hold-1",
+    showtimeId: "showtime-1",
+    status: "held",
+    seatIds: ["a1"],
+    combos: [{ comboId: "combo-1", quantity: 2 }],
+    showtime: { id: "showtime-1", movieTitle: "Chuyến tàu đêm" },
+  };
+  const restore = { type: BOOKING_ACTIONS.RESTORE_HOLD, booking, seatLabels: ["A1"] };
+  const initial = createInitialBookingState("showtime-1");
+  const restored = bookingReducer(initial, restore);
+  assert.equal(restored.activeHold.booking.id, "hold-1");
+  assert.deepEqual(restored.activeHold.seatLabels, ["A1"]);
+  assert.deepEqual(restored.selectedCombos, { "combo-1": 2 });
+  assert.equal(restored.showtimeMeta.movieTitle, "Chuyến tàu đêm");
+
+  const other = { ...restore, booking: { ...booking, id: "hold-2" } };
+  assert.equal(bookingReducer(restored, other), restored);
+  const cancelled = { ...restore, booking: { ...booking, status: "cancelled" } };
+  assert.equal(bookingReducer(initial, cancelled), initial);
+});

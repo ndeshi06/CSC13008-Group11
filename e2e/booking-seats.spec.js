@@ -265,7 +265,8 @@ test("renders API seat statuses, toggles multiple & couple seats, blocks unavail
     page.getByRole("heading", { level: 2, name: "Giữ ghế thành công" }),
   ).toBeVisible();
   await expect(page.getByText("CNM8A24B")).toBeVisible();
-  await expect(page.getByText(/315\.000/)).toBeVisible();
+  await expect(page.getByText("315.000 ₫", { exact: true })).toBeVisible();
+  await expect(page.locator(".booking-step-item.is-current a")).toHaveCSS("background-color", "rgb(229, 9, 20)");
   await expect(page.getByLabel(/Thời gian giữ ghế còn lại/i)).toBeVisible();
 
   // Kiểm tra contract header & body
@@ -728,3 +729,193 @@ for (const width of [360, 768, 1280]) {
     expect(noDocumentOverflow).toBe(true);
   });
 }
+
+const HELD_BOOKING_ID = "8b04a1bc-af8f-4f20-86c4-542c4f910004";
+const SHOWTIME = {
+  id: SHOWTIME_ID,
+  movieId: "5db5b71b-e7bd-4708-a970-000000000001",
+  movieTitle: "Chuyến tàu đêm",
+  posterUrl: null,
+  ageRating: "T13",
+  cinemaId: "5db5b71b-e7bd-4708-a970-000000000002",
+  cinemaName: "CINEMA Quận 1",
+  city: "TP.HCM",
+  roomId: "5db5b71b-e7bd-4708-a970-000000000003",
+  roomName: "Phòng 1",
+  startsAt: "2026-12-30T12:30:00.000Z",
+  endsAt: "2026-12-30T14:30:00.000Z",
+  format: "2D",
+};
+
+function buildHeldBooking(overrides = {}) {
+  return {
+    id: HELD_BOOKING_ID,
+    bookingCode: "CNM8A24B",
+    showtimeId: SHOWTIME_ID,
+    status: "held",
+    seatIds: [SEAT_A1, SEAT_A2],
+    combos: [],
+    total: 175_000,
+    currency: "VND",
+    expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    canCancel: true,
+    createdAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+const json = (route, status, body) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+test("opening a seat link directly shows the screening, and reselecting releases the held seats on the server", async ({
+  page,
+}) => {
+  let heldIds = [];
+  const cancelRequests = [];
+  let cancelFails = true;
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) =>
+    json(route, 200, {
+      ...buildSeatMapPayload(
+        buildDemoSeats().map((seat) =>
+          heldIds.includes(seat.id) ? { ...seat, status: "held" } : seat,
+        ),
+        1 + heldIds.length + cancelRequests.length * 10,
+      ),
+      showtime: SHOWTIME,
+    }),
+  );
+  await page.route("**/api/v1/bookings/holds", (route) => {
+    heldIds = [SEAT_A1, SEAT_A2];
+    return json(route, 201, { booking: buildHeldBooking(), guestToken: "release-guest-token" });
+  });
+  await page.route(`**/api/v1/bookings/${HELD_BOOKING_ID}/cancel`, (route) => {
+    cancelRequests.push(route.request().headers());
+    expect(route.request().postDataJSON()).toEqual({ onlyHold: true });
+    if (cancelFails) {
+      return json(route, 503, { code: "SERVICE_UNAVAILABLE", message: "down", details: [], requestId: "r1" });
+    }
+    heldIds = [];
+    return json(route, 200, buildHeldBooking({ status: "cancelled", canCancel: false }));
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+  await expect(page.getByText("Chuyến tàu đêm")).toBeVisible();
+  await expect(page.getByText(/CINEMA Quận 1 · Phòng 1 · 2D/)).toBeVisible();
+  await expect(page.getByText(/19:30/)).toBeVisible();
+  await expect(page).toHaveTitle("Chọn ghế · CINEMA");
+
+  await page.getByRole("button", { name: /^Ghế A1,/ }).click();
+  await page.getByRole("button", { name: /^Ghế A2,/ }).click();
+  await page.getByRole("button", { name: "Giữ ghế (2)" }).click();
+  await expect(page.getByRole("heading", { name: "Giữ ghế thành công" })).toBeVisible();
+
+  // Server lỗi: vẫn giữ đơn, không giả vờ đã trả ghế.
+  await page.getByRole("button", { name: "Chọn lại ghế khác" }).click();
+  await expect(page.getByRole("heading", { name: "Chưa trả được ghế" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Giữ ghế thành công" })).toBeVisible();
+
+  cancelFails = false;
+  await page.getByRole("button", { name: "Chọn lại ghế khác" }).click();
+  await expect(page.getByRole("button", { name: /^Ghế A1,/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Ghế A2,/ })).toBeEnabled();
+  expect(cancelRequests.at(-1).authorization).toBe("Bearer release-guest-token");
+  expect(new Set(cancelRequests.map((headers) => headers["idempotency-key"])).size).toBe(1);
+});
+
+test("a signed-in customer gets the active hold back after a reload", async ({ page }) => {
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    json(route, 200, {
+      accessToken: "customer-token",
+      expiresIn: 900,
+      user: {
+        id: "5db5b71b-e7bd-4708-a970-000000000099",
+        fullName: "Test Customer",
+        email: "customer@example.test",
+        role: "customer",
+        emailVerified: true,
+        cinemaId: null,
+        isActive: true,
+      },
+    }),
+  );
+  await page.route("**/api/v1/combos**", (route) =>
+    json(route, 200, { data: [], pagination: { page: 1, pageSize: 50, total: 0 } }),
+  );
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) =>
+    json(route, 200, { ...buildSeatMapPayload(), showtime: SHOWTIME }),
+  );
+  await page.route("**/api/v1/me/bookings**", (route) =>
+    json(route, 200, {
+      data: [buildHeldBooking({ showtime: SHOWTIME })],
+      pagination: { page: 1, pageSize: 50, total: 1 },
+    }),
+  );
+
+  await page.goto(`/booking/${SHOWTIME_ID}/combos`);
+  await expect(page.getByText("A1, A2")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("A1, A2")).toBeVisible();
+  await expect(page.getByText("Chuyến tàu đêm")).toBeVisible();
+});
+
+test("on a phone the seat map can be swiped and the hold button stays reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wideRow = Array.from({ length: 14 }, (_, index) => ({
+    id: `5db5b71b-e7bd-4708-a970-${String(200 + index).padStart(12, "0")}`,
+    row: "D",
+    number: index + 1,
+    type: "standard",
+    pairId: null,
+    status: "available",
+    price: 80_000,
+  }));
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) =>
+    json(route, 200, buildSeatMapPayload(wideRow)),
+  );
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+  await expect(page.getByText("Vuốt ngang để xem hết các ghế")).toBeVisible();
+  await page.getByRole("button", { name: /^Ghế D1,/ }).click();
+  const quickBar = page.getByRole("region", { name: "Thao tác nhanh với ghế" });
+  await expect(quickBar.getByRole("button", { name: "Giữ ghế" })).toBeInViewport();
+
+  await page.getByRole("button", { name: /^Ghế D3,/ }).click();
+  await expect(quickBar.getByText("Đang để lẻ ghế D2")).toBeVisible();
+  await expect(quickBar.getByRole("button", { name: "Giữ ghế" })).toBeDisabled();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+});
+
+test("releasing a hold that was just paid keeps the tickets and links to them", async ({ page }) => {
+  let paid = false;
+  await page.route(`**/api/v1/showtimes/${SHOWTIME_ID}/seats`, (route) =>
+    json(route, 200, { ...buildSeatMapPayload(), showtime: SHOWTIME }),
+  );
+  await page.route("**/api/v1/bookings/holds", (route) =>
+    json(route, 201, { booking: buildHeldBooking(), guestToken: "release-guest-token" }),
+  );
+  await page.route(`**/api/v1/bookings/${HELD_BOOKING_ID}`, (route) =>
+    json(route, 200, buildHeldBooking({ status: paid ? "confirmed" : "held" })),
+  );
+  await page.route(`**/api/v1/bookings/${HELD_BOOKING_ID}/cancel`, (route) => {
+    paid = true;
+    return json(route, 409, {
+      code: "BOOKING_ALREADY_CONFIRMED",
+      message: "paid",
+      details: [],
+      requestId: "r2",
+    });
+  });
+
+  await page.goto(`/booking/${SHOWTIME_ID}/seats`);
+  await page.getByRole("button", { name: /^Ghế A1,/ }).click();
+  await page.getByRole("button", { name: /^Ghế A2,/ }).click();
+  await page.getByRole("button", { name: "Giữ ghế (2)" }).click();
+  await page.getByRole("button", { name: "Chọn lại ghế khác" }).click();
+  await expect(page.getByRole("heading", { name: "Đơn đã được thanh toán" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Xem vé của bạn" })).toHaveAttribute(
+    "href",
+    `/bookings/${HELD_BOOKING_ID}/success`,
+  );
+});

@@ -8,17 +8,17 @@ export const BOOKING_STATUS_META = {
   held: {
     label: "Đang giữ ghế",
     tone: "info",
-    description: "Ghế đang được giữ tạm thời trên máy chủ. Hãy hoàn tất thanh toán trước khi hết hạn.",
+    description: "Ghế đang được giữ tạm thời. Hãy hoàn tất thanh toán trước khi hết hạn.",
   },
   pending_payment: {
     label: "Đang chờ thanh toán",
     tone: "warning",
-    description: "Đặt chỗ đang chờ xác nhận kết quả thanh toán từ máy chủ.",
+    description: "Đặt chỗ đang chờ xác nhận kết quả thanh toán.",
   },
   confirmed: {
     label: "Đã xác nhận",
     tone: "success",
-    description: "Máy chủ đã xác nhận đặt vé và phát hành vé điện tử.",
+    description: "Đặt vé thành công, vé điện tử đã được phát hành.",
   },
   cancelled: {
     label: "Đã hủy",
@@ -261,6 +261,18 @@ export function describeFlowApiError(error, context = "booking") {
         code,
       };
     }
+    if (code === "BOOKING_ALREADY_CONFIRMED") {
+      return {
+        title: "Đơn đã được thanh toán",
+        message:
+          "Thanh toán vừa được xác nhận nên ghế không bị trả lại. Vé của bạn vẫn còn hiệu lực.",
+        fieldErrors,
+        detailsList,
+        requestId,
+        status,
+        code,
+      };
+    }
     if (code === "CANCELLATION_NOT_ALLOWED") {
       return {
         title: "Không thể hủy đặt vé",
@@ -276,7 +288,7 @@ export function describeFlowApiError(error, context = "booking") {
     if (code === "BOOKING_NOT_CONFIRMED") {
       return {
         title: "Vé điện tử chưa sẵn sàng",
-        message: "Vé chỉ được phát hành sau khi máy chủ xác nhận thanh toán thành công.",
+        message: "Vé chỉ được phát hành sau khi thanh toán được xác nhận.",
         fieldErrors,
         detailsList,
         requestId,
@@ -299,7 +311,7 @@ export function describeFlowApiError(error, context = "booking") {
     return {
       title: "Trạng thái đặt vé đã thay đổi",
       message:
-        "Không thể hoàn tất thao tác do trạng thái đơn đặt vé trên máy chủ đã thay đổi. Vui lòng tải lại để cập nhật.",
+        "Không thể hoàn tất thao tác do trạng thái đơn đặt vé đã thay đổi. Vui lòng tải lại để cập nhật.",
       fieldErrors,
       detailsList,
       requestId,
@@ -338,8 +350,8 @@ export function describeFlowApiError(error, context = "booking") {
 
   if (status === 501 || code === "NOT_IMPLEMENTED") {
     return {
-      title: "Tính năng máy chủ chưa sẵn sàng",
-      message: "Endpoint API tương ứng trên máy chủ chưa được kích hoạt.",
+      title: "Tính năng chưa sẵn sàng",
+      message: "Tính năng này đang tạm ngưng. Vui lòng thử lại sau.",
       fieldErrors,
       detailsList,
       requestId,

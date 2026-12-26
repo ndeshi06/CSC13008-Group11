@@ -8,6 +8,7 @@ import { ManagementError } from '../management/errors.js';
 import { createTicketQrPayload } from '../management/ticket-security.js';
 import { callInternalService, paymentServiceConfig } from '../internal/service-client.js';
 import { isUuid } from '../query-validation.js';
+import { readShowtimeSummary } from './booking-repository.js';
 
 const checkoutSchema = z.object({
   combos: z.array(z.object({ comboId: z.string().uuid(), quantity: z.number().int().min(1).max(20) }).strict()).max(20),
@@ -66,7 +67,7 @@ async function bookingDto(db, booking) {
     db('booking_seats').where({ booking_id: booking.id }).orderBy('seat_id').pluck('seat_id'),
     db('booking_combos as bc').join('combos as c', 'c.id', 'bc.combo_id').where({ booking_id: booking.id })
       .select('bc.combo_id as comboId', 'c.name', 'bc.quantity', 'bc.unit_price as unitPrice'),
-    db('showtimes').where({ id: booking.showtime_id }).first('starts_at'),
+    readShowtimeSummary(db, booking.showtime_id),
   ]);
   const hasCheckin = await db('tickets').where({ booking_id: booking.id }).whereNotNull('checked_in_at').first('id');
   return {
@@ -75,8 +76,9 @@ async function bookingDto(db, booking) {
     combos: combos.map((row) => ({ comboId: row.comboId, name: row.name, quantity: row.quantity, unitPrice: Number(row.unitPrice) })),
     total: Number(booking.total_amount), currency: booking.currency,
     expiresAt: booking.expires_at?.toISOString() ?? null,
-    canCancel: (['held', 'pending_payment'].includes(booking.status) && booking.expires_at > new Date()) || (booking.status === 'confirmed' && !hasCheckin && showtime.starts_at > new Date(Date.now() + 60 * 60_000)),
+    canCancel: (['held', 'pending_payment'].includes(booking.status) && booking.expires_at > new Date()) || (booking.status === 'confirmed' && !hasCheckin && Date.parse(showtime.startsAt) > Date.now() + 60 * 60_000),
     createdAt: booking.created_at.toISOString(),
+    showtime,
   };
 }
 
@@ -380,7 +382,9 @@ export function registerBookingRoutes(api, {
     const idempotencyKey = req.get('idempotency-key');
     if (!isUuid(idempotencyKey)) fail(400, 'BAD_REQUEST', 'Idempotency-Key must be a UUID.');
     const keyHash = createHash('sha256').update(idempotencyKey.toLowerCase()).digest();
-    const requestHash = createHash('sha256').update(`cancel:${booking.id}`).digest();
+    const onlyHold = req.body?.onlyHold ?? false;
+    if (typeof onlyHold !== 'boolean') fail(400, 'BAD_REQUEST', 'onlyHold must be a boolean.');
+    const requestHash = createHash('sha256').update(`cancel:${booking.id}${onlyHold ? ':only-hold' : ''}`).digest();
     const updated = await db.transaction(async (trx) => {
       await trx.raw('select pg_advisory_xact_lock(hashtextextended(?, 0))', [idempotencyKey.toLowerCase()]);
       const current = await trx('bookings').where({ id: booking.id }).forUpdate().first();
@@ -396,17 +400,23 @@ export function registerBookingRoutes(api, {
       if (['held', 'pending_payment'].includes(current.status)) {
         // Hold cancellation is immediate. A racing successful payment callback will see cancelled and cannot issue tickets.
       } else if (current.status === 'confirmed') {
+        // The caller meant to release a hold, but payment was confirmed first: keep the paid tickets.
+        if (onlyHold) fail(409, 'BOOKING_ALREADY_CONFIRMED', 'Booking is already paid and confirmed.');
         const showtime = await trx('showtimes').where({ id: current.showtime_id }).first('starts_at');
         const checkedIn = await trx('tickets').where({ booking_id: current.id }).whereNotNull('checked_in_at').first('id');
         if (checkedIn || showtime.starts_at <= new Date(Date.now() + 60 * 60_000)) fail(409, 'CANCELLATION_NOT_ALLOWED', 'Booking can no longer be cancelled.');
       } else fail(409, 'CANCELLATION_NOT_ALLOWED', 'Booking can no longer be cancelled.');
       await trx('bookings').where({ id: current.id }).update({ status: 'cancelled' });
 
-      await trx('notification_outbox').insert({
-        event_id: randomUUID(),
-        booking_id: current.id,
-        event_type: 'booking-cancelled',
-      }).onConflict(['booking_id', 'event_type']).ignore();
+      // Releasing a temporary hold (for example to pick other seats) is not worth an email,
+      // and a guest hold has no address yet, so its event could never be delivered.
+      if (current.status !== 'held' && current.customer_email) {
+        await trx('notification_outbox').insert({
+          event_id: randomUUID(),
+          booking_id: current.id,
+          event_type: 'booking-cancelled',
+        }).onConflict(['booking_id', 'event_type']).ignore();
+      }
 
       await trx('showtime_seats').where({ booking_id: current.id }).update({ booking_id: null });
       await trx('core_payment_sessions').where({ booking_id: current.id, status: 'pending' }).update({ status: 'expired', updated_at: new Date() });

@@ -1024,3 +1024,29 @@ for (const width of [360, 768, 1280]) {
     ).toBe(true);
   });
 }
+
+test("home page uses the window width and keeps the phone menu on one row", async ({ page }) => {
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "No session" } }),
+    }),
+  );
+  await page.setViewportSize({ width: 1512, height: 823 });
+  await page.goto("/");
+  const hero = page.locator(".home-hero-bar");
+  await expect(hero).toBeVisible();
+  expect((await hero.boundingBox()).width).toBeGreaterThan(1512 * 0.8);
+  await expect(hero.getByRole("link", { name: "Xem lịch chiếu" })).toBeVisible();
+  await expect(hero.getByRole("combobox")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+  const first = await nav.getByRole("link", { name: "Lịch chiếu" }).boundingBox();
+  const last = await nav.getByRole("link", { name: "Tra cứu vé" }).boundingBox();
+  expect(Math.abs(first.y - last.y)).toBeLessThan(4);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+});

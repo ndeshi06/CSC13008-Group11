@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useRouteError } from "react-router";
+import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useMatches, useRouteError } from "react-router";
 import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
 import { AccountMenu } from "../components/account/account-menu";
 import { GenresMenu } from "../components/movies/genres-menu";
@@ -18,6 +18,13 @@ function roleBookingNav(user) {
   if (user.role === "staff") return ["/staff", "Soát vé"];
   return ["/account/bookings", "Lịch sử đặt vé"];
 }
+const defaultTitle = "CINEMA · Đặt vé xem phim";
+function usePageTitle() {
+  const title = useMatches().findLast(({ handle }) => handle?.title)?.handle.title;
+  useEffect(() => {
+    document.title = title ? `${title} · CINEMA` : defaultTitle;
+  }, [title]);
+}
 function Brand() {
   return (
     <Link to="/" className="brand" aria-label="Cinema · Trang chủ">
@@ -29,6 +36,7 @@ function Brand() {
   );
 }
 export function PublicLayout() {
+  usePageTitle();
   const { user, status } = useAuth();
   const [scrolled, setScrolled] = useState(false);
 
@@ -91,6 +99,7 @@ function AuthHeaderAction() {
 }
 
 export function WorkspaceLayout({ base, label, pages }) {
+  usePageTitle();
   const { user, status, signOut } = useAuth();
   const location = useLocation();
   if (status === "checking") return <div className="container error-page" role="status">Đang kiểm tra quyền truy cập…</div>;
@@ -107,7 +116,7 @@ export function WorkspaceLayout({ base, label, pages }) {
       <main className="container error-page">
         <p className="eyebrow">CINEMA / {label.toUpperCase()}</p>
         <h1>Bạn không có quyền truy cập</h1>
-        <p>Quyền truy cập được kiểm tra lại trên Core API cho mọi thao tác.</p>
+        <p>Tài khoản của bạn chưa được cấp quyền dùng khu vực này.</p>
         <Button asChild variant="outline"><Link to="/">Về trang chủ</Link></Button>
       </main>
     );

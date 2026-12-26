@@ -13,6 +13,7 @@ import {
 import { Button } from "../components/ui/button";
 import {
   BookingStepHeader,
+  HoldRecoveryPanel,
   MissingHoldPanel,
 } from "../components/booking/booking-header";
 import { useHoldCountdown } from "../lib/booking-hooks";
@@ -25,6 +26,7 @@ import {
   describeFlowApiError,
 } from "../lib/booking-flow";
 import { formatCurrencyVnd } from "../lib/seat-booking";
+import { useHoldRecovery } from "../lib/use-hold-recovery";
 import { isUuid } from "../lib/validation";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
@@ -65,6 +67,8 @@ export function Component() {
     state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
       ? state.activeHold
       : null;
+
+  const { isRecovering } = useHoldRecovery(normalizedShowtimeId);
 
   const showtimeMeta = activeHold?.showtimeMeta ?? state.showtimeMeta ?? null;
 
@@ -154,7 +158,9 @@ export function Component() {
         showtimeMeta={showtimeMeta}
       />
 
-      {!validShowtimeId || !activeHold ? (
+      {validShowtimeId && isRecovering ? (
+        <HoldRecoveryPanel />
+      ) : !validShowtimeId || !activeHold ? (
         <MissingHoldPanel
           showtimeId={normalizedShowtimeId || showtimeId}
           validShowtimeId={validShowtimeId}
@@ -187,7 +193,7 @@ export function Component() {
                     <AlertCircle size={28} aria-hidden="true" />
                   </span>
                   <h2>Không xác định được cụm rạp</h2>
-                  <p>Không tải combo cho đến khi Core API xác định được cụm rạp của suất chiếu.</p>
+                  <p>Chưa biết suất chiếu này thuộc rạp nào nên chưa hiện được bắp nước. Vui lòng thử lại.</p>
                   <Button type="button" onClick={() => seatMapQuery.refetch()}>
                     <RotateCcw size={16} aria-hidden="true" /> Thử lại
                   </Button>

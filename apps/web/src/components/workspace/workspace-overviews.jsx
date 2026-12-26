@@ -802,6 +802,7 @@ export function StaffOverview({ page }) {
           SHOWTIME_NOT_ACTIVE: "Suất chiếu đã hủy hoặc kết thúc, không thể soát vé.",
           TICKET_ALREADY_USED: "Vé này đã được check-in trước đó.",
           TICKET_NOT_VALID: "Vé chưa được xác nhận thanh toán.",
+          NOT_FOUND: "Không tìm thấy vé. Hãy quét lại hoặc kiểm tra mã.",
         }[e.code] ?? e.message,
       ),
   });
