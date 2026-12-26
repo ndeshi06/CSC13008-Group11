@@ -4,6 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, UsersRound } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { AdminCinemas } from "../components/workspace/admin-cinemas";
+import {
+  AdminOverview,
+  ManagerOverview,
+  StaffOverview,
+} from "../components/workspace/workspace-overviews";
 import { apiGet, apiMutation, generateIdempotencyKey } from "../lib/api";
 import { useAuth } from "../state/auth-context";
 
@@ -501,29 +506,24 @@ function Reports({ page }) {
   </section>;
 }
 
-function CheckIn({ page }) {
-  const [qrPayload, setQrPayload] = useState(""); const [result, setResult] = useState(null); const [error, setError] = useState("");
-  const mutation = useMutation({ mutationFn: () => apiMutation("/staff/tickets/check-in", { body: { qrPayload }, headers: { "Idempotency-Key": generateIdempotencyKey() } }),
-    onSuccess: setResult, onError: (e) => setError({
-      CHECKIN_WINDOW_CLOSED: "Chỉ có thể soát vé từ 30 phút trước đến 15 phút sau giờ bắt đầu.",
-      SHOWTIME_NOT_ACTIVE: "Suất chiếu đã hủy hoặc kết thúc, không thể soát vé.",
-    }[e.code] ?? e.message) });
-  return <section className="container auth-page"><div className="page-heading"><p className="eyebrow">CINEMA / SOÁT VÉ</p><h1>{page.title}</h1><p>{page.feature}</p></div><form className="auth-form" onSubmit={(event) => { event.preventDefault(); setError(""); setResult(null); mutation.mutate(); }}><label htmlFor="ticket-qr">Mã QR vé</label><textarea id="ticket-qr" rows="3" required value={qrPayload} onChange={(e) => setQrPayload(e.target.value)} /><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Đang xác thực…" : "Xác thực và check-in"}</Button>{error && <p role="alert" className="form-error">{error}</p>}{result && <p role="status" className="form-success">Check-in thành công · ghế {result.seat}</p>}</form></section>;
-}
-
 export function Component() {
   const page = useMatches().at(-1)?.handle ?? { title: "Vận hành", feature: "" };
   const { pathname } = useLocation();
-  const pathKey = pathname.split("/").filter(Boolean).at(-1) ?? "";
-  const staff = pathname.startsWith("/staff");
-  const manager = pathname.startsWith("/manager");
-  const admin = pathname.startsWith("/admin");
-  if (staff && pathname === "/staff") return <CheckIn page={page} />;
-  if (pathKey === "showtimes" || manager && pathname === "/manager") return <Showtimes page={page} role={staff ? "staff" : manager ? "manager" : "admin"} />;
-  if (pathKey === "reports" || admin && !pathKey) return <Reports page={page} />;
-  if (pathKey === "bookings") return <BookingRecords page={page} />;
-  if (pathKey === "cinemas") return <AdminCinemas page={page} />;
-  if (pathKey === "users") return <JsonRecords pageKey="users" page={page} endpoint="/admin/users" canEdit={true} editSuffix="/access" allowDelete={false} allowCreate={false} />;
-  if (resources[pathKey]) return <JsonRecords pageKey={pathKey} page={page} endpoint={resources[pathKey].endpoint} />;
-  return <JsonRecords pageKey={null} page={page} endpoint="/management/bookings" canEdit={false} />;
+  const segments = pathname.split("/").filter(Boolean);
+  const roleBase = segments[0] ?? "";
+  const sectionKey = segments[1] ?? "";
+  const staff = roleBase === "staff";
+  const manager = roleBase === "manager";
+  const admin = roleBase === "admin";
+
+  if (admin && !sectionKey) return <AdminOverview page={page} />;
+  if (manager && !sectionKey) return <ManagerOverview page={page} />;
+  if (staff && !sectionKey) return <StaffOverview page={page} />;
+  if (sectionKey === "showtimes") return <Showtimes page={page} role={staff ? "staff" : manager ? "manager" : "admin"} />;
+  if (sectionKey === "reports") return <Reports page={page} />;
+  if (sectionKey === "bookings") return <BookingRecords page={page} />;
+  if (sectionKey === "cinemas") return <AdminCinemas page={page} />;
+  if (sectionKey === "users") return <JsonRecords pageKey="users" page={page} endpoint="/admin/users" canEdit={true} editSuffix="/access" allowDelete={false} allowCreate={false} />;
+  if (resources[sectionKey]) return <JsonRecords pageKey={sectionKey} page={page} endpoint={resources[sectionKey].endpoint} />;
+  return <AdminOverview page={page} />;
 }
