@@ -1,9 +1,4 @@
 const WORKSPACES = ["admin", "manager", "staff"];
-const ALLOWED_WORKSPACES = {
-  admin: ["admin", "manager", "staff"],
-  manager: ["manager", "staff"],
-  staff: ["staff"],
-};
 
 function isLocalPath(path) {
   return typeof path === "string" && path.startsWith("/") && !path.startsWith("//");
@@ -22,12 +17,12 @@ export function loginReturnPath({ pathname, search = "", state } = {}) {
 }
 
 export function destinationAfterLogin(role, from) {
-  const allowed = ALLOWED_WORKSPACES[role];
-  const home = allowed ? `/${role}` : "/";
+  const isOperationalRole = WORKSPACES.includes(role);
+  const home = isOperationalRole ? `/${role}` : "/";
   if (!isLocalPath(from)) return home;
   const area = from.split(/[/?#]/)[1];
   const isWorkspace = WORKSPACES.includes(area);
-  if (allowed) return allowed.includes(area) ? from : home;
+  if (isOperationalRole) return area === role ? from : home;
   return isWorkspace ? home : from;
 }
 

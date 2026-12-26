@@ -16,7 +16,11 @@ test("destinationAfterLogin chỉ mở trang phù hợp với vai trò", () => {
   assert.equal(destinationAfterLogin("customer", "/admin/users"), "/");
   assert.equal(destinationAfterLogin("customer", "//evil.example"), "/");
   assert.equal(destinationAfterLogin("admin", "/movies"), "/admin");
-  assert.equal(destinationAfterLogin("admin", "/manager/bookings"), "/manager/bookings");
+  assert.equal(destinationAfterLogin("admin", "/admin/genres"), "/admin/genres");
+  assert.equal(destinationAfterLogin("admin", "/manager/bookings"), "/admin");
+  assert.equal(destinationAfterLogin("admin", "/staff"), "/admin");
+  assert.equal(destinationAfterLogin("manager", "/staff"), "/manager");
+  assert.equal(destinationAfterLogin("manager", "/manager/showtimes"), "/manager/showtimes");
   assert.equal(destinationAfterLogin("staff", "/admin?tab=1"), "/staff");
   assert.equal(destinationAfterLogin("manager", undefined), "/manager");
 });

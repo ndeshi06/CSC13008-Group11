@@ -113,9 +113,16 @@ export function WorkspaceLayout({ base, label, pages }) {
   usePageTitle();
   const { user, status, signOut } = useAuth();
   const location = useLocation();
+  const [signingOut, setSigningOut] = useState(false);
   if (status === "checking") return <div className="container error-page" role="status">Đang kiểm tra quyền truy cập…</div>;
   if (!user) {
-    return <Navigate to="/auth/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+    return (
+      <Navigate
+        to="/auth/login"
+        replace
+        state={signingOut ? undefined : { from: `${location.pathname}${location.search}` }}
+      />
+    );
   }
   const roleAllowed = base === "admin"
     ? user.role === "admin"
@@ -167,7 +174,16 @@ export function WorkspaceLayout({ base, label, pages }) {
             ))}
           </nav>
           <p className="aside-note">{user.fullName} · {roleLabels[user.role] ?? "Khách hàng"}</p>
-          <Button variant="outline" onClick={() => signOut()}>Đăng xuất</Button>
+          <Button
+            variant="outline"
+            disabled={signingOut}
+            onClick={() => {
+              setSigningOut(true);
+              void signOut();
+            }}
+          >
+            {signingOut ? "Đang đăng xuất…" : "Đăng xuất"}
+          </Button>
         </aside>
         <main id="main" tabIndex={-1}>
           <Outlet />

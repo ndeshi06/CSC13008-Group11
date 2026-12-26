@@ -44,6 +44,46 @@ test("staff account returns to the workspace page it was opening", async ({ page
   await expect(page).toHaveURL(/\/admin\/genres$/);
 });
 
+test("signing out of staff workspace and logging in as admin opens /admin instead of /staff", async ({ page }) => {
+  let currentSession = { ...customer, id: "s1", role: "staff", cinemaId: "5db5b71b-e7bd-4708-a970-000000000002" };
+  const adminUser = { ...customer, id: "a1", role: "admin", cinemaId: null };
+
+  await page.route("**/api/v1/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.endsWith("/auth/refresh")) {
+      return route.fulfill(
+        currentSession
+          ? json({ accessToken: "t-staff", expiresIn: 900, user: currentSession })
+          : json({ error: { code: "UNAUTHENTICATED", message: "No session" } }, 401),
+      );
+    }
+    if (pathname.endsWith("/auth/logout")) {
+      currentSession = null;
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (pathname.endsWith("/auth/login")) {
+      currentSession = adminUser;
+      return route.fulfill(json({ accessToken: "t-admin", expiresIn: 900, user: adminUser }));
+    }
+    if (pathname.endsWith("/me")) {
+      return route.fulfill(json(currentSession ?? adminUser));
+    }
+    if (pathname.endsWith("/reports/summary")) {
+      return route.fulfill(json({ revenue: 0, ticketsSold: 0, occupancyRate: 0 }));
+    }
+    return route.fulfill(json(emptyPage));
+  });
+
+  await page.goto("/staff");
+  await expect(page).toHaveURL(/\/staff$/);
+
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+
+  await submitLogin(page);
+  await expect(page).toHaveURL(/\/admin$/);
+});
+
 test("login shows how long to wait after too many attempts", async ({ page }) => {
   await mockApi(page, {
     login: () => json({ error: { code: "RATE_LIMITED", message: "Too many" } }, 429, { "Retry-After": "720" }),
