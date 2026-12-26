@@ -1023,7 +1023,7 @@
               "type": "string",
               "maxLength": 100
             },
-            "description": "Tìm chuỗi con theo tiêu đề, không phân biệt hoa thường. Chuỗi rỗng trả về mọi tiêu đề."
+            "description": "Tìm chuỗi con theo tiêu đề, không phân biệt hoa thường và dấu tiếng Việt. Chuỗi rỗng trả về mọi tiêu đề."
           },
           {
             "name": "status",
@@ -6401,6 +6401,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "movieTitle": {
+            "type": "string",
+            "description": "Tên phim. Chỉ có trong các API quản trị suất chiếu."
+          },
+          "cinemaName": {
+            "type": "string",
+            "description": "Tên cụm rạp. Chỉ có trong các API quản trị suất chiếu."
+          },
           "cinemaId": {
             "type": "string",
             "format": "uuid"
@@ -6643,7 +6651,7 @@
         "properties": {
           "showtime": {
             "$ref": "#/components/schemas/AccountBookingShowtime",
-            "description": "Phim, rạp, phòng và giờ chiếu của đơn. Không có trong phản hồi giữ ghế và các API quản trị."
+            "description": "Phim, rạp, phòng và giờ chiếu của đơn. Có trong danh sách đơn của khu quản trị; không có trong phản hồi giữ ghế, chi tiết đơn và hủy đơn của khu quản trị."
           },
           "id": {
             "type": "string",

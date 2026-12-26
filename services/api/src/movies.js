@@ -79,8 +79,13 @@ export function listMovies(db, { page, pageSize, q, status, genre, sort }) {
       // PostgreSQL text cannot contain a NUL, so this substring cannot match.
       movies.whereRaw('false');
     } else if (q) {
-      const substring = q.replace(/[\\%_]/g, '\\$&');
-      movies.whereILike('movies.title', `%${substring}%`);
+      // Compare without Vietnamese diacritics so "tau dem" finds "Tàu đêm".
+      const substring = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+        .replace(/[\\%_]/g, '\\$&');
+      movies.whereRaw(
+        "translate(regexp_replace(normalize(movies.title, NFD), ?, '', 'g'), 'đĐ', 'dD') ilike ?",
+        ['[\\u0300-\\u036f]', `%${substring}%`],
+      );
     }
 
     const { total } = await movies.clone().count('* as total').first();

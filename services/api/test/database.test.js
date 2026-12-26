@@ -483,6 +483,10 @@ async function checkApi(t, databaseUrl) {
       pagination: { page: 1, pageSize: 1, total: 1 },
     });
 
+    params.set('q', 'tau dem');
+    const withoutAccents = await get(`/movies?${params}`);
+    assert.deepEqual((await withoutAccents.json()).data, [demoMovie]);
+
     params.set('status', 'ended');
     const unmatched = await get(`/movies?${params}`);
     assert.equal(unmatched.status, 200);

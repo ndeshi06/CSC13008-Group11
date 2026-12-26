@@ -25,6 +25,7 @@ import {
   formatDuration,
   formatReleaseDate,
   getMovieStatusLabel,
+  searchKey,
 } from "../lib/movie-format";
 
 const PAGE_SIZE = 12;
@@ -265,7 +266,7 @@ export function Component() {
 
   const rawMovies = useMemo(() => {
     if (!hasDateFilter) return data?.data ?? [];
-    const normalizedQ = filters.q.toLocaleLowerCase("vi");
+    const normalizedQ = searchKey(filters.q);
     const normalizedGenre = filters.genre.toLocaleLowerCase("vi");
     return (allMoviesForDateQuery.data ?? []).filter((movie) => {
       if (filters.status && movie.status !== filters.status) return false;
@@ -275,7 +276,7 @@ export function Component() {
       ) {
         return false;
       }
-      if (normalizedQ && !(movie.title ?? "").toLocaleLowerCase("vi").includes(normalizedQ)) {
+      if (normalizedQ && !searchKey(movie.title).includes(normalizedQ)) {
         return false;
       }
       return true;

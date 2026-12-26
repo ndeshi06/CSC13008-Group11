@@ -1,3 +1,8 @@
+// Bỏ dấu tiếng Việt để "chuyen tau dem" vẫn khớp "Chuyến tàu đêm".
+export function searchKey(text) {
+  return String(text ?? "").normalize("NFD").replace(/\p{Mn}/gu, "").replace(/[đĐ]/g, "d").toLowerCase();
+}
+
 export const MOVIE_STATUS_OPTIONS = [
   { value: "", label: "Đang & sắp chiếu" },
   { value: "now_showing", label: "Đang chiếu" },

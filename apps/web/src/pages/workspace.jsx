@@ -88,7 +88,7 @@ function editableRecord(item, pageKey) {
 }
 
 function RecordDetails({ item, pageKey, choices }) {
-  const cinemaLabel = choices.cinemas?.find((cinema) => cinema.value === item.cinemaId)?.label ?? item.cinemaId;
+  const cinemaLabel = choices.cinemas?.find((cinema) => cinema.value === item.cinemaId)?.label ?? (choices.cinemas ? "Không rõ cụm rạp" : "Đang tải…");
   const rows = {
     cinemas: [["Địa chỉ", item.address], ["Thành phố", item.city]],
     genres: [],
@@ -401,7 +401,7 @@ function Showtimes({ page, role }) {
         onSave={(data) => mutation.mutateAsync({ data, method: "POST" })}
       />}
     </details>}
-    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => { const attendeesOpen = selected === item.id; return <article className="workspace-record" key={item.id}><div className="workspace-record-head"><h2>{item.roomName} · {new Date(item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</h2><span className={`booking-status workspace-showtime-status status-${item.status}`}>{labels[item.status] ?? item.status}</span></div><p>{item.movieId} · {item.format} · từ {money.format(item.fromPrice)} đ</p><p className="muted">{item.id}</p>
+    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => { const attendeesOpen = selected === item.id; return <article className="workspace-record" key={item.id} data-showtime-id={item.id}><div className="workspace-record-head"><h2>{item.movieTitle ?? "Suất chiếu"}</h2><span className={`booking-status workspace-showtime-status status-${item.status}`}>{labels[item.status] ?? item.status}</span></div><p>{dateTime.format(new Date(item.startsAt))} · {item.roomName}{item.cinemaName ? ` · ${item.cinemaName}` : ""}</p><p className="muted">{item.format} · từ {money.format(item.fromPrice)} đ</p>
       {role !== "staff" && item.status === "draft" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "on_sale" } })}>Mở bán</Button>}
       {(role === "staff" || role === "manager") && <Button className={`attendees-toggle${attendeesOpen ? " is-open" : ""}`} variant="outline" type="button" aria-expanded={attendeesOpen} aria-controls={`attendees-${item.id}`} onClick={() => setSelected((current) => current === item.id ? "" : item.id)}><UsersRound size={17} aria-hidden="true" /><span>{attendeesOpen ? "Ẩn danh sách khách" : "Danh sách khán giả"}</span><ChevronDown className="attendees-chevron" size={16} aria-hidden="true" /></Button>}
       {attendeesOpen && <div className="attendees-panel" id={`attendees-${item.id}`}><Attendees showtimeId={item.id} /></div>}
@@ -451,8 +451,9 @@ function BookingRecords({ page }) {
       {!list.data.data.length ? <div className="empty-panel"><h2>Chưa có booking</h2><p>Booking trong phạm vi rạp sẽ hiển thị tại đây.</p></div> :
         <div className="workspace-records">{list.data.data.map((booking) => <article className="workspace-record" key={booking.id}>
           <div className="workspace-record-head"><h2>{booking.bookingCode}</h2><span className="booking-status">{labels[booking.status] ?? booking.status}</span></div>
+          {booking.showtime && <p>{booking.showtime.movieTitle} · {dateTime.format(new Date(booking.showtime.startsAt))} · {booking.showtime.roomName} · {booking.showtime.cinemaName}</p>}
           <p>{booking.seatIds.length} ghế · {money.format(booking.total)} đ</p>
-          <p className="muted">Mã suất chiếu: {booking.showtimeId} · {dateTime.format(new Date(booking.createdAt))}</p>
+          <p className="muted">Đặt lúc {dateTime.format(new Date(booking.createdAt))}</p>
           <Button variant="outline" aria-expanded={selectedId === booking.id} onClick={() => setSelectedId(selectedId === booking.id ? null : booking.id)}>
             {selectedId === booking.id ? "Đóng chi tiết" : "Xem chi tiết"}
           </Button>

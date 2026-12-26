@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -11,6 +11,7 @@ const schema = z.object({
 });
 
 export function Component() {
+  const location = useLocation();
   const [serverError, setServerError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema) });
@@ -37,7 +38,7 @@ export function Component() {
         <div className="auth-form form-success" role="status">
           <h2>Kiểm tra hộp thư</h2>
           <p>Nếu địa chỉ có thể đăng ký, email xác thực sẽ được gửi đến bạn.</p>
-          <Link to="/auth/login">Quay lại đăng nhập</Link>
+          <Link to="/auth/login" state={{ from: location.state?.from }}>Quay lại đăng nhập</Link>
         </div>
       ) : (
         <form className="auth-form" onSubmit={handleSubmit(submit)} noValidate>
@@ -50,7 +51,7 @@ export function Component() {
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Đang gửi…" : "Gửi email xác thực"}
           </Button>
-          <p className="auth-links">Đã có tài khoản? <Link to="/auth/login">Đăng nhập</Link></p>
+          <p className="auth-links">Đã có tài khoản? <Link to="/auth/login" state={{ from: location.state?.from }}>Đăng nhập</Link></p>
         </form>
       )}
     </section>

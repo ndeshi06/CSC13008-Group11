@@ -712,7 +712,6 @@ select:not([multiple]) {
 .movie-detail-card,
 .movie-detail-hero,
 .movie-detail-schedule,
-.movie-rating-card,
 .detail-card,
 .detail-showtimes-card,
 .showtime-card,
@@ -1202,9 +1201,101 @@ select:not([multiple]) {
 }
 
 .workspace-label {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #e5e5e5 !important;
+  color: #b3b3b3 !important;
+}
+
+/* Header khu vận hành: tên trang bên trái, tài khoản bên phải */
+.workspace-header {
+  border-bottom: 2px solid #e50914;
+}
+
+.workspace-header .header-inner {
+  max-width: 1440px;
+  gap: 24px;
+}
+
+.workspace-header-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding-left: 24px;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.workspace-header-area strong {
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.workspace-header-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #e50914;
+  color: #ffffff;
+}
+
+.workspace-header-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 260px;
+  line-height: 1.35;
+}
+
+.workspace-header-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-header-role {
+  color: #b3b3b3;
+  font-size: 12px;
+}
+
+@media (min-width: 768px) {
+  /* Tên và vai trò đã có trên header */
+  .workspace .aside-note {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .workspace-header .header-inner {
+    gap: 14px;
+  }
+
+  .workspace-header-area {
+    gap: 10px;
+    padding-left: 14px;
+  }
+
+  .workspace-header-area strong {
+    font-size: 15px;
+  }
+
+  .workspace-header-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .workspace-header-user {
+    display: none;
+  }
 }
 
 .aside-note {
@@ -1480,7 +1571,6 @@ h1, h2, h3, h4,
 .momo-row-head h3,
 .momo-row-head h3 a,
 .detail-cinema-head h3,
-.detail-rating-title,
 .booking-history-card h2,
 .booking-history-card h3,
 .ticket-card h2,
@@ -1502,7 +1592,6 @@ h1, h2, h3, h4,
 .movie-detail-layout,
 .detail-card,
 .detail-showtimes-card,
-.detail-rating-card,
 .filter-bar,
 .empty-panel,
 .art-ticket,
@@ -1521,8 +1610,6 @@ h1, h2, h3, h4,
 .movie-age-note,
 .momo-row-meta,
 .detail-cinema-head p,
-.detail-rating-note,
-.detail-rating-bar-row span,
 .muted {
   color: #b3b3b3 !important;
 }
@@ -1550,24 +1637,6 @@ h1, h2, h3, h4,
   background: rgba(229, 9, 20, 0.16) !important;
   border-color: rgba(229, 9, 20, 0.32) !important;
   color: #e50914 !important;
-}
-
-.detail-rating-badge {
-  background: rgba(245, 197, 24, 0.16) !important;
-  border-color: rgba(245, 197, 24, 0.35) !important;
-  color: #fde047 !important;
-}
-
-.detail-rating-score strong {
-  color: #ffffff !important;
-}
-
-.detail-rating-score span {
-  color: #999999 !important;
-}
-
-.detail-rating-track {
-  background: #2a2a2a !important;
 }
 
 /* Interactive Showtime Slot Pills on Home & Movie Detail (Fixes Screenshot 1) */

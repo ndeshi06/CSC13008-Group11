@@ -566,7 +566,6 @@ footer {
   color: var(--color-muted-fg);
 }
 .workspace-label {
-  flex: 1;
   font-size: 14px;
   color: var(--color-muted-fg);
 }
@@ -5311,99 +5310,6 @@ footer {
   font-size: 15px;
   line-height: 1.7;
   color: var(--color-text-secondary);
-}
-
-/* Rating Placeholder Card (Screenshot 1 structure, honest empty state) */
-.detail-rating-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.detail-rating-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--color-text);
-}
-.detail-rating-star {
-  color: #f59e0b;
-  fill: #f59e0b;
-}
-.detail-rating-badge {
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--color-info-bg);
-  color: var(--color-info-fg);
-  border: 1px solid var(--color-border-strong);
-}
-.detail-rating-body {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 8px 0;
-}
-.detail-rating-score {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.detail-rating-score strong {
-  font-size: 32px;
-  font-weight: 800;
-  color: var(--color-text);
-  line-height: 1;
-}
-.detail-rating-score span {
-  font-size: 14px;
-  color: var(--color-text-muted);
-  font-weight: 600;
-}
-.detail-rating-bars {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.detail-rating-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-.detail-rating-bar-row span {
-  width: 28px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.detail-rating-track {
-  flex: 1;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--color-surface-muted);
-}
-.detail-rating-empty-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
-  border: 1px solid var(--color-border);
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-}
-.detail-rating-empty-note svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--color-primary);
 }
 
 /* Inline Cinema Showtimes inside Movie Detail (Screenshot 2 style) */

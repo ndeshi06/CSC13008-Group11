@@ -49,6 +49,22 @@ function bookingDto(row) {
   };
 }
 
+function bookingShowtimeDto(row) {
+  return {
+    id: row.showtime_id,
+    movieId: row.movie_id,
+    movieTitle: row.movie_title,
+    cinemaId: row.cinema_id,
+    cinemaName: row.cinema_name,
+    city: row.city,
+    roomId: row.room_id,
+    roomName: row.room_name,
+    startsAt: row.starts_at.toISOString(),
+    endsAt: row.ends_at.toISOString(),
+    format: row.format,
+  };
+}
+
 function bookingQuery(db, user, cinemaId) {
   const query = db('bookings as b')
     .join('showtimes as st', 'st.id', 'b.showtime_id')
@@ -132,16 +148,20 @@ export function registerOperationsRoutes(api, {
     const total = await query.clone().countDistinct({ total: 'b.id' }).first();
     const rows = await query.clone().leftJoin('booking_seats as bs', 'bs.booking_id', 'b.id')
       .leftJoin('tickets as t', 't.booking_id', 'b.id')
-      .groupBy('b.id', 'st.starts_at')
+      .join('movies as m', 'm.id', 'st.movie_id')
+      .join('cinemas as c', 'c.id', 'r.cinema_id')
+      .groupBy('b.id', 'st.id', 'r.id', 'm.id', 'c.id')
       .orderBy('b.created_at', 'desc').orderBy('b.id')
       .limit(page.pageSize).offset((page.page - 1) * page.pageSize)
       .select(
         'b.id', 'b.booking_code', 'b.showtime_id', 'b.status', 'b.total_amount',
-        'b.currency', 'b.expires_at', 'b.created_at', 'st.starts_at',
+        'b.currency', 'b.expires_at', 'b.created_at', 'st.starts_at', 'st.ends_at', 'st.format',
+        'm.id as movie_id', 'm.title as movie_title', 'c.id as cinema_id', 'c.name as cinema_name',
+        'c.city', 'r.id as room_id', 'r.name as room_name',
         db.raw("coalesce(json_agg(distinct bs.seat_id) filter (where bs.seat_id is not null), '[]') as seat_ids"),
         db.raw('bool_or(t.checked_in_at is not null) as has_checkin'),
       );
-    return res.json({ data: rows.map(bookingDto), pagination: { ...page, total: Number(total.total) } });
+    return res.json({ data: rows.map((row) => ({ ...bookingDto(row), showtime: bookingShowtimeDto(row) })), pagination: { ...page, total: Number(total.total) } });
   });
   managementBookings.get('/:bookingId', async (req, res) => {
     if (!isUuid(req.params.bookingId)) return fail(res, 400, 'BAD_REQUEST', 'bookingId must be a UUID.');

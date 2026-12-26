@@ -289,7 +289,7 @@ test.describe("Real Core API + PostgreSQL Integration E2E (no business API mocks
       }),
     ).toBeVisible();
 
-    await expect(page.getByText(/175\.000/)).toBeVisible();
+    await expect(page.locator(".seat-total-price")).toContainText("175.000");
 
     await expect(
       page.getByLabel(/Thời gian giữ ghế còn lại/i),

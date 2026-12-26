@@ -7,9 +7,7 @@ import {
   CalendarDays,
   Clock,
   MapPin,
-  MessageSquare,
   RotateCcw,
-  Star,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { MoviePosterArt } from "../components/movies/movie-poster";
@@ -29,8 +27,6 @@ import {
   formatVnd,
   getVietnamDateKey,
 } from "../lib/showtime-format";
-
-const RATING_BUCKETS = ["9-10", "7-8", "5-6", "3-4", "1-2"];
 
 export function Component() {
   const { movieId = "" } = useParams();
@@ -449,42 +445,6 @@ export function Component() {
           )}
         </section>
       )}
-
-      {/* Audience Rating Card (below Showtimes) */}
-      <section className="detail-card detail-rating-card" aria-labelledby="movie-rating-heading">
-        <div className="detail-rating-header">
-          <h2 id="movie-rating-heading" className="detail-rating-title">
-            <Star size={18} aria-hidden="true" className="detail-rating-star" />
-            Đánh giá khán giả
-          </h2>
-          <span className="detail-rating-badge">Sắp ra mắt</span>
-        </div>
-
-        <div className="detail-rating-body">
-          <div className="detail-rating-score">
-            <Star size={24} aria-hidden="true" className="detail-rating-star" />
-            <strong>--</strong>
-            <span>/10</span>
-          </div>
-
-          <div className="detail-rating-bars" aria-hidden="true">
-            {RATING_BUCKETS.map((label) => (
-              <div key={label} className="detail-rating-bar-row">
-                <span>{label}</span>
-                <div className="detail-rating-track" />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <p className="detail-rating-empty-note">
-          <MessageSquare size={15} aria-hidden="true" />
-          <span>
-            Tính năng đánh giá khán giả đang phát triển — điểm xếp hạng và bình luận sẽ hiển thị
-            khi hệ thống mở API đánh giá.
-          </span>
-        </p>
-      </section>
     </div>
   );
 }

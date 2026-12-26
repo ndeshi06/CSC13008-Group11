@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -9,6 +9,7 @@ import { ApiError, requestPasswordReset } from "../../lib/api";
 const schema = z.object({ email: z.string().trim().email("Nhập địa chỉ email hợp lệ.").max(254) });
 
 export function Component() {
+  const location = useLocation();
   const [message, setMessage] = useState("");
   const [serverError, setServerError] = useState("");
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema) });
@@ -40,7 +41,7 @@ export function Component() {
           {errors.email && <p className="form-error" id="forgot-email-error">{errors.email.message}</p>}
         </div>
         <Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Đang gửi…" : "Gửi hướng dẫn"}</Button>
-        <p className="auth-links"><Link to="/auth/login">Quay lại đăng nhập</Link></p>
+        <p className="auth-links"><Link to="/auth/login" state={{ from: location.state?.from }}>Quay lại đăng nhập</Link></p>
       </form>
     </section>
   );
