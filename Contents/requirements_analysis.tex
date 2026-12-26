@@ -68,3 +68,295 @@ Sơ đồ~\ref{fig:use-case-overview} thể hiện các nghiệp vụ chính và
 	\caption{Sơ đồ Use Case tổng quan}
 	\label{fig:use-case-overview}
 \end{figure}
+
+\section{Đặc tả Use Case}
+
+Các Use Case được chia thành bảy nhóm chức năng. Mỗi nhóm trình bày tác nhân, điều kiện và các luồng sự kiện nhằm làm rõ cách người dùng tương tác với hệ thống.
+
+\subsection{Nhóm 1 -- Xem phim và suất chiếu}
+
+\textbf{Tác nhân:} Guest. Customer kế thừa các chức năng của Guest.
+
+\textbf{Các Use Case thành phần:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Xem danh sách phim:} Hiển thị các phim hiện có trên hệ thống.
+    \item \textbf{Xem chi tiết phim:} Hiển thị thông tin chi tiết của phim.
+    \item \textbf{Tìm kiếm và lọc phim:} Tìm phim theo từ khóa hoặc tiêu chí lọc.
+    \item \textbf{Chọn rạp và ngày chiếu:} Cho phép chọn rạp và ngày xem phim.
+    \item \textbf{Xem danh sách suất chiếu:} Hiển thị các suất chiếu tương ứng với lựa chọn của người dùng.
+\end{itemize}
+
+\textbf{Luồng chính:}
+\begin{enumerate}
+    \item Guest, Customer truy cập chức năng xem phim.
+    \item Hệ thống hiển thị danh sách phim hiện có.
+    \item Guest, Customer tìm kiếm, lọc và chọn phim để xem chi tiết.
+    \item Guest, Customer chọn rạp và ngày chiếu mong muốn.
+    \item Hệ thống truy vấn và hiển thị danh sách suất chiếu phù hợp.
+\end{enumerate}
+
+\textbf{Luồng ngoại lệ:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Không có phim hoặc suất chiếu phù hợp, hệ thống hiển thị thông báo tương ứng.
+    \item Không thể tải dữ liệu, hệ thống thông báo lỗi và cho phép người dùng thử lại.
+\end{itemize}
+
+\textbf{Hậu điều kiện:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Thông tin phim và suất chiếu phù hợp được hiển thị để người dùng tham khảo và lựa chọn.
+\end{itemize}
+
+\subsection{Nhóm 2 -- Chọn ghế và đặt vé}
+
+\textbf{Tác nhân:} Guest. Customer kế thừa các chức năng của Guest.
+
+\textbf{Các Use Case thành phần:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Đặt vé:} Khởi tạo quy trình đặt vé cho suất chiếu đã chọn.
+    \item \textbf{Chọn suất chiếu:} Xác định suất chiếu cần đặt vé.
+    \item \textbf{Xem sơ đồ ghế:} Hiển thị sơ đồ và trạng thái ghế.
+    \item \textbf{Chọn ghế:} Chọn vị trí ghế muốn đặt.
+    \item \textbf{Giữ ghế:} Tạm giữ các ghế đã chọn trong thời hạn quy định.
+    \item \textbf{Nhập thông tin liên hệ:} Cung cấp thông tin liên hệ.
+    \item \textbf{Chọn combo bắp nước:} Chọn combo đi kèm nếu cần.
+    \item \textbf{Kiểm tra và xác nhận đơn:} Kiểm tra thông tin trước khi xác nhận đơn đặt vé.
+\end{itemize}
+
+\textbf{Tiền điều kiện:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Người dùng truy cập được hệ thống và có thể lựa chọn suất chiếu còn khả dụng.
+\end{itemize}
+
+\textbf{Luồng chính:}
+\begin{enumerate}
+    \item Người dùng bắt đầu chức năng đặt vé và chọn suất chiếu.
+    \item Hệ thống hiển thị sơ đồ ghế cùng trạng thái của từng ghế.
+    \item Người dùng chọn các ghế mong muốn.
+    \item Hệ thống kiểm tra tình trạng ghế và thực hiện giữ ghế trong thời hạn quy định.
+    \item Người dùng nhập thông tin liên hệ và chọn combo bắp nước nếu có.
+    \item Hệ thống kiểm tra thông tin và hiển thị chi tiết đơn đặt vé.
+    \item Người dùng kiểm tra và xác nhận đơn.
+    \item Hệ thống tạo đơn đặt vé và chuyển sang bước thanh toán.
+\end{enumerate}
+
+\textbf{Luồng ngoại lệ:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Nếu thời gian giữ ghế hết hạn trước khi xác nhận đơn, hệ thống giải phóng ghế và yêu cầu người dùng thực hiện lại thao tác chọn ghế.
+    \item Nếu thông tin đơn không hợp lệ, hệ thống thông báo lỗi và không tạo đơn đặt vé.
+\end{itemize}
+
+\textbf{Hậu điều kiện:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Đơn đặt vé được tạo thành công với trạng thái chờ thanh toán.
+\end{itemize}
+
+\textbf{Quan hệ giữa các Use Case:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Thao tác đặt vé bao gồm các thao tác chính: Chọn suất chiếu, xem sơ đồ ghế, chọn ghế, giữ ghế, nhập thông tin, kiểm tra và xác nhận đơn.
+    \item Ngoài ra việc chọn bắp nước là tùy chọn không bắt buộc.
+\end{itemize}
+
+\subsection{Nhóm 3 -- Thanh toán và nhận vé}
+
+\textbf{Tác nhân:} Guest. Customer kế thừa các chức năng của Guest.
+
+\textbf{Các Use Case thành phần:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Thanh toán đơn hàng:} Thực hiện thanh toán cho đơn đặt vé.
+    \item \textbf{Tạo phiên thanh toán SePay:} Khởi tạo phiên giao dịch thông qua SePay.
+    \item \textbf{Xác minh kết quả thanh toán:} Kiểm tra tính hợp lệ của giao dịch.
+    \item \textbf{Hủy phiên thanh toán:} Hủy thanh toán khi khách hủy.
+    \item \textbf{Phát hành vé điện tử:} Tạo vé sau khi thanh toán thành công.
+    \item \textbf{Hiển thị mã QR và mã đặt chỗ:} Cung cấp thông tin vé.
+\end{itemize}
+
+\textbf{Tiền điều kiện:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Người dùng đã có đơn đặt vé hợp lệ ở trạng thái chờ thanh toán.
+\end{itemize}
+
+\textbf{Luồng chính:}
+\begin{enumerate}
+    \item Người dùng chọn chức năng thanh toán đơn hàng.
+    \item Hệ thống tạo phiên thanh toán thông qua SePay.
+    \item Người dùng thực hiện giao dịch theo hướng dẫn của SePay.
+    \item SePay gửi kết quả giao dịch và hệ thống tiến hành xác minh.
+    \item Nếu giao dịch hợp lệ và thành công, hệ thống cập nhật trạng thái, phát hành vé điện tử và hiện thị thông tin vé.
+\end{enumerate}
+
+\textbf{Luồng thay thế:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Người dùng có thể chủ động hủy phiên thanh toán.
+\end{itemize}
+
+\textbf{Luồng ngoại lệ:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Nếu giao dịch thất bại, kết quả xác minh không hợp lệ hoặc phiên thanh toán hết hạn, hệ thống không xác nhận thanh toán và không phát hành vé.
+\end{itemize}
+
+\textbf{Hậu điều kiện:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Khi thanh toán thành công, đơn đặt vé được xác nhận và vé điện tử được phát hành.
+    \item Khi thanh toán thất bại hoặc bị hủy, vé điện tử không được phát hành.
+\end{itemize}
+
+\textbf{Quan hệ giữa các Use Case:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Thanh toán bao gồm: Tạo phiên thanh toán, xác minh kết quả.
+    \item Nếu thanh toán thành công, hệ thống sẽ phát hành vé điện tử, hiển thị mã QR và mã đặt chỗ.
+    \item Nếu người dùng hủy phiên thanh toán, hệ thống sẽ không phát hành vé điện tử.
+
+\end{itemize}
+
+\subsection{Nhóm 4 -- Tra cứu vé}
+
+\textbf{Tác nhân:} Guest và Customer.
+
+\textbf{Các Use Case thành phần:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Tra cứu vé bằng mã đặt chỗ:} Tra cứu vé thông qua mã đặt chỗ.
+    \item \textbf{Xem lịch sử đặt vé:} Hiển thị danh sách các vé đã đặt của Customer.
+    \item \textbf{Xem chi tiết vé đã đặt:} Hiển thị thông tin chi tiết của vé.
+\end{itemize}
+
+\textbf{Tiền điều kiện:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Khi Guest đặt vé thành công, có thể tra cứu vé thông qua mã đặt chỗ. Khi Customer đăng nhập, có thể tra cứu vé thông qua mã đặt chỗ hoặc xem lịch sử đặt vé.
+\end{itemize}
+
+\textbf{Luồng chính:}
+\begin{enumerate}
+    \item Người dùng truy cập chức năng tra cứu vé, nhập mã đặt chỗ hoặc chọn chức năng xem lịch sử đặt vé(Customer).
+    \item Hệ thống hiển thị kết quả tra cứu hoặc danh sách vé đã đặt.
+\end{enumerate}
+
+\textbf{Quan hệ giữa các Use Case:} Có thể xem chi tiết vé từ danh sách vé đã đặt.
+
+\subsection{Nhóm 5 -- Vận hành tại rạp}
+
+\textbf{Tác nhân:} Staff.
+
+\textbf{Các Use Case thành phần:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Xem danh sách khán giả:} Hiển thị danh sách khán giả.
+    \item \textbf{Soát vé:} Thực hiện quy trình kiểm tra vé tại rạp.
+    \item \textbf{Quét mã QR:} Đọc mã QR trên vé để tra cứu thông tin.
+    \item \textbf{Kiểm tra trạng thái vé:} Xác minh trạng thái, tính hợp lệ của vé.
+    \item \textbf{Xác nhận check-in:} Ghi nhận khách đã sử dụng vé hợp lệ.
+\end{itemize}
+
+\textbf{Luồng chính:}
+\begin{enumerate}
+    \item Staff truy cập chức năng vận hành tại rạp, xem danh sách khán giả hoặc bắt đầu quy trình soát vé bằng cách quét mã QR trên vé.
+    \item Hệ thống tra cứu và kiểm tra trạng thái, tính hợp lệ của vé. Nếu vé hợp lệ và chưa được sử dụng, Staff xác nhận check-in.
+\end{enumerate}
+
+\textbf{Luồng ngoại lệ:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Mã QR không hợp lệ, hệ thống thông báo và từ chối check-in.
+    \item Vé đã được sử dụng trước đó, hệ thống thông báo trạng thái và không cho phép check-in lần nữa.
+\end{itemize}
+
+\textbf{Quan hệ giữa các Use Case:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item Soát vé bao gồm: Quét mã QR và kiểm tra trạng thái vé.
+    \item Nếu vé hợp lệ và chưa được sử dụng, Staff xác nhận check-in.
+\end{itemize}
+
+\subsection{Nhóm 6 -- Quản lý cụm rạp}
+
+\textbf{Tác nhân:} Manager được phân công quản lý cụm rạp.
+
+\textbf{Các Use Case thành phần:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Theo dõi đặt chỗ:} Theo dõi tình hình đặt chỗ trong cụm rạp.
+    \item \textbf{Xem báo cáo doanh thu cụm rạp:} Theo dõi báo cáo doanh thu.
+    \item \textbf{Quản lý suất chiếu:} Quản lý lịch và thông tin suất chiếu.
+\end{itemize}
+
+\textbf{Luồng chính:}
+\begin{enumerate}
+    \item Manager truy cập khu vực quản lý cụm rạp.
+    \item Hệ thống xác định phạm vi quản lý và hiển thị dữ liệu tương ứng.
+    \item Manager chọn các chức năng tương ứng.
+    \item Hệ thống truy vấn dữ liệu hoặc hiển thị giao diện quản lý.
+\end{enumerate}
+
+\subsection{Nhóm 7 -- Quản trị hệ thống}
+
+\textbf{Tác nhân:} Admin.
+
+\textbf{Các Use Case thành phần:}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Quản lý suất chiếu toàn hệ thống:} Quản lý thông tin suất chiếu trên toàn hệ thống.
+    \item \textbf{Quản lý tài khoản và phân quyền:} Quản lý tài khoản và quyền truy cập.
+    \item \textbf{Xem báo cáo doanh thu toàn hệ thống:} Theo dõi báo cáo doanh thu trên toàn hệ thống.
+    \item \textbf{Quản lý cụm rạp:} Quản lý thông tin các cụm rạp.
+    \item \textbf{Quản lý phòng chiếu và sơ đồ ghế:} Quản lý phòng chiếu và cấu hình sơ đồ ghế.
+    \item \textbf{Quản lý phim và thể loại:} Quản lý dữ liệu phim và thể loại phim.
+    \item \textbf{Quản lý bảng giá vé:} Quản lý thông tin giá vé.
+    \item \textbf{Quản lý combo bắp nước:} Quản lý thông tin các combo.
+\end{itemize}
+
+\textbf{Luồng chính:}
+\begin{enumerate}
+    \item Admin truy cập khu vực quản trị hệ thống và chọn chức năng cần thực hiện.
+    \item Hệ thống hiển thị dữ liệu tương ứng với chức năng được chọn.
+\end{enumerate}
+
+\section{User Story}
+
+Các User Story được xây dựng theo từng nhóm người dùng, thể hiện nhu cầu tổng quát và mục tiêu khi sử dụng hệ thống. Mỗi User Story bao gồm vai trò người dùng, nhu cầu và các tiêu chí chấp nhận tương ứng.
+
+\subsection{Guest và Customer}
+
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Sử dụng dịch vụ đặt vé trực tuyến:} Là một người dùng, tôi muốn tìm kiếm phim, xem suất chiếu, lựa chọn ghế, đặt vé, thanh toán và tra cứu thông tin vé để thuận tiện trong quá trình mua và sử dụng vé xem phim.
+
+    \textit{Tiêu chí chấp nhận:}
+    \begin{itemize}
+        \item Người dùng có thể tìm kiếm phim, xem thông tin phim và các suất chiếu tương ứng.
+        \item Người dùng có thể lựa chọn ghế, thực hiện giữ ghế, xác nhận đơn đặt vé và lựa chọn combo bắp nước trong quá trình đặt vé.
+        \item Hệ thống hỗ trợ thanh toán qua SePay và chỉ phát hành vé điện tử khi thanh toán thành công.
+        \item Người dùng có thể tra cứu vé bằng mã đặt chỗ; Customer có thể xem lịch sử và chi tiết các vé đã đặt.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Staff}
+
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Vận hành và soát vé tại rạp:} Là Staff, tôi muốn theo dõi danh sách khán giả, soát vé vàkiểm tra thông tin vé và xác nhận check-in để kiểm soát việc sử dụng vé tại rạp.
+
+    \textit{Tiêu chí chấp nhận:}
+    \begin{itemize}
+        \item Staff có thể xem danh sách khán giả theo suất chiếu.
+        \item Staff có thể quét mã QR trên vé để tra cứu thông tin, kiểm tra trạng thái vé và xác nhận check-in.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Manager}
+
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{ Quản lý hoạt động cụm rạp:} Là Manager được phân công, tôi muốn theo dõi tình hình đặt chỗ, doanh thu và quản lý suất chiếu để điều phối hoạt động của cụm rạp phụ trách.
+
+    \textit{Tiêu chí chấp nhận:}
+    \begin{itemize}
+        \item Manager có thể theo dõi tình hình đặt chỗ và xem báo cáo doanh thu trong phạm vi cụm rạp được phân công.
+        \item Manager có thể quản lý thông tin và lịch suất chiếu thuộc phạm vi phụ trách.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Admin}
+
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Quản trị hệ thống:} Là Admin, tôi muốn quản lý cấu trúc cụm rạp, phim, suất chiếu, giá vé, combo bắp nước, tài khoản và phân quyền, đồng thời theo dõi doanh thu để quản trị toàn bộ hệ thống.
+
+    \textit{Tiêu chí chấp nhận:}
+    \begin{itemize}
+        \item Admin có thể quản lý cụm rạp, phòng chiếu và sơ đồ ghế.
+        \item Admin có thể quản lý phim, thể loại, suất chiếu, bảng giá vé và combo bắp nước.
+        \item Admin có thể quản lý tài khoản và phân quyền người dùng.
+        \item Admin có thể xem báo cáo doanh thu trên phạm vi toàn hệ thống.
+        \item Hệ thống kiểm tra dữ liệu và áp dụng quyền truy cập tương ứng khi thực hiện các thao tác quản trị.
+    \end{itemize}
+\end{itemize}
