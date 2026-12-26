@@ -24,17 +24,12 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { apiGet, apiMutation, generateIdempotencyKey } from "../../lib/api";
+import { PERIOD_OPTIONS, getHoChiMinhDateStr } from "../../lib/workspace-period";
 import { useAuth } from "../../state/auth-context";
 
 const money = new Intl.NumberFormat("vi-VN");
 const CHECKIN_EARLY_MS = 30 * 60_000;
 const CHECKIN_LATE_MS = 15 * 60_000;
-
-const PERIOD_OPTIONS = [
-  { key: "today", label: "Hôm nay", days: 1 },
-  { key: "7d", label: "7 ngày qua", days: 7 },
-  { key: "30d", label: "30 ngày qua", days: 30 },
-];
 
 const SHOWTIME_STATUS_LABELS = {
   draft: "Nháp",
@@ -61,11 +56,6 @@ const ROLE_META = [
 
 function privateScope(user) {
   return [user?.id ?? "unknown", user?.role ?? "guest", user?.cinemaId ?? "all"];
-}
-
-function getHoChiMinhDateStr(baseMs, offsetDays = 0) {
-  const date = new Date(baseMs + offsetDays * 86_400_000);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(date);
 }
 
 function formatDateRangeLabel(from, to) {
@@ -111,7 +101,7 @@ function isWithinCheckInWindow(showtime, nowMs) {
   return nowMs >= startsAtMs - CHECKIN_EARLY_MS && nowMs <= startsAtMs + CHECKIN_LATE_MS;
 }
 
-function PeriodSwitcher({ value, onChange, from, to }) {
+export function PeriodSwitcher({ value, onChange, from, to }) {
   return (
     <div className="overview-period-wrap">
       <span className="overview-period-range">{formatDateRangeLabel(from, to)}</span>

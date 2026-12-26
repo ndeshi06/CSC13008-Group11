@@ -305,3 +305,74 @@ test("staff overview combines shift metrics, active showtimes, and QR check-in",
   await expect(page.getByText("Check-in thành công · ghế C5")).toBeVisible();
   await expect(page.getByText("Vừa check-in trong phiên")).toBeVisible();
 });
+
+test("reports page supports Today, 7d, 30d quick presets and cinema/movie filters", async ({ page }) => {
+  const user = buildUser("admin");
+  const reportQueries = [];
+
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+
+    if (url.pathname === "/api/v1/auth/refresh") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ accessToken: "admin-token", expiresIn: 900, user }),
+      });
+    }
+    if (url.pathname === "/api/v1/me") {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(user) });
+    }
+    if (url.pathname === "/api/v1/admin/cinemas") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [{ id: CINEMA_Q1_ID, name: "Cinema Quận 1", isActive: true }],
+          pagination: { page: 1, pageSize: 100, total: 1 },
+        }),
+      });
+    }
+    if (url.pathname === "/api/v1/movies") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [{ id: MOVIE_1_ID, title: "Chuyến tàu đêm" }],
+          pagination: { page: 1, pageSize: 100, total: 1 },
+        }),
+      });
+    }
+    if (url.pathname === "/api/v1/reports/summary") {
+      reportQueries.push(Object.fromEntries(url.searchParams.entries()));
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ revenue: 18900000, ticketsSold: 154, occupancyRate: 0.612 }),
+      });
+    }
+
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], pagination: { page: 1, pageSize: 20, total: 0 } }),
+    });
+  });
+
+  await page.goto("/admin/reports");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Báo cáo", exact: true })).toBeVisible();
+  await expect(page.getByText("18.900.000 đ")).toBeVisible();
+  await expect(page.getByRole("button", { name: "7 ngày qua" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "30 ngày qua" }).click();
+  await expect(page.getByRole("button", { name: "30 ngày qua" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Hôm nay" }).click();
+  await expect(page.getByRole("button", { name: "Hôm nay" })).toHaveAttribute("aria-pressed", "true");
+  expect(reportQueries.at(-1)?.from).toBe(reportQueries.at(-1)?.to);
+
+  await page.getByLabel("Cụm rạp").selectOption(CINEMA_Q1_ID);
+  await expect.poll(() => reportQueries.at(-1)?.cinemaId).toBe(CINEMA_Q1_ID);
+});
+
