@@ -1,0 +1,1837 @@
+/* ============================================================================
+ * CINEMA × NETFLIX DARK CINEMATIC THEME & ANIMATION LAYER
+ * Unified obsidian & crimson palette across Customer, Auth, Account,
+ * Booking, and Admin / Manager / Staff workspaces.
+ * ========================================================================== */
+
+:root {
+  --color-bg: #141414;
+  --color-surface: #181818;
+  --color-surface-subtle: #1f1f1f;
+  --color-surface-muted: #262626;
+  --color-surface-tint: rgba(229, 9, 20, 0.14);
+
+  --color-primary: #e50914;
+  --color-primary-hover: #f40612;
+  --color-primary-active: #b20710;
+  --color-primary-soft: rgba(229, 9, 20, 0.16);
+  --color-accent: #f5c518;
+  --color-accent-soft: rgba(245, 197, 24, 0.16);
+
+  --color-text: #ffffff;
+  --color-text-secondary: #d2d2d2;
+  --color-text-muted: #999999;
+
+  --color-border: rgba(255, 255, 255, 0.12);
+  --color-border-strong: rgba(255, 255, 255, 0.24);
+
+  /* Semantic dark-mode status colors (WCAG AA) */
+  --color-info-bg: rgba(59, 130, 246, 0.18);
+  --color-info-fg: #93c5fd;
+  --color-warning-bg: rgba(245, 197, 24, 0.16);
+  --color-warning-fg: #fde047;
+  --color-success-bg: rgba(70, 211, 105, 0.16);
+  --color-success-fg: #46d369;
+  --color-danger-bg: rgba(229, 9, 20, 0.18);
+  --color-danger-fg: #ff6b73;
+  --color-danger-border: rgba(229, 9, 20, 0.45);
+  --color-muted-bg: rgba(255, 255, 255, 0.08);
+  --color-muted-fg: #b3b3b3;
+
+  --shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 14px 32px rgba(0, 0, 0, 0.68);
+  --shadow-lg: 0 24px 54px rgba(0, 0, 0, 0.82);
+  --shadow-crimson: 0 10px 28px rgba(229, 9, 20, 0.34);
+
+  --focus-ring: 0 0 0 3px rgba(229, 9, 20, 0.45);
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+
+  color-scheme: dark;
+  accent-color: #e50914;
+  scrollbar-color: #3a3a3a #141414;
+  background: #141414;
+  color: #ffffff;
+}
+
+/* Keyframes */
+@keyframes netflixFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes netflixBackdropDrift {
+  0% {
+    transform: scale(1.06) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.13) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes netflixDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes netflixPulseDot {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(70, 211, 105, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(70, 211, 105, 0);
+  }
+}
+
+body {
+  background: #141414;
+  color: #ffffff;
+}
+
+::selection {
+  background: rgba(229, 9, 20, 0.4);
+  color: #ffffff;
+}
+
+main#main {
+  animation: netflixFadeUp 340ms var(--ease-ui) both;
+}
+
+/* ============================================================================
+ * 1. STICKY NETFLIX HEADER, WORDMARK & DROPDOWNS
+ * ========================================================================== */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(20, 20, 20, 0.72) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  transition: background-color 260ms var(--ease-ui), border-color 260ms var(--ease-ui), box-shadow 260ms var(--ease-ui);
+}
+
+.site-header.is-scrolled {
+  background: rgba(20, 20, 20, 0.97);
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+}
+
+.brand {
+  color: #e50914 !important;
+  font-family: "Bebas Neue", "Inter", system-ui, sans-serif;
+  font-size: 1.75rem;
+  letter-spacing: 0.09em;
+  gap: 8px;
+  text-shadow: 0 2px 14px rgba(229, 9, 20, 0.35);
+  transition: transform 200ms var(--ease-ui), filter 200ms var(--ease-ui);
+}
+
+.brand:hover {
+  transform: scale(1.03);
+  filter: brightness(1.08);
+}
+
+.brand svg {
+  color: #e50914;
+}
+
+.brand-dot {
+  color: #ffffff !important;
+}
+
+.site-header nav > a,
+.site-header .nav-dropdown-trigger {
+  color: #e5e5e5 !important;
+  font-weight: 500;
+  transition: color 180ms var(--ease-ui), background-color 180ms var(--ease-ui);
+}
+
+.site-header nav > a:hover,
+.site-header .nav-dropdown-trigger:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.site-header nav > a.active,
+.site-header .nav-dropdown-trigger.is-active {
+  color: #ffffff !important;
+  font-weight: 700;
+  background: rgba(229, 9, 20, 0.16) !important;
+  box-shadow: inset 0 -2px 0 #e50914;
+}
+
+.nav-dropdown-panel,
+.account-menu-dropdown {
+  background: rgba(20, 20, 20, 0.97) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85) !important;
+  backdrop-filter: blur(16px);
+  animation: netflixDropdownIn 180ms var(--ease-ui) both;
+}
+
+.nav-dropdown-label,
+.account-menu-header-email {
+  color: #999999 !important;
+}
+
+.account-menu-header-name {
+  color: #ffffff !important;
+}
+
+.nav-dropdown-item,
+.account-menu-item {
+  color: #e5e5e5 !important;
+}
+
+.nav-dropdown-item:hover,
+.account-menu-item:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #ffffff !important;
+}
+
+.account-menu-trigger {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.account-menu-trigger:hover {
+  background: rgba(255, 255, 255, 0.15) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+.account-menu-avatar {
+  background: linear-gradient(135deg, #e50914, #b20710) !important;
+  color: #ffffff !important;
+}
+
+.account-menu-divider {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.account-menu-item-danger {
+  color: #ff6b73 !important;
+}
+
+.account-menu-item-danger:hover {
+  background: rgba(229, 9, 20, 0.16) !important;
+}
+
+footer {
+  background: #0d0d0d !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+  color: #999999 !important;
+}
+
+footer p,
+footer span {
+  color: #999999 !important;
+}
+
+/* ============================================================================
+ * 2. BUTTONS, BADGES & INPUTS (NETFLIX RED & FROSTED DARK CONTROLS)
+ * ========================================================================== */
+.btn,
+button.btn,
+.cinema-button {
+  transition: transform 170ms var(--ease-ui), background-color 170ms var(--ease-ui),
+    border-color 170ms var(--ease-ui), box-shadow 170ms var(--ease-ui), color 170ms var(--ease-ui);
+}
+
+.btn-primary,
+.btn[data-variant="primary"],
+.cinema-button[data-variant="default"],
+.quick-book-submit {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgba(229, 9, 20, 0.28);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn[data-variant="primary"]:hover:not(:disabled),
+.cinema-button[data-variant="default"]:hover:not(:disabled),
+.quick-book-submit:hover:not(:disabled) {
+  background: #f40612 !important;
+  border-color: #f40612 !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(229, 9, 20, 0.42);
+}
+
+.btn-primary:active:not(:disabled),
+.btn[data-variant="primary"]:active:not(:disabled),
+.cinema-button[data-variant="default"]:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn-outline,
+.btn[data-variant="outline"],
+.cinema-button[data-variant="outline"],
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  color: #ffffff !important;
+}
+
+.btn-outline:hover:not(:disabled),
+.btn[data-variant="outline"]:hover:not(:disabled),
+.cinema-button[data-variant="outline"]:hover:not(:disabled),
+.btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.48) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+.btn-ghost,
+.cinema-button[data-variant="ghost"] {
+  background: transparent !important;
+  color: #e5e5e5 !important;
+}
+
+.btn-ghost:hover:not(:disabled),
+.cinema-button[data-variant="ghost"]:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+
+.cinema-button[data-variant="danger-outline"] {
+  background: rgba(229, 9, 20, 0.16) !important;
+  border: 1px solid rgba(229, 9, 20, 0.45) !important;
+  color: #ff8086 !important;
+}
+
+.cinema-button[data-variant="danger-outline"]:hover:not(:disabled) {
+  background: rgba(229, 9, 20, 0.28) !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+}
+
+.eyebrow {
+  color: #e50914 !important;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+}
+
+.page-heading h1,
+.page-heading h2 {
+  color: #ffffff !important;
+}
+
+.page-heading p {
+  color: #b3b3b3 !important;
+}
+
+input,
+select,
+textarea {
+  color-scheme: dark;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  background-color: #242424 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #888888 !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: #e50914 !important;
+  box-shadow: var(--focus-ring) !important;
+  outline: none !important;
+}
+
+select:not([multiple]) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  padding-right: 38px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23d2d2d2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+  background-size: 16px 16px !important;
+}
+
+/* ============================================================================
+ * 3. HOME BILLBOARD HERO & QUICK BOOKING BAR (NETFLIX CINEMATIC STAGE)
+ * ========================================================================== */
+.home-hero-bar {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: radial-gradient(circle at 18% 15%, rgba(229, 9, 20, 0.24), transparent 52%),
+    linear-gradient(135deg, #1b1b1b 0%, #101010 100%) !important;
+  padding: 34px 32px 26px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72) !important;
+}
+
+.home-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.home-hero-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  opacity: 0.34;
+  filter: blur(4px) saturate(1.15);
+  animation: netflixBackdropDrift 22s ease-in-out infinite;
+}
+
+.home-hero-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(16, 16, 16, 0.96) 0%, rgba(16, 16, 16, 0.78) 52%, rgba(16, 16, 16, 0.45) 100%),
+    linear-gradient(180deg, rgba(20, 20, 20, 0.2) 0%, rgba(20, 20, 20, 0.96) 100%);
+}
+
+.home-hero-top,
+.quick-book-bar {
+  position: relative;
+  z-index: 1;
+}
+
+.netflix-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #e5e5e5;
+}
+
+.netflix-badge-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 4px;
+  background: #e50914;
+  color: #ffffff;
+  font-family: "Bebas Neue", "Inter", sans-serif;
+  font-size: 16px;
+  letter-spacing: 0;
+  box-shadow: 0 4px 12px rgba(229, 9, 20, 0.45);
+}
+
+.home-hero-bar h1 {
+  color: #ffffff !important;
+  font-size: clamp(2rem, 3.8vw, 3.1rem) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.025em;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+}
+
+.home-hero-sub {
+  color: #d2d2d2 !important;
+  max-width: 56ch;
+}
+
+.home-hero-spotlight {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+}
+
+.home-spotlight-pill {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #46d369;
+}
+
+.home-spotlight-link {
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.home-spotlight-link:hover {
+  color: #ff6b73;
+  text-decoration: underline;
+}
+
+.movie-age-badge.is-inline {
+  position: static !important;
+  padding: 2px 7px !important;
+  font-size: 11px !important;
+}
+
+.home-shortcut-link {
+  background: rgba(109, 109, 110, 0.55) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+  backdrop-filter: blur(8px);
+  font-weight: 700;
+}
+
+.home-shortcut-link:hover {
+  background: rgba(109, 109, 110, 0.82) !important;
+  transform: translateY(-2px);
+}
+
+.home-shortcut-link.is-primary {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #141414 !important;
+}
+
+.home-shortcut-link.is-primary:hover {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #141414 !important;
+}
+
+.quick-book-bar {
+  margin-top: 22px !important;
+  padding: 16px 18px !important;
+  border-radius: 14px !important;
+  background: rgba(20, 20, 20, 0.84) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(14px);
+}
+
+.quick-book-field label {
+  color: #b3b3b3 !important;
+}
+
+/* ============================================================================
+ * 4. SECTION HEADINGS, FEATURED CAROUSEL & NETFLIX POSTER CARDS
+ * ========================================================================== */
+.cinema-heading-bar {
+  color: #ffffff !important;
+  border-left-color: #e50914 !important;
+}
+
+.cinema-heading-bar::before {
+  background: #e50914 !important;
+}
+
+.home-more-link {
+  color: #e5e5e5 !important;
+}
+
+.home-more-link:hover {
+  color: #e50914 !important;
+}
+
+.home-tabs {
+  background: #141414 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
+}
+
+.home-tab-btn {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #b3b3b3 !important;
+}
+
+.home-tab-btn:hover {
+  background: #2a2a2a !important;
+  color: #ffffff !important;
+}
+
+.home-tab-btn.is-active {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(229, 9, 20, 0.36);
+}
+
+.home-tab-count {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: inherit !important;
+}
+
+/* Featured Carousel */
+.featured-carousel-section {
+  background: linear-gradient(180deg, rgba(24, 24, 24, 0.92), rgba(18, 18, 18, 0.72)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 20px;
+  padding: 22px 20px 26px;
+}
+
+.featured-viewport::before {
+  background: linear-gradient(to right, #161616 0%, rgba(22, 22, 22, 0.75) 45%, transparent 100%) !important;
+}
+
+.featured-viewport::after {
+  background: linear-gradient(to left, #161616 0%, rgba(22, 22, 22, 0.75) 45%, transparent 100%) !important;
+}
+
+.featured-nav-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+.featured-nav-btn:hover {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  transform: scale(1.06);
+}
+
+.featured-slide-card {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.78) !important;
+  transition: transform 320ms var(--ease-ui), border-color 240ms var(--ease-ui), box-shadow 320ms var(--ease-ui);
+}
+
+.featured-slide.is-active .featured-slide-card:hover {
+  transform: translateY(-6px) scale(1.02);
+  border-color: rgba(229, 9, 20, 0.75) !important;
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(229, 9, 20, 0.45) !important;
+}
+
+.featured-center-info {
+  background: linear-gradient(180deg, #1b1b1b 0%, #141414 100%) !important;
+  color: #ffffff !important;
+}
+
+.featured-center-title {
+  color: #ffffff !important;
+}
+
+.featured-center-genres,
+.featured-center-duration {
+  color: #b3b3b3 !important;
+}
+
+.featured-book-cta {
+  background: #e50914 !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 20px rgba(229, 9, 20, 0.5) !important;
+}
+
+.featured-dot {
+  background: rgba(255, 255, 255, 0.25) !important;
+}
+
+.featured-dot.is-active {
+  background: #e50914 !important;
+}
+
+/* Netflix Hover-Zoom Movie Cards */
+.movie-card {
+  background: #181818 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52) !important;
+  transition: transform 320ms var(--ease-ui), box-shadow 320ms var(--ease-ui), border-color 220ms var(--ease-ui) !important;
+  will-change: transform;
+}
+
+.movie-card:hover {
+  transform: translateY(-7px) scale(1.035) !important;
+  border-color: rgba(229, 9, 20, 0.65) !important;
+  box-shadow: 0 26px 52px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(229, 9, 20, 0.35) !important;
+  z-index: 4;
+}
+
+.movie-poster-frame {
+  background: #111111 !important;
+  overflow: hidden;
+}
+
+.movie-poster-frame img {
+  transition: transform 460ms var(--ease-ui) !important;
+}
+
+.movie-card:hover .movie-poster-frame img {
+  transform: scale(1.08) !important;
+}
+
+.movie-card-title,
+.movie-card-title a {
+  color: #ffffff !important;
+}
+
+.movie-card-title a:hover {
+  color: #ff6b73 !important;
+}
+
+.movie-genres,
+.movie-release,
+.movie-duration {
+  color: #a3a3a3 !important;
+}
+
+.movie-status-pill.status-now_showing {
+  background: rgba(70, 211, 105, 0.16) !important;
+  color: #46d369 !important;
+  border: 1px solid rgba(70, 211, 105, 0.35);
+}
+
+.movie-status-pill.status-coming_soon {
+  background: rgba(245, 197, 24, 0.16) !important;
+  color: #fde047 !important;
+  border: 1px solid rgba(245, 197, 24, 0.35);
+}
+
+.movie-status-pill.status-ended {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #a3a3a3 !important;
+}
+
+.home-empty-box,
+.state-panel {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #d2d2d2 !important;
+}
+
+.state-panel h2,
+.state-panel h3 {
+  color: #ffffff !important;
+}
+
+/* ============================================================================
+ * 5. CINEMA SCHEDULE, SHOWTIMES, MOVIE DETAIL & PUBLIC CINEMAS
+ * ========================================================================== */
+.momo-schedule-shell,
+.showtime-filter-bar,
+.movies-toolbar,
+.movie-detail-card,
+.movie-detail-hero,
+.movie-detail-schedule,
+.movie-rating-card,
+.detail-card,
+.detail-showtimes-card,
+.showtime-card,
+.cinema-public-card,
+.selected-movie-banner {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.movie-facts-strip {
+  background: #202020 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.movie-facts-strip dt {
+  color: #999999 !important;
+}
+
+.movie-facts-strip dd {
+  color: #ffffff !important;
+}
+
+.date-strip-btn {
+  background: #222222 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #d2d2d2 !important;
+}
+
+.date-strip-btn:hover {
+  background: #2d2d2d !important;
+  border-color: rgba(229, 9, 20, 0.6) !important;
+  color: #ffffff !important;
+}
+
+.date-strip-btn.is-active {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(229, 9, 20, 0.38);
+}
+
+.detail-cinema-group {
+  background: #1f1f1f !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.detail-cinema-header strong {
+  color: #ffffff !important;
+}
+
+.detail-cinema-header span,
+.detail-format-label {
+  color: #999999 !important;
+}
+
+.momo-cinema-list {
+  background: #141414 !important;
+  border-right-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.momo-cinema-list-header {
+  color: #999999 !important;
+  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.momo-cinema-item {
+  color: #d2d2d2 !important;
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+.momo-cinema-item:hover {
+  background: #202020 !important;
+}
+
+.momo-cinema-item.is-active {
+  background: rgba(229, 9, 20, 0.16) !important;
+  border-left: 3px solid #e50914 !important;
+  color: #ffffff !important;
+}
+
+.momo-cinema-item strong {
+  color: #ffffff !important;
+}
+
+.momo-cinema-item span {
+  color: #999999 !important;
+}
+
+.momo-cinema-icon {
+  background: #262626 !important;
+  color: #e50914 !important;
+}
+
+.momo-date-btn,
+.time-preset-btn,
+.cinema-filter-pill {
+  background: #222222 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #d2d2d2 !important;
+}
+
+.momo-date-btn:hover,
+.time-preset-btn:hover,
+.cinema-filter-pill:hover {
+  background: #2d2d2d !important;
+  border-color: rgba(229, 9, 20, 0.6) !important;
+  color: #ffffff !important;
+}
+
+.momo-date-btn.is-active,
+.time-preset-btn.is-active,
+.cinema-filter-pill.is-selected {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(229, 9, 20, 0.38);
+}
+
+.momo-movie-row {
+  border-bottom-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+.momo-movie-title,
+.momo-movie-title a,
+.showtime-movie-title,
+.showtime-movie-title a,
+.cinema-public-card h2,
+.showtime-day-heading,
+.selected-movie-info strong {
+  color: #ffffff !important;
+}
+
+.momo-time-pill,
+.detail-showtime-pill {
+  background: #242424 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  transition: transform 160ms var(--ease-ui), background-color 160ms var(--ease-ui), border-color 160ms var(--ease-ui), box-shadow 160ms var(--ease-ui);
+}
+
+.momo-time-pill:hover,
+.detail-showtime-pill:hover {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(229, 9, 20, 0.42);
+}
+
+.momo-time-pill span,
+.detail-showtime-pill span {
+  color: #b3b3b3 !important;
+}
+
+.momo-time-pill:hover span,
+.detail-showtime-pill:hover span {
+  color: #ffe4e6 !important;
+}
+
+.showtime-format-badge.format-2d {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+}
+
+.showtime-format-badge.format-3d {
+  background: rgba(59, 130, 246, 0.2) !important;
+  color: #93c5fd !important;
+}
+
+.showtime-format-badge.format-imax {
+  background: rgba(245, 197, 24, 0.2) !important;
+  color: #fde047 !important;
+}
+
+.showtime-venue,
+.showtime-tz-note,
+.cinema-public-address,
+.movie-detail-synopsis {
+  color: #b3b3b3 !important;
+}
+
+.showtime-time-row,
+.inline-notice {
+  background: #222222 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #e5e5e5 !important;
+}
+
+.cinema-city-pill {
+  background: rgba(229, 9, 20, 0.18) !important;
+  color: #ff6b73 !important;
+}
+
+.autocomplete-list {
+  background: #1b1b1b !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.autocomplete-item {
+  color: #e5e5e5 !important;
+}
+
+.autocomplete-item:hover,
+.autocomplete-item[aria-selected="true"] {
+  background: rgba(229, 9, 20, 0.22) !important;
+  color: #ffffff !important;
+}
+
+/* ============================================================================
+ * 6. THEATRICAL DARK SEAT MAP, BOOKING FLOW, PAYMENT & E-TICKET
+ * ========================================================================== */
+.booking-context-bar,
+.booking-steps,
+.booking-summary-sidebar,
+.seat-map-card,
+.combo-card,
+.checkout-card,
+.payment-card,
+.booking-result-card,
+.booking-lookup-card,
+.eticket-card,
+.account-booking-card {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.booking-step-item {
+  color: #888888 !important;
+}
+
+.booking-step-item.is-active {
+  color: #ffffff !important;
+  border-color: #e50914 !important;
+  background: rgba(229, 9, 20, 0.16) !important;
+}
+
+.booking-step-item.is-done {
+  color: #46d369 !important;
+}
+
+/* Glowing Cinema Screen Beam */
+.seat-screen-arc {
+  height: 16px !important;
+  border-top: 4px solid #e50914 !important;
+  background: linear-gradient(180deg, rgba(229, 9, 20, 0.34) 0%, transparent 100%) !important;
+  box-shadow: 0 -6px 24px rgba(229, 9, 20, 0.45) !important;
+}
+
+.seat-screen-title {
+  color: #ffffff !important;
+  letter-spacing: 0.2em;
+}
+
+.seat-legend {
+  background: #141414 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #b3b3b3 !important;
+}
+
+.seat-type-chip {
+  background: #202020 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #b3b3b3 !important;
+}
+
+.seat-type-chip strong {
+  color: #ffffff !important;
+}
+
+.seat-row-badge {
+  background: #242424 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #b3b3b3 !important;
+}
+
+/* Theatrical Dark Seats */
+.seat-btn {
+  background: #2b2b34 !important;
+  border: 1px solid #484858 !important;
+  color: #e5e7eb !important;
+  transition: transform 150ms var(--ease-ui), background-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
+}
+
+.seat-btn.seat-state-available:hover:not(:disabled) {
+  background: #3b3b4a !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+  transform: scale(1.08);
+}
+
+.seat-btn.seat-type-vip.seat-state-available {
+  background: #3d2c12 !important;
+  border: 1px solid #d97706 !important;
+  color: #fde68a !important;
+}
+
+.seat-btn.seat-type-vip.seat-state-available:hover:not(:disabled) {
+  background: #523b16 !important;
+  border-color: #f5c518 !important;
+  color: #ffffff !important;
+}
+
+.seat-btn.seat-type-couple.seat-state-available {
+  background: #47182c !important;
+  border: 1px solid #db2777 !important;
+  color: #fbcfe8 !important;
+}
+
+.seat-btn.seat-type-couple.seat-state-available:hover:not(:disabled) {
+  background: #5c1f3a !important;
+  border-color: #f472b6 !important;
+  color: #ffffff !important;
+}
+
+.seat-btn.seat-state-selected,
+.seat-btn.seat-type-vip.seat-state-selected,
+.seat-btn.seat-type-couple.seat-state-selected {
+  background: #e50914 !important;
+  border-color: #ff4d57 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(229, 9, 20, 0.65) !important;
+  transform: scale(1.06);
+}
+
+.seat-btn.seat-state-held-by-me {
+  background: #16a34a !important;
+  border: 1.5px solid #46d369 !important;
+  color: #ffffff !important;
+}
+
+.seat-btn.seat-state-held {
+  background: repeating-linear-gradient(-45deg, #27272a, #27272a 4px, #3f3f46 4px, #3f3f46 8px) !important;
+  border: 1.5px dashed #71717a !important;
+  color: #a1a1aa !important;
+}
+
+.seat-btn.seat-state-booked,
+.seat-btn.seat-state-unavailable {
+  background: #1a1a1d !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #52525b !important;
+}
+
+.swatch-available {
+  background: #2b2b34 !important;
+  border-color: #484858 !important;
+}
+
+.swatch-selected {
+  background: #e50914 !important;
+  border-color: #ff4d57 !important;
+}
+
+.swatch-booked,
+.swatch-unavailable {
+  background: #1a1a1d !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Keep QR code canvases/images on crisp white pad for reliable camera scanning */
+.eticket-qr-box,
+.ticket-qr-wrap,
+.qr-code-box {
+  background: #ffffff !important;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.ticket-code {
+  background: #242424 !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* ============================================================================
+ * 7. NETFLIX AUTH & CUSTOMER ACCOUNT PAGES
+ * ========================================================================== */
+.auth-page {
+  position: relative;
+}
+
+.auth-form {
+  background: rgba(0, 0, 0, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85) !important;
+  backdrop-filter: blur(14px);
+}
+
+.auth-form label,
+.filter-field label {
+  color: #d2d2d2 !important;
+}
+
+.auth-links a {
+  color: #b3b3b3 !important;
+}
+
+.auth-links a:hover {
+  color: #ffffff !important;
+  text-decoration: underline;
+}
+
+.form-error,
+.form-alert {
+  background: rgba(229, 9, 20, 0.16) !important;
+  border-color: rgba(229, 9, 20, 0.45) !important;
+  color: #ff8086 !important;
+}
+
+.form-success,
+.workspace-notice {
+  background: rgba(70, 211, 105, 0.14) !important;
+  border: 1px solid rgba(70, 211, 105, 0.35) !important;
+  color: #46d369 !important;
+}
+
+.account-sidebar,
+.account-card,
+.account-panel,
+.account-section {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+}
+
+.account-nav-link {
+  color: #b3b3b3 !important;
+}
+
+.account-nav-link:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+.account-nav-link.active {
+  background: rgba(229, 9, 20, 0.18) !important;
+  color: #ffffff !important;
+  border-left: 3px solid #e50914;
+}
+
+/* ============================================================================
+ * 8. ADMIN, MANAGER & STAFF WORKSPACES + OVERVIEWS (NETFLIX STUDIO DARK)
+ * ========================================================================== */
+.workspace aside {
+  background: #111111 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+.workspace aside nav a {
+  color: #b3b3b3 !important;
+  border-radius: 10px;
+  transition: background-color 160ms var(--ease-ui), color 160ms var(--ease-ui), transform 160ms var(--ease-ui);
+}
+
+.workspace aside nav a:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+  transform: translateX(2px);
+}
+
+.workspace aside nav a.active {
+  background: #e50914 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(229, 9, 20, 0.35);
+}
+
+.workspace-label {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e5e5e5 !important;
+}
+
+.aside-note {
+  color: #999999 !important;
+}
+
+/* Workspace Overviews */
+.overview-hero {
+  background: radial-gradient(circle at 12% 10%, rgba(229, 9, 20, 0.22), transparent 50%),
+    linear-gradient(135deg, #1d1d1d 0%, #141414 100%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.overview-venue-banner {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(229, 9, 20, 0.4) !important;
+  color: #ffffff !important;
+}
+
+.overview-venue-banner svg {
+  color: #e50914;
+}
+
+.overview-period-pills {
+  background: #141414 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.overview-period-pill {
+  color: #b3b3b3 !important;
+}
+
+.overview-period-pill:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.overview-period-pill.is-active {
+  background: #e50914 !important;
+  color: #ffffff !important;
+}
+
+.overview-kpi-card {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  transition: transform 220ms var(--ease-ui), border-color 220ms var(--ease-ui), box-shadow 220ms var(--ease-ui);
+}
+
+.overview-kpi-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.overview-kpi-card.is-primary {
+  background: linear-gradient(150deg, #b20710 0%, #e50914 100%) !important;
+  border-color: rgba(255, 107, 115, 0.5) !important;
+  box-shadow: 0 14px 32px rgba(229, 9, 20, 0.32) !important;
+}
+
+.overview-kpi-card.is-primary .overview-kpi-head,
+.overview-kpi-card.is-primary .overview-kpi-meta {
+  color: #ffe4e6 !important;
+}
+
+.overview-kpi-icon.is-violet {
+  background: rgba(168, 85, 247, 0.18) !important;
+  color: #c084fc !important;
+}
+
+.overview-progress {
+  background: #2b2b2b !important;
+}
+
+.overview-progress > span {
+  background: linear-gradient(90deg, #46d369, #22c55e) !important;
+}
+
+.overview-panel,
+.overview-shortcut-card {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.overview-list-row {
+  background: #202020 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  transition: background-color 160ms var(--ease-ui), border-color 160ms var(--ease-ui);
+}
+
+.overview-list-row:hover {
+  background: #262626 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.overview-chip {
+  background: #141414 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #d2d2d2 !important;
+}
+
+.overview-shortcut-link:hover .overview-shortcut-card {
+  border-color: rgba(229, 9, 20, 0.7) !important;
+  background: #202020 !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65) !important;
+}
+
+.overview-shortcut-icon {
+  background: rgba(229, 9, 20, 0.16) !important;
+  color: #e50914 !important;
+}
+
+.overview-role-track {
+  background: #2a2a2a !important;
+}
+
+.overview-role-track.is-indigo > span { background: #e50914 !important; }
+.overview-role-track.is-blue > span { background: #60a5fa !important; }
+.overview-role-track.is-emerald > span { background: #46d369 !important; }
+.overview-role-track.is-slate > span { background: #a1a1aa !important; }
+
+.overview-checkin-open-badge {
+  background: rgba(70, 211, 105, 0.16) !important;
+  border-color: rgba(70, 211, 105, 0.45) !important;
+  color: #46d369 !important;
+  animation: netflixPulseDot 2.2s infinite;
+}
+
+.overview-policy-box {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #d2d2d2 !important;
+}
+
+/* Workspace CRUD Cards, Filters, Reports & Cinema Admin */
+.workspace-create,
+.workspace-record,
+.workspace-editor,
+.workspace-filters,
+.report-cards article,
+.attendee-list,
+.cinema-stat-card,
+.room-cinema-filter {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+}
+
+.workspace-create summary,
+.workspace-record h2,
+.report-cards strong,
+.cinema-stat-card strong {
+  color: #ffffff !important;
+}
+
+.workspace-record.is-inactive {
+  background: #141414 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  opacity: 0.85;
+}
+
+.workspace-record-details dt,
+.cinema-stat-card span {
+  color: #999999 !important;
+}
+
+.workspace-record-details dd {
+  color: #e5e5e5 !important;
+}
+
+.workspace-fixed-value {
+  background: #222222 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.workspace-fixed-value span {
+  color: #999999 !important;
+}
+
+.workspace-fixed-value strong {
+  color: #ffffff !important;
+}
+
+.attendees-toggle {
+  background: #242424 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+.attendees-toggle:hover,
+.attendees-toggle.is-open {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+}
+
+.attendee-empty {
+  background: #202020 !important;
+  color: #999999 !important;
+}
+
+.attendee-list p {
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.workspace-showtime-status.status-draft {
+  background: rgba(245, 197, 24, 0.16) !important;
+  color: #fde047 !important;
+  border-color: rgba(245, 197, 24, 0.35) !important;
+}
+
+.workspace-showtime-status.status-on_sale {
+  background: rgba(59, 130, 246, 0.2) !important;
+  color: #93c5fd !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+}
+
+.workspace-showtime-status.status-started {
+  background: rgba(70, 211, 105, 0.18) !important;
+  color: #46d369 !important;
+  border-color: rgba(70, 211, 105, 0.4) !important;
+}
+
+.workspace-showtime-status.status-completed {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #b3b3b3 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.workspace-showtime-status.status-cancelled {
+  background: rgba(229, 9, 20, 0.18) !important;
+  color: #ff6b73 !important;
+  border-color: rgba(229, 9, 20, 0.42) !important;
+}
+
+.cinema-status-badge.is-active {
+  background: rgba(70, 211, 105, 0.18) !important;
+  color: #46d369 !important;
+  border-color: rgba(70, 211, 105, 0.4) !important;
+}
+
+.cinema-status-badge.is-inactive {
+  background: rgba(229, 9, 20, 0.18) !important;
+  color: #ff6b73 !important;
+  border-color: rgba(229, 9, 20, 0.42) !important;
+}
+
+.cinema-stat-card.is-active strong {
+  color: #46d369 !important;
+}
+
+.cinema-stat-card.is-inactive strong {
+  color: #ff6b73 !important;
+}
+
+/* ============================================================================
+ * 9. COMPLETE DARK-SURFACE SWEEP (MOVIE DETAIL, SLOTS, BOOKING, ACCOUNT)
+ * Eliminates every remaining hardcoded #fff / pastel box from legacy styles.
+ * ========================================================================== */
+
+/* Global dark typography guard against legacy #0f172a / #1e293b rules */
+h1, h2, h3, h4,
+.catalog-page h1,
+.catalog-page h2,
+.catalog-page h3,
+.booking-card h1,
+.booking-card h2,
+.booking-card h3,
+.detail-card h2,
+.detail-card h3,
+.movie-detail-copy h1,
+.momo-row-head h3,
+.momo-row-head h3 a,
+.detail-cinema-head h3,
+.detail-rating-title,
+.booking-history-card h2,
+.booking-history-card h3,
+.ticket-card h2,
+.ticket-card h3,
+.seat-summary-card h2,
+.seat-summary-card h3 {
+  color: #ffffff !important;
+}
+
+.back-link {
+  color: #d2d2d2 !important;
+}
+
+.back-link:hover {
+  color: #ffffff !important;
+}
+
+/* Movie Detail Hero & Inline Showtimes (Fixes Screenshot 1 & 2) */
+.movie-detail-layout,
+.detail-card,
+.detail-showtimes-card,
+.detail-rating-card,
+.filter-bar,
+.empty-panel,
+.art-ticket,
+.quick-links {
+  background: #181818 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.movie-detail-poster {
+  background: #111111 !important;
+}
+
+.movie-detail-genres-line,
+.movie-age-note,
+.momo-row-meta,
+.detail-cinema-head p,
+.detail-rating-note,
+.detail-rating-bar-row span,
+.muted {
+  color: #b3b3b3 !important;
+}
+
+.movie-inline-synopsis,
+.movie-facts,
+.movie-facts-strip,
+.detail-cinema-card {
+  background: #202020 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #e5e5e5 !important;
+}
+
+.movie-inline-synopsis h2 {
+  color: #a3a3a3 !important;
+}
+
+.movie-inline-synopsis p {
+  color: #e5e5e5 !important;
+}
+
+.detail-cinema-icon,
+.empty-icon,
+.quick-icon {
+  background: rgba(229, 9, 20, 0.16) !important;
+  border-color: rgba(229, 9, 20, 0.32) !important;
+  color: #e50914 !important;
+}
+
+.detail-rating-badge {
+  background: rgba(245, 197, 24, 0.16) !important;
+  border-color: rgba(245, 197, 24, 0.35) !important;
+  color: #fde047 !important;
+}
+
+.detail-rating-score strong {
+  color: #ffffff !important;
+}
+
+.detail-rating-score span {
+  color: #999999 !important;
+}
+
+.detail-rating-track {
+  background: #2a2a2a !important;
+}
+
+/* Interactive Showtime Slot Pills on Home & Movie Detail (Fixes Screenshot 1) */
+.momo-slot-btn {
+  background: #242424 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  transition: transform 160ms var(--ease-ui), background-color 160ms var(--ease-ui),
+    border-color 160ms var(--ease-ui), box-shadow 160ms var(--ease-ui) !important;
+}
+
+.momo-slot-time strong {
+  color: #ffffff !important;
+}
+
+.momo-slot-time span,
+.momo-slot-sub {
+  color: #a3a3a3 !important;
+}
+
+.momo-slot-btn:hover,
+.momo-slot-btn:focus-visible {
+  background: #e50914 !important;
+  border-color: #ff4d57 !important;
+  color: #ffffff !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(229, 9, 20, 0.42) !important;
+}
+
+.momo-slot-btn:hover .momo-slot-time strong,
+.momo-slot-btn:hover .momo-slot-time span,
+.momo-slot-btn:hover .momo-slot-sub {
+  color: #ffffff !important;
+}
+
+.date-strip-btn .date-strip-top {
+  color: #a3a3a3 !important;
+}
+
+.date-strip-btn .date-strip-bottom {
+  color: #ffffff !important;
+}
+
+.date-strip-btn.is-active .date-strip-top,
+.date-strip-btn.is-active .date-strip-bottom {
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+/* Movies Search Suggestions */
+.search-suggestions {
+  background: #1c1c1c !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.search-suggestion-item {
+  color: #e5e5e5 !important;
+}
+
+.search-suggestion-item:hover,
+.search-suggestion-item.is-active,
+.search-suggestion-item:focus-visible {
+  background: rgba(229, 9, 20, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.search-clear-btn {
+  color: #a3a3a3 !important;
+}
+
+.search-clear-btn:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+
+/* Seat Selection Sidebar, Alerts & Pills */
+.seat-summary-card,
+.seat-toolbar,
+.booking-card,
+.booking-history-card,
+.ticket-card,
+.payment-sim-panel {
+  background: #181818 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+}
+
+.seat-empty-selection,
+.selected-seat-item,
+.seat-hold-facts,
+.payment-notice-box,
+.payment-facts-grid,
+.result-email-note,
+.empty-inline-box,
+.account-summary p,
+.account-identity-bar {
+  background: #222222 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e5e5e5 !important;
+}
+
+.seat-booking-code,
+.payment-id-code,
+.ticket-payload-code,
+.seat-keyboard-hint kbd {
+  background: #2a2a2a !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+
+.ticket-copy-btn {
+  background: #2a2a2a !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+}
+
+.ticket-copy-btn:hover {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+}
+
+/* Keep QR container crisp white for camera scan reliability */
+.ticket-qr-box {
+  background: #ffffff !important;
+}
+
+.seat-sync-pill,
+.seat-count-badge,
+.badge,
+.history-age-pill {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #e5e5e5 !important;
+}
+
+.seat-sync-pill.is-warning,
+.seat-gap-hint,
+.seat-alert-warning,
+.inline-notice-warn,
+.booking-status-pill.tone-warning,
+.payment-state-banner.is-warning {
+  background: rgba(245, 197, 24, 0.16) !important;
+  border-color: rgba(245, 197, 24, 0.38) !important;
+  color: #fde047 !important;
+}
+
+.seat-alert-conflict,
+.seat-alert-error,
+.cancel-confirm-box,
+.seat-countdown-pill.is-urgent,
+.booking-status-pill.tone-danger,
+.payment-state-banner.is-danger {
+  background: rgba(229, 9, 20, 0.18) !important;
+  border-color: rgba(229, 9, 20, 0.45) !important;
+  color: #ff8086 !important;
+}
+
+.seat-hold-success-pill,
+.booking-status-pill.tone-success,
+.payment-state-banner.is-success,
+.account-verified-pill {
+  background: rgba(70, 211, 105, 0.16) !important;
+  border-color: rgba(70, 211, 105, 0.38) !important;
+  color: #46d369 !important;
+}
+
+.seat-alert-neutral,
+.booking-status-pill.tone-info,
+.payment-state-banner.is-info {
+  background: rgba(59, 130, 246, 0.18) !important;
+  border-color: rgba(59, 130, 246, 0.38) !important;
+  color: #93c5fd !important;
+}
+
+.booking-status-pill.tone-muted,
+.payment-state-banner.is-muted {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #b3b3b3 !important;
+}
+
+/* Booking Stepper & Combos */
+.booking-steps a {
+  background: #202020 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #b3b3b3 !important;
+}
+
+.booking-step-item.is-active a {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+}
+
+.booking-step-item.is-done a {
+  background: rgba(70, 211, 105, 0.16) !important;
+  border-color: rgba(70, 211, 105, 0.38) !important;
+  color: #46d369 !important;
+}
+
+.combo-card.is-selected {
+  background: rgba(229, 9, 20, 0.12) !important;
+  border-color: #e50914 !important;
+}
+
+.combo-thumb,
+.combo-img-fallback,
+.combo-stepper {
+  background: #242424 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+
+.combo-step-btn {
+  background: #2f2f2f !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+.combo-step-btn:hover:not(:disabled) {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+  color: #ffffff !important;
+}
+
+/* ============================================================================
+ * 10. ACCESSIBILITY: REDUCED MOTION & FORCED COLORS
+ * ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  main#main,
+  .home-hero-backdrop img,
+  .nav-dropdown-panel,
+  .account-menu-dropdown,
+  .overview-checkin-open-badge {
+    animation: none !important;
+  }
+
+  .movie-card:hover,
+  .featured-slide.is-active .featured-slide-card:hover,
+  .movie-card:hover .movie-poster-frame img {
+    transform: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .btn-primary,
+  .seat-btn.seat-state-selected,
+  .overview-kpi-card.is-primary {
+    border: 2px solid ButtonText !important;
+  }
+}

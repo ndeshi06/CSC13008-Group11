@@ -223,7 +223,7 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
               >
                 {isActive ? (
                   <Link
-                    to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}
+                    to={`/movies/${encodeURIComponent(movie.id)}#movie-showtimes`}
                     className="featured-slide-card"
                     aria-label={`Đặt vé phim nổi bật ${movie.title}`}
                   >

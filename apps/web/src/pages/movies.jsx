@@ -54,12 +54,10 @@ function useDebouncedValue(value, delayMs = 300) {
   return debounced;
 }
 
-function MovieCard({ movie, catalogUrl, selectedDate }) {
+function MovieCard({ movie, catalogUrl }) {
   const detailState = { fromCatalog: catalogUrl };
   const isEnded = movie.status === "ended";
-  const showtimesHref = selectedDate
-    ? `/showtimes?movieId=${encodeURIComponent(movie.id)}&date=${encodeURIComponent(selectedDate)}`
-    : `/showtimes?movieId=${encodeURIComponent(movie.id)}`;
+  const showtimesHref = `/movies/${encodeURIComponent(movie.id)}#movie-showtimes`;
 
   return (
     <article className="movie-card">

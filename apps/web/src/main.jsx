@@ -7,6 +7,7 @@ import { router } from "./app/router";
 import { AuthProvider } from "./state/auth-provider";
 import { BookingProvider } from "./state/booking-provider";
 import "./styles.css";
+import "./netflix-theme.css";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

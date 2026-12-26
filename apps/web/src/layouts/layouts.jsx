@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useRouteError } from "react-router";
 import { Clapperboard, ArrowUpRight, ArrowLeft } from "lucide-react";
 import { AccountMenu } from "../components/account/account-menu";
@@ -29,6 +30,15 @@ function Brand() {
 }
 export function PublicLayout() {
   const { user, status } = useAuth();
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const secondaryNav = status === "checking" ? null : roleBookingNav(user);
   const operationalRole = user && ["staff", "manager", "admin"].includes(user.role);
   if (operationalRole) return <Navigate to={`/${user.role}`} replace />;
@@ -39,7 +49,7 @@ export function PublicLayout() {
       <a href="#main" className="skip-link">
         Đến nội dung chính
       </a>
-      <header className="site-header">
+      <header className={`site-header${scrolled ? " is-scrolled" : ""}`}>
         <div className="header-inner">
           <Brand />
           <nav aria-label="Điều hướng chính">

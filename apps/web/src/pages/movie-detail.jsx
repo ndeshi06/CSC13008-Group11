@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -129,6 +129,16 @@ export function Component() {
       })),
     }));
   }, [movieShowtimes, effectiveDate, cinemasById]);
+
+  useEffect(() => {
+    if (location.hash !== "#movie-showtimes" || !movie) return;
+    const target = document.getElementById("movie-showtimes");
+    if (target) {
+      requestAnimationFrame(() => {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }, [location.hash, movie]);
 
   if (!validMovieId) {
     return (
@@ -306,7 +316,11 @@ export function Component() {
 
       {/* Inline Showtimes by Date & Cinema (front and center right below movie header) */}
       {!isEnded && (
-        <section className="detail-card detail-showtimes-card" aria-labelledby="movie-showtimes-heading">
+        <section
+          id="movie-showtimes"
+          className="detail-card detail-showtimes-card"
+          aria-labelledby="movie-showtimes-heading"
+        >
           <div className="home-section-header">
             <h2 id="movie-showtimes-heading" className="cinema-heading-bar">
               Lịch chiếu {movie.title}

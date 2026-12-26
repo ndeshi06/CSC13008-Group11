@@ -230,23 +230,50 @@ export function Component() {
     }));
   }, [cinemaFilteredShowtimes, effectiveScheduleDate, moviesById]);
 
+  const spotlightMovie = featuredMovies[0] ?? null;
+
   return (
     <div className="container home-portal">
-      {/* Compact Cinema Hero & Quick Ticket Bar */}
+      {/* Netflix-Inspired Cinematic Billboard & Quick Ticket Bar */}
       <section className="home-hero-bar">
+        {spotlightMovie?.posterUrl && (
+          <div className="home-hero-backdrop" aria-hidden="true">
+            <img src={spotlightMovie.posterUrl} alt="" />
+          </div>
+        )}
         <div className="home-hero-top">
-          <div>
+          <div className="home-hero-copy">
+            <p className="netflix-badge">
+              <span className="netflix-badge-mark" aria-hidden="true">C</span>
+              <span>RẠP CHIẾU TRỰC TUYẾN</span>
+            </p>
             <h1>Hẹn nhau ở rạp phim</h1>
             <p className="home-hero-sub">
               Chọn phim, rạp và suất chiếu phù hợp — giữ ghế trực tuyến và nhận mã QR vào rạp ngay.
             </p>
+            {spotlightMovie && (
+              <div className="home-hero-spotlight">
+                <span className="home-spotlight-pill">Đang hot</span>
+                <Link
+                  to={`/movies/${spotlightMovie.id}`}
+                  className="home-spotlight-link"
+                >
+                  {spotlightMovie.title}
+                </Link>
+                {spotlightMovie.ageRating && (
+                  <span className="movie-age-badge is-inline" data-age={spotlightMovie.ageRating}>
+                    {spotlightMovie.ageRating}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <div className="home-hero-shortcuts">
-            <Link to="/showtimes" className="home-shortcut-link">
-              <CalendarDays size={15} aria-hidden="true" /> Xem lịch chiếu
+            <Link to="/showtimes" className="home-shortcut-link is-primary">
+              <CalendarDays size={16} aria-hidden="true" /> Xem lịch chiếu
             </Link>
             <Link to={heroTicketShortcut.to} className="home-shortcut-link">
-              <HeroShortcutIcon size={15} aria-hidden="true" /> {heroTicketShortcut.label}
+              <HeroShortcutIcon size={16} aria-hidden="true" /> {heroTicketShortcut.label}
             </Link>
           </div>
         </div>
@@ -436,7 +463,7 @@ export function Component() {
                       <Link to={`/movies/${movie.id}`}>Chi tiết</Link>
                     </Button>
                     <Button asChild size="sm" className="movie-card-btn">
-                      <Link to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}>
+                      <Link to={`/movies/${encodeURIComponent(movie.id)}#movie-showtimes`}>
                         <Ticket size={14} aria-hidden="true" /> Đặt vé
                       </Link>
                     </Button>
