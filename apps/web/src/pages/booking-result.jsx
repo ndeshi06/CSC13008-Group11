@@ -17,6 +17,7 @@ import {
 import { Button } from "../components/ui/button";
 import { StatePanel } from "../components/ui/state-panel";
 import { StatusBadge } from "../components/ui/status-badge";
+import { ShowtimeSummary } from "../components/booking/showtime-summary";
 import { TicketList } from "../components/booking/ticket-list";
 import {
   cancelBooking,
@@ -310,7 +311,7 @@ function BookingResult() {
       <div className="page-heading seat-page-heading">
         <p className="eyebrow">CINEMA / ĐẶT VÉ</p>
         <h1>Kết quả đặt vé</h1>
-        <p>Trạng thái đơn đặt vé và vé điện tử được xác nhận trực tiếp từ Core API.</p>
+        <p>Trạng thái đơn và vé điện tử của bạn.</p>
       </div>
 
       {!validBookingId ? (
@@ -340,7 +341,7 @@ function BookingResult() {
         />
       ) : isCheckingAuth || (canFetchWithCredentials && bookingQuery.isPending) ? (
         <section className="booking-card" role="status" aria-label="Đang tải kết quả đặt vé">
-          <p className="sr-only">Đang tải trạng thái đơn đặt vé từ máy chủ...</p>
+          <p className="sr-only">Đang tải trạng thái đơn đặt vé...</p>
           <div className="skeleton-line short" aria-hidden="true" />
           <div className="skeleton-line title" aria-hidden="true" />
           <div className="skeleton-line" aria-hidden="true" />
@@ -352,7 +353,7 @@ function BookingResult() {
           tone="neutral"
           icon={<ShieldAlert size={28} aria-hidden="true" />}
           title="Cần xác minh để xem chi tiết đơn đặt vé"
-          description="Vì lý do bảo mật, mã truy cập khách (guest token) chỉ được lưu trong bộ nhớ phiên trình duyệt và không lưu trên đường dẫn hay bộ nhớ trình duyệt lâu dài. Hãy tra cứu lại bằng mã đặt chỗ và email hoặc đăng nhập để xem lịch sử đặt vé."
+          description="Vì lý do bảo mật, trang này không giữ quyền xem đơn sau khi tải lại. Hãy tra cứu bằng mã đặt chỗ và email, hoặc đăng nhập để xem lịch sử đặt vé."
           actions={
             <>
               <Button asChild>
@@ -394,7 +395,7 @@ function BookingResult() {
                 <div>
                   <h2>Đặt vé thành công</h2>
                   <p>
-                    Máy chủ đã xác nhận thanh toán cho mã đặt chỗ{" "}
+                    Đã nhận thanh toán cho mã đặt chỗ{" "}
                     <strong className="seat-booking-code">{booking.bookingCode}</strong>.
                   </p>
                 </div>
@@ -419,10 +420,8 @@ function BookingResult() {
                       </>
                     ) : (
                       <>
-                        Đơn đặt chỗ <strong>{booking.bookingCode}</strong> hiện đang chờ máy chủ
-                        xác nhận thanh toán (tự động kiểm tra mỗi 2 giây). Hoá đơn và vé điện tử
-                        sẽ tự động hiển thị khi trạng thái chuyển sang{" "}
-                        <strong>Đã xác nhận</strong>.
+                        Đơn đặt chỗ <strong>{booking.bookingCode}</strong> đang chờ xác nhận
+                        thanh toán. Vé điện tử sẽ tự hiện ra ngay khi thanh toán được xác nhận.
                       </>
                     )}
                   </p>
@@ -469,6 +468,8 @@ function BookingResult() {
               </div>
             )}
 
+            <ShowtimeSummary showtime={booking.showtime} />
+
             <dl className="payment-facts-grid">
               <div>
                 <dt>Mã đặt chỗ</dt>
@@ -477,7 +478,7 @@ function BookingResult() {
                 </dd>
               </div>
               <div>
-                <dt>Trạng thái (Core API)</dt>
+                <dt>Trạng thái</dt>
                 <dd>
                   <StatusBadge tone={statusMeta.tone}>{statusMeta.label}</StatusBadge>
                 </dd>
@@ -649,6 +650,7 @@ function BookingResult() {
                   tickets={ticketsQuery.data?.data ?? []}
                   seatLabelById={seatLabelById}
                   bookingCode={booking.bookingCode}
+                  showtime={booking.showtime}
                 />
               )}
             </section>

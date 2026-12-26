@@ -18,6 +18,38 @@ export async function getSeatMapTime(db, showtimeId) {
   return { at: showtime.at, cinemaId: showtime.cinema_id };
 }
 
+// Movie, cinema, room and time that customers need to recognise a screening.
+// Uses the same shape as the showtime returned by GET /me/bookings.
+export async function readShowtimeSummary(db, showtimeId) {
+  const row = await db('showtimes as st')
+    .join('movies as m', 'm.id', 'st.movie_id')
+    .join('rooms as r', 'r.id', 'st.room_id')
+    .join('cinemas as c', 'c.id', 'r.cinema_id')
+    .where({ 'st.id': showtimeId })
+    .first(
+      'st.id', 'st.starts_at', 'st.ends_at', 'st.format',
+      'm.id as movie_id', 'm.title as movie_title', 'm.poster_url', 'm.age_rating',
+      'c.id as cinema_id', 'c.name as cinema_name', 'c.city',
+      'r.id as room_id', 'r.name as room_name',
+    );
+  if (!row) return null;
+  return {
+    id: row.id,
+    movieId: row.movie_id,
+    movieTitle: row.movie_title,
+    posterUrl: row.poster_url ?? null,
+    ageRating: row.age_rating ?? null,
+    cinemaId: row.cinema_id,
+    cinemaName: row.cinema_name,
+    city: row.city,
+    roomId: row.room_id,
+    roomName: row.room_name,
+    startsAt: row.starts_at.toISOString(),
+    endsAt: row.ends_at.toISOString(),
+    format: row.format,
+  };
+}
+
 export async function lockInventory(trx, showtimeId) {
   const showtime = await sellableShowtime(trx, showtimeId)
     .forShare()

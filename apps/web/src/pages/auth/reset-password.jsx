@@ -30,7 +30,7 @@ export function Component() {
     }
     try {
       await resetPassword(token, password, fullName);
-      navigate("/auth/login", { replace: true, state: { message: "Mật khẩu đã được cập nhật." } });
+      navigate("/auth/login", { replace: true, state: { notice: "Mật khẩu đã được cập nhật." } });
     } catch (error) {
       setServerError(error instanceof ApiError && error.status === 429
         ? "Bạn đã thử quá nhiều lần. Hãy thử lại sau."

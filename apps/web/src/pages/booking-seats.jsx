@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Armchair,
-  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Clock,
@@ -15,9 +14,12 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { BookingStepHeader } from "../components/booking/booking-header";
 import { SeatMap } from "../components/booking/seat-map";
 import {
+  cancelBooking,
   createSeatHold,
+  fetchBooking,
   fetchSeatMap,
   generateIdempotencyKey,
 } from "../lib/api";
@@ -36,68 +38,23 @@ import {
   getSeatTypeLabel,
   shouldAcceptIncomingSeatMap,
 } from "../lib/seat-booking";
+import { useDocumentVisibility } from "../lib/booking-hooks";
+import { describeFlowApiError } from "../lib/booking-flow";
+import { useHoldRecovery } from "../lib/use-hold-recovery";
 import { isUuid } from "../lib/validation";
 import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
 
-const BOOKING_STEPS = [
-  ["seats", "1. Chọn ghế"],
-  ["combos", "2. Bắp nước"],
-  ["checkout", "3. Thông tin"],
-  ["payment", "4. Thanh toán"],
-];
-
-function useDocumentVisibility() {
-  const [isVisible, setIsVisible] = useState(() =>
-    typeof document === "undefined" ? true : document.visibilityState !== "hidden",
-  );
-
-  useEffect(() => {
-    function handleVisibilityChange() {
-      setIsVisible(document.visibilityState !== "hidden");
-    }
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, []);
-
-  return isVisible;
-}
-
-function SeatPageHeader({ showtimeId, backTo }) {
+function SeatPageHeader({ showtimeId, backTo, showtimeMeta }) {
   return (
-    <>
-      <Link className="back-link" to={backTo}>
-        <ArrowLeft size={16} aria-hidden="true" /> Quay lại lịch chiếu
-      </Link>
-
-      <div className="page-heading seat-page-heading">
-        <p className="eyebrow">CINEMA / ĐẶT VÉ</p>
-        <h1>Chọn ghế</h1>
-        <p>
-          Bước 1 / 4 · Chọn vị trí ngồi yêu thích và giữ ghế tạm thời trên hệ thống.
-        </p>
-      </div>
-
-      <nav className="booking-steps" aria-label="Các bước đặt vé">
-        <ol className="booking-steps-list">
-          {BOOKING_STEPS.map(([step, label]) => (
-            <li
-              key={step}
-              className={`booking-step-item${step === "seats" ? " is-current" : ""}`}
-            >
-              <Link
-                to={`/booking/${encodeURIComponent(showtimeId || "demo-showtime")}/${step}`}
-                aria-current={step === "seats" ? "step" : undefined}
-              >
-                <span>{label}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </nav>
-    </>
+    <BookingStepHeader
+      showtimeId={showtimeId}
+      activeStep="seats"
+      title="Chọn ghế"
+      description="Bước 1 / 4 · Chọn vị trí ngồi yêu thích và giữ ghế tạm thời trên hệ thống."
+      backTo={backTo}
+      showtimeMeta={showtimeMeta}
+    />
   );
 }
 
@@ -130,6 +87,11 @@ export function Component() {
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cooldownUntilMs, setCooldownUntilMs] = useState(0);
+  const [isReleasing, setIsReleasing] = useState(false);
+  const [confirmReleaseId, setConfirmReleaseId] = useState(null);
+  const [releaseError, setReleaseError] = useState(null);
+  const releaseKeyRef = useRef(null);
+  const releaseTriggerRef = useRef(null);
 
   useEffect(() => {
     if (!validShowtimeId) return;
@@ -148,12 +110,28 @@ export function Component() {
     }
   }, [dispatch, location.state?.showtimeMeta, normalizedShowtimeId, validShowtimeId]);
 
+  const { isRecovering } = useHoldRecovery(normalizedShowtimeId);
+
+  const showtimeMeta =
+    state.showtimeMeta?.id?.toLowerCase() === normalizedShowtimeId ? state.showtimeMeta : null;
+
   const activeHoldForShowtime =
     state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId &&
     (state.activeHold?.booking?.status === "held" ||
       state.activeHold?.booking?.status === "pending_payment")
       ? state.activeHold
       : null;
+
+  const confirmRelease = Boolean(
+    confirmReleaseId && confirmReleaseId === activeHoldForShowtime?.booking?.id,
+  );
+  const visibleReleaseError =
+    releaseError?.showtimeId === normalizedShowtimeId ? releaseError : null;
+
+  function closeReleaseConfirm() {
+    setConfirmReleaseId(null);
+    releaseTriggerRef.current?.focus();
+  }
 
   const {
     data: seatMap,
@@ -234,6 +212,7 @@ export function Component() {
         meta: {
           id: normalizedShowtimeId,
           cinemaId: seatMap.cinemaId,
+          ...(seatMap.showtime ?? {}),
         },
       });
     }
@@ -316,11 +295,59 @@ export function Component() {
 
   const cooldownSeconds = Math.max(0, Math.ceil((cooldownUntilMs - nowMs) / 1000));
 
+  // Trả ghế trên server trước khi cho chọn lại; nếu không, ghế cũ vẫn bị khóa tới khi hết giờ.
+  async function handleReleaseHold() {
+    if (!activeHoldForShowtime || isReleasing) return;
+    const { booking, guestToken } = activeHoldForShowtime;
+    const authOptions = guestToken
+      ? { authMode: "guest", guestToken }
+      : { authMode: "account", accessToken: accessToken || undefined };
+    // Khóa chống gửi trùng gắn với từng đơn, không dùng lại cho đơn giữ ghế sau.
+    if (releaseKeyRef.current?.bookingId !== booking.id) {
+      releaseKeyRef.current = { bookingId: booking.id, key: generateIdempotencyKey() };
+    }
+    setIsReleasing(true);
+    setReleaseError(null);
+    try {
+      await cancelBooking(booking.id, {
+        ...authOptions,
+        idempotencyKey: releaseKeyRef.current.key,
+        onlyHold: true,
+      });
+      releaseKeyRef.current = null;
+      setConfirmReleaseId(null);
+      holdEpochRef.current += 1;
+      dispatch({ type: BOOKING_ACTIONS.RESET_HOLD_FOR_RESELECTION });
+      refetch();
+    } catch (err) {
+      let confirmedBookingId = null;
+      if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
+        releaseKeyRef.current = null;
+        // Đơn có thể vừa hết hạn hoặc vừa thanh toán xong: lấy lại trạng thái thật.
+        const latest = await fetchBooking(booking.id, authOptions).catch(() => null);
+        if (latest) {
+          if (latest.status === "confirmed") confirmedBookingId = latest.id;
+          dispatch({ type: BOOKING_ACTIONS.SYNC_BOOKING, booking: latest, guestToken });
+        }
+        refetch();
+      }
+      setReleaseError({
+        ...describeFlowApiError(err, "booking"),
+        showtimeId: normalizedShowtimeId,
+        confirmedBookingId,
+      });
+    } finally {
+      setIsReleasing(false);
+    }
+  }
+
   async function handleHoldSubmit() {
     if (
       !validShowtimeId ||
       selectedSeats.length === 0 ||
       selectedSeats.length > MAX_SELECTED_SEATS ||
+      isolatedSeats.length > 0 ||
+      isRecovering ||
       state.isSubmittingHold ||
       cooldownSeconds > 0
     ) {
@@ -468,7 +495,7 @@ export function Component() {
         role="status"
         aria-label="Đang tải sơ đồ ghế"
       >
-        <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} />
+        <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} showtimeMeta={showtimeMeta} />
         <div className="seat-booking-layout" aria-hidden="true">
           <div className="seat-map-card seat-map-skeleton">
             <div className="skeleton-line short seat-skeleton-screen" />
@@ -500,7 +527,7 @@ export function Component() {
 
     return (
       <div className="container seat-booking-page">
-        <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} />
+        <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} showtimeMeta={showtimeMeta} />
         <section className="state-panel" role="alert">
           <span className="empty-icon">
             <AlertCircle size={28} aria-hidden="true" />
@@ -528,7 +555,7 @@ export function Component() {
   if (seats.length === 0) {
     return (
       <div className="container seat-booking-page">
-        <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} />
+        <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} showtimeMeta={showtimeMeta} />
         <section className="state-panel" role="status">
           <span className="empty-icon">
             <Armchair size={28} aria-hidden="true" />
@@ -557,7 +584,7 @@ export function Component() {
 
   return (
     <div className="container seat-booking-page">
-      <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} />
+      <SeatPageHeader showtimeId={normalizedShowtimeId} backTo={backTo} showtimeMeta={showtimeMeta} />
 
       <div className="seat-toolbar" aria-live="polite">
         <div className="seat-toolbar-stats">
@@ -630,6 +657,40 @@ export function Component() {
         </div>
       )}
 
+      {visibleReleaseError && (
+        <div role="alert" className="seat-alert seat-alert-error">
+          <AlertCircle size={20} aria-hidden="true" className="seat-alert-icon" />
+          <div className="seat-alert-body">
+            <h2>
+              {visibleReleaseError.confirmedBookingId
+                ? "Đơn đã được thanh toán"
+                : activeHoldForShowtime
+                  ? "Chưa trả được ghế"
+                  : "Đơn giữ ghế đã thay đổi"}
+            </h2>
+            <p>{visibleReleaseError.message}</p>
+            {visibleReleaseError.confirmedBookingId && (
+              <p>
+                <Link
+                  to={`/bookings/${encodeURIComponent(visibleReleaseError.confirmedBookingId)}/success`}
+                  className="seat-inline-link"
+                >
+                  Xem vé của bạn
+                </Link>
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            className="seat-alert-close"
+            aria-label="Đóng thông báo trả ghế"
+            onClick={() => setReleaseError(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {state.holdExpiredNotice && (
         <div role="alert" className="seat-alert seat-alert-warning">
           <Clock size={20} aria-hidden="true" className="seat-alert-icon" />
@@ -691,7 +752,9 @@ export function Component() {
             seats={seats}
             selectedSeatIds={state.selectedSeatIds}
             heldByMeSeatIds={heldByMeSeatIds}
-            interactionLocked={state.isSubmittingHold || Boolean(activeHoldForShowtime)}
+            interactionLocked={
+              isRecovering || state.isSubmittingHold || Boolean(activeHoldForShowtime)
+            }
             onToggleSeat={(seatId) =>
               dispatch({
                 type: BOOKING_ACTIONS.TOGGLE_SEAT,
@@ -726,7 +789,7 @@ export function Component() {
 
               <h2>Giữ ghế thành công</h2>
               <p className="seat-summary-note">
-                Máy chủ đã xác nhận giữ ghế cho phiên đặt vé của bạn.
+                Ghế được giữ riêng cho bạn đến khi hết giờ bên dưới.
               </p>
 
               <dl className="seat-hold-facts">
@@ -768,7 +831,7 @@ export function Component() {
                 activeHoldForShowtime.guestToken && (
                   <p className="seat-security-note">
                     <ShieldCheck size={15} aria-hidden="true" />
-                    Phiên khách (guest token) đã được lưu trong bộ nhớ cho các bước kế tiếp.
+                    Vui lòng không tải lại trang: ghế đang giữ sẽ không khôi phục được khi bạn chưa đăng nhập.
                   </p>
                 )
               )}
@@ -780,15 +843,56 @@ export function Component() {
                   </Link>
                 </Button>
                 <Button
+                  ref={releaseTriggerRef}
                   type="button"
                   variant="outline"
                   className="w-full"
-                  onClick={() =>
-                    dispatch({ type: BOOKING_ACTIONS.RESET_HOLD_FOR_RESELECTION })
-                  }
+                  disabled={isReleasing}
+                  onClick={() => {
+                    if (activeHoldForShowtime.booking.status === "pending_payment") {
+                      setConfirmReleaseId(activeHoldForShowtime.booking.id);
+                    } else {
+                      handleReleaseHold();
+                    }
+                  }}
                 >
-                  Chọn lại ghế khác
+                  {isReleasing ? "Đang trả ghế…" : "Chọn lại ghế khác"}
                 </Button>
+                {confirmRelease && (
+                  <div
+                    className="cancel-confirm-box"
+                    role="alertdialog"
+                    aria-label="Xác nhận trả ghế"
+                    aria-describedby="release-confirm-text"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape" && !isReleasing) closeReleaseConfirm();
+                    }}
+                  >
+                    <p id="release-confirm-text">
+                      Đơn này đang chờ thanh toán. Nếu bạn đã trả tiền, hãy chờ xác nhận và đừng
+                      trả ghế.
+                    </p>
+                    <div className="cancel-confirm-actions">
+                      <Button
+                        autoFocus
+                        type="button"
+                        variant="outline"
+                        disabled={isReleasing}
+                        onClick={closeReleaseConfirm}
+                      >
+                        Giữ lại ghế
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        disabled={isReleasing}
+                        onClick={handleReleaseHold}
+                      >
+                        Tôi chưa trả tiền, trả ghế
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
           ) : (
@@ -840,12 +944,12 @@ export function Component() {
               )}
 
               {isolatedSeats.length > 0 && (
-                <div className="seat-gap-hint" role="status">
+                <div className="seat-gap-hint" id="seat-gap-hint" role="status">
                   <Info size={15} aria-hidden="true" />
                   <span>
-                    Lưu ý: lựa chọn hiện tại để trống 1 ghế lẻ (
-                    <strong>{isolatedSeats.map(formatSeatCode).join(", ")}</strong>). Hệ
-                    thống yêu cầu không chừa ghế trống đơn lẻ giữa các ghế.
+                    Lựa chọn này để trống 1 ghế lẻ (
+                    <strong>{isolatedSeats.map(formatSeatCode).join(", ")}</strong>) nên chưa
+                    giữ được. Hãy chọn thêm ghế đó hoặc đổi sang ghế khác.
                   </span>
                 </div>
               )}
@@ -855,7 +959,7 @@ export function Component() {
                   <span>Tạm tính</span>
                   <strong>{formatCurrencyVnd(estimatedTotal)}</strong>
                 </div>
-                <p>Giá và tình trạng ghế được máy chủ xác nhận khi tạo lệnh giữ chỗ.</p>
+                <p>Giá cuối cùng được chốt khi bạn giữ ghế.</p>
               </div>
 
               <div className="seat-summary-actions">
@@ -864,9 +968,11 @@ export function Component() {
                   className="w-full"
                   disabled={
                     selectedSeats.length === 0 ||
+                    isolatedSeats.length > 0 ||
                     state.isSubmittingHold ||
                     cooldownSeconds > 0
                   }
+                  aria-describedby={isolatedSeats.length > 0 ? "seat-gap-hint" : undefined}
                   onClick={handleHoldSubmit}
                 >
                   {state.isSubmittingHold
@@ -892,6 +998,46 @@ export function Component() {
           )}
         </aside>
       </div>
+
+      {(activeHoldForShowtime || selectedSeats.length > 0) && (
+        <div className="seat-mobile-bar" role="region" aria-label="Thao tác nhanh với ghế">
+          <div className="seat-mobile-bar-info">
+            <strong>
+              {activeHoldForShowtime
+                ? heldSeatLabels.join(", ") || "Đã giữ ghế"
+                : selectedSeats.map(formatSeatCode).join(", ")}
+            </strong>
+            <span>
+              {activeHoldForShowtime
+                ? `${formatCurrencyVnd(activeHoldForShowtime.booking.total)}${holdCountdown ? ` · còn ${holdCountdown.formatted}` : ""}`
+                : isolatedSeats.length > 0
+                  ? `Đang để lẻ ghế ${isolatedSeats.map(formatSeatCode).join(", ")}`
+                  : formatCurrencyVnd(estimatedTotal)}
+            </span>
+          </div>
+          {isReleasing ? (
+            <Button type="button" disabled>
+              Đang trả ghế…
+            </Button>
+          ) : activeHoldForShowtime ? (
+            <Button asChild>
+              <Link to={`/booking/${encodeURIComponent(normalizedShowtimeId)}/combos`}>
+                Tiếp tục
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              disabled={
+                isolatedSeats.length > 0 || state.isSubmittingHold || cooldownSeconds > 0
+              }
+              onClick={handleHoldSubmit}
+            >
+              {state.isSubmittingHold ? "Đang giữ…" : "Giữ ghế"}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

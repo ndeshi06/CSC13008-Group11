@@ -14,6 +14,7 @@ export const BOOKING_ACTIONS = {
   HOLD_STARTED: "booking/HOLD_STARTED",
   HOLD_SUCCEEDED: "booking/HOLD_SUCCEEDED",
   HOLD_FAILED: "booking/HOLD_FAILED",
+  RESTORE_HOLD: "booking/RESTORE_HOLD",
   EXPIRE_ACTIVE_HOLD: "booking/EXPIRE_ACTIVE_HOLD",
   RESET_HOLD_FOR_RESELECTION: "booking/RESET_HOLD_FOR_RESELECTION",
   DISMISS_NOTICE: "booking/DISMISS_NOTICE",
@@ -264,6 +265,37 @@ export function bookingReducer(state, action) {
           seatLabels: nextActiveHold.seatLabels,
           showtimeMeta: nextActiveHold.showtimeMeta,
           paymentSession: null,
+        }),
+      };
+    }
+
+    case BOOKING_ACTIONS.RESTORE_HOLD: {
+      const booking = action.booking;
+      if (
+        state.isSubmittingHold ||
+        !isActiveHoldBooking(booking) ||
+        (isActiveHoldBooking(state.activeHold?.booking) &&
+          state.activeHold.booking.showtimeId?.toLowerCase() === booking.showtimeId?.toLowerCase())
+      ) {
+        return state;
+      }
+      const showtimeMeta = booking.showtime ?? state.showtimeMeta ?? null;
+      const seatLabels = action.seatLabels ?? [];
+      return {
+        ...state,
+        holdError: null,
+        selectionNotice: null,
+        holdExpiredNotice: false,
+        pendingIntent: null,
+        selectedSeatIds: [],
+        selectedCombos: Object.fromEntries(
+          (booking.combos ?? []).map((item) => [item.comboId, item.quantity]),
+        ),
+        showtimeMeta,
+        activeHold: { booking, guestToken: null, seatLabels, showtimeMeta },
+        bookingRecords: upsertBookingRecord(state.bookingRecords, booking, {
+          seatLabels,
+          showtimeMeta,
         }),
       };
     }

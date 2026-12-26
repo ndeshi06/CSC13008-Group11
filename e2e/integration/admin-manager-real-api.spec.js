@@ -205,9 +205,9 @@ async function findShowtimeRecord(page, showtimeId) {
   await expect(records.first()).toBeVisible();
 
   for (let i = 0; i < 50; i++) {
-    const record = records.filter({
-      hasText: showtimeId,
-    });
+    const record = page.locator(
+      `.workspace-record[data-showtime-id="${showtimeId}"]`,
+    );
 
     if (await record.count()) {
       return record.first();

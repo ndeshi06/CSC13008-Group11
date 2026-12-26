@@ -5,19 +5,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "../../components/ui/button";
 import { ApiError } from "../../lib/api";
+import { destinationAfterLogin, loginLimitMessage } from "../../lib/return-path";
 import { useAuth } from "../../state/auth-context";
 
 const schema = z.object({
   email: z.string().trim().email("Nhập địa chỉ email hợp lệ.").max(254),
   password: z.string().min(1, "Nhập mật khẩu."),
 });
-
-function destinationForRole(role) {
-  if (role === "admin") return "/admin";
-  if (role === "manager") return "/manager";
-  if (role === "staff") return "/staff";
-  return "/";
-}
 
 export function Component() {
   const { signIn } = useAuth();
@@ -33,13 +27,11 @@ export function Component() {
     setServerError("");
     try {
       const session = await signIn(values);
-      const requested = location.state?.from;
-      const destination = typeof requested === "string" && requested.startsWith("/") && !requested.startsWith("//")
-        ? requested
-        : destinationForRole(session.user.role);
-      navigate(destination, { replace: true });
+      navigate(destinationAfterLogin(session.user.role, location.state?.from), { replace: true });
     } catch (error) {
-      setServerError(error instanceof ApiError && error.status === 403
+      setServerError(error instanceof ApiError && error.status === 429
+        ? loginLimitMessage(error.retryAfterSeconds)
+        : error instanceof ApiError && error.status === 403
         ? "Tài khoản chưa xác thực email hoặc chưa được phép đăng nhập."
         : error instanceof ApiError && error.status === 401
           ? "Email hoặc mật khẩu chưa chính xác."
@@ -71,8 +63,8 @@ export function Component() {
           {isSubmitting ? "Đang đăng nhập…" : "Đăng nhập"}
         </Button>
         <div className="auth-links">
-          <Link to="/auth/forgot-password">Quên mật khẩu?</Link>
-          <Link to="/auth/register">Tạo tài khoản</Link>
+          <Link to="/auth/forgot-password" state={{ from: location.state?.from }}>Quên mật khẩu?</Link>
+          <Link to="/auth/register" state={{ from: location.state?.from }}>Tạo tài khoản</Link>
         </div>
       </form>
     </section>

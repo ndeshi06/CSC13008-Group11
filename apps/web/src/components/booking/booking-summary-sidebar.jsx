@@ -124,14 +124,14 @@ export function BookingSummarySidebar({
         <div className="seat-summary-total">
           <div>
             <span>
-              {showEstimatedComboDelta ? "Tổng tạm tính" : "Tổng thanh toán (máy chủ)"}
+              {showEstimatedComboDelta ? "Tổng tạm tính" : "Tổng thanh toán"}
             </span>
             <strong>{formatCurrencyVnd(estimatedGrandTotal)}</strong>
           </div>
           <p>
             {showEstimatedComboDelta
-              ? "Tổng tiền chính thức sẽ do máy chủ tính lại và xác nhận khi bạn lưu thông tin đặt vé."
-              : "Tổng tiền đã được Core API tính toán và xác nhận."}
+              ? "Tổng tiền chính thức được chốt khi bạn xác nhận thông tin đặt vé."
+              : "Đã gồm tiền ghế và bắp nước."}
           </p>
         </div>
 

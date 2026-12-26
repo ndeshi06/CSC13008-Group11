@@ -4,7 +4,8 @@ import { ChevronLeft, ChevronRight, Clock, Pause, Play, Ticket } from "lucide-re
 import { formatDuration, getMovieStatusLabel } from "../../lib/movie-format";
 import { MoviePosterArt } from "./movie-poster";
 
-const BUFFER = 2;
+// Đủ bản sao mỗi bên để màn hình rộng không hở khoảng trống ở hai đầu.
+const BUFFER = 4;
 
 function FeaturedCarouselInner({ movies, heading, intervalMs }) {
   const count = movies.length;
@@ -19,7 +20,7 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
   const timerStartRef = useRef(0);
   const remainingMsRef = useRef(intervalMs);
 
-  // Build circular slide strip with 2 clones on each side so left/right neighbors always peek smoothly.
+  // Build circular slide strip with BUFFER clones on each side so left/right neighbors always peek smoothly.
   const slides = useMemo(() => {
     if (!isLoopable) {
       return movies.map((movie, realIndex) => ({
@@ -223,7 +224,7 @@ function FeaturedCarouselInner({ movies, heading, intervalMs }) {
               >
                 {isActive ? (
                   <Link
-                    to={`/showtimes?movieId=${encodeURIComponent(movie.id)}`}
+                    to={`/movies/${encodeURIComponent(movie.id)}#movie-showtimes`}
                     className="featured-slide-card"
                     aria-label={`Đặt vé phim nổi bật ${movie.title}`}
                   >

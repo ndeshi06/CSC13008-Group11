@@ -1,4 +1,5 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MoveHorizontal } from "lucide-react";
 import {
   formatCurrencyVnd,
   formatSeatCode,
@@ -24,6 +25,27 @@ export function SeatMap({
   onToggleSeat,
 }) {
   const buttonRefs = useRef(new Map());
+  const viewportRef = useRef(null);
+  const [overflows, setOverflows] = useState(false);
+
+  // Trên điện thoại sơ đồ rộng hơn màn hình: canh vào giữa và báo khách có thể vuốt.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || typeof ResizeObserver === "undefined") return undefined;
+    let centered = false;
+    const observer = new ResizeObserver(() => {
+      const extra = viewport.scrollWidth - viewport.clientWidth;
+      setOverflows(extra > 4);
+      if (extra > 4 && !centered) {
+        centered = true;
+        viewport.scrollLeft = extra / 2;
+      }
+    });
+    observer.observe(viewport);
+    // Đổi sang phòng rộng hơn chỉ làm nội dung bên trong đổi cỡ.
+    if (viewport.firstElementChild) observer.observe(viewport.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
 
   const rows = useMemo(() => groupSeatsByRow(seats), [seats]);
   const typeSummary = useMemo(() => getSeatTypeSummary(seats), [seats]);
@@ -205,10 +227,18 @@ export function SeatMap({
         )}
       </div>
 
+      {overflows && (
+        <p className="seat-swipe-hint">
+          <MoveHorizontal size={15} aria-hidden="true" /> Vuốt ngang để xem hết các ghế
+        </p>
+      )}
+
       <div
-        className="seat-map-viewport"
+        ref={viewportRef}
+        className={`seat-map-viewport${overflows ? " is-scrollable" : ""}`}
         role="region"
         aria-label="Sơ đồ ghế phòng chiếu"
+        tabIndex={overflows ? 0 : undefined}
       >
         <div className="seat-map-rows">
           {rows.map(({ row, items }, rowIndex) => (

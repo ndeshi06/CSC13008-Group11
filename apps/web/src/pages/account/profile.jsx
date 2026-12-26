@@ -108,7 +108,7 @@ export function Component() {
         <div className="booking-card">
           <div className="booking-card-header">
             <h2>Thông tin định danh</h2>
-            <p>Các thông tin được xác thực từ Core API cho tài khoản của bạn.</p>
+            <p>Thông tin tài khoản của bạn.</p>
           </div>
 
           <div className="account-summary">

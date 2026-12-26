@@ -112,7 +112,7 @@ export const customerPages = [
   },
 ];
 export const adminPages = [
-  ["", "Tổng quan", "Doanh thu, vé bán và tỉ lệ lấp đầy."],
+  ["", "Tổng quan", "Toàn cảnh doanh thu, hệ thống cụm rạp, phim và nhân sự."],
   ["cinemas", "Quản lý cụm rạp", "Cụm rạp, địa chỉ và thông tin vận hành."],
   ["rooms", "Quản lý phòng chiếu", "Phòng chiếu, sơ đồ ghế và loại ghế."],
   ["movies", "Quản lý phim", "Phim, thể loại và phân loại độ tuổi."],
@@ -132,9 +132,9 @@ export const adminPages = [
 export const managerPages = [
   {
     path: "",
-    title: "Vận hành cụm rạp",
+    title: "Tổng quan cụm rạp",
     description: "Không gian dành cho quản lý rạp.",
-    feature: "Chỉ truy cập dữ liệu của cụm rạp được phân công.",
+    feature: "Theo dõi doanh thu, suất chiếu và đặt chỗ tại cụm rạp được phân công.",
   },
   ...adminPages.filter((p) =>
     ["showtimes", "bookings", "reports"].includes(p.path),
@@ -143,9 +143,9 @@ export const managerPages = [
 export const staffPages = [
   {
     path: "",
-    title: "Soát vé",
+    title: "Tổng quan soát vé",
     description: "Không gian dành cho nhân viên rạp.",
-    feature: "Quét QR hoặc nhập mã vé để check-in; xử lý vé đã sử dụng.",
+    feature: "Theo dõi lịch chiếu trong ca và quét mã QR check-in tại rạp.",
   },
   {
     path: "showtimes",

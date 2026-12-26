@@ -48,6 +48,8 @@ function showtimeSelect(db) {
   return [
     'st.id', 'st.movie_id', 'st.room_id', 'r.cinema_id', 'r.name as room_name',
     'st.starts_at', 'st.ends_at', 'st.format', 'st.status',
+    db.raw('(select m.title from movies m where m.id = st.movie_id) as movie_title'),
+    db.raw('(select c.name from cinemas c where c.id = r.cinema_id) as cinema_name'),
     db.raw(`coalesce((
       select min(pr.price)
       from pricing_rules pr
@@ -61,7 +63,9 @@ function showtimeDto(row) {
   return {
     id: row.id,
     movieId: row.movie_id,
+    movieTitle: row.movie_title,
     cinemaId: row.cinema_id,
+    cinemaName: row.cinema_name,
     roomId: row.room_id,
     roomName: row.room_name,
     startsAt: row.starts_at.toISOString(),

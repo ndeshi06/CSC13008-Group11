@@ -258,6 +258,7 @@ describe('admin and cinema operations route coverage', () => {
       id: resourceId, booking_code: 'ABCD1234', showtime_id: showtimeId, status: 'confirmed',
       seat_ids: ['seat-1'], total_amount: '90000', currency: 'VND', expires_at: null,
       created_at: new Date(), starts_at: new Date(Date.now() + 3 * 60 * 60_000), has_checkin: false,
+      ends_at: new Date(Date.now() + 5 * 60 * 60_000), movie_title: 'A Test Film', cinema_name: 'Cinema One',
     };
     const { api, token, calls } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
       'bookings as b': [{ firstValue: { total: '1' }, rows: [booking] }],
@@ -265,7 +266,10 @@ describe('admin and cinema operations route coverage', () => {
     const response = await api.get('/api/v1/management/bookings?page=1&pageSize=5').set(auth(token));
 
     expect(response.status).toBe(200);
-    expect(response.body.data[0]).toMatchObject({ id: resourceId, canCancel: true, seatIds: ['seat-1'] });
+    expect(response.body.data[0]).toMatchObject({
+      id: resourceId, canCancel: true, seatIds: ['seat-1'],
+      showtime: { id: showtimeId, movieTitle: 'A Test Film', cinemaName: 'Cinema One' },
+    });
     expect(calls.find(({ table }) => table === 'bookings as b').query.where)
       .toHaveBeenCalledWith('r.cinema_id', cinemaId);
   });
@@ -505,6 +509,7 @@ describe('admin and cinema operations route coverage', () => {
       id: showtimeId, movie_id: resourceId, room_id: 'e529f57f-afc2-49a2-9952-9408d42f8a99',
       cinema_id: cinemaId, room_name: 'Screen A', starts_at: new Date('2027-01-16T17:00:00Z'),
       ends_at: new Date('2027-01-16T18:30:00Z'), format: '2D', status: 'on_sale', from_price: '85000',
+      movie_title: 'A Test Film', cinema_name: 'Cinema One',
     };
     const { api, token, calls } = await setup({ role: 'manager', assignedCinema: cinemaId, queries: {
       'showtimes as st': [{ firstValue: { total: '1' }, rows: [row] }],
@@ -514,7 +519,7 @@ describe('admin and cinema operations route coverage', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       data: [{
-        id: showtimeId, movieId: resourceId, cinemaId, roomId: row.room_id, roomName: 'Screen A',
+        id: showtimeId, movieId: resourceId, movieTitle: 'A Test Film', cinemaId, cinemaName: 'Cinema One', roomId: row.room_id, roomName: 'Screen A',
         startsAt: row.starts_at.toISOString(), endsAt: row.ends_at.toISOString(),
         format: '2D', status: 'on_sale', fromPrice: 85000,
       }],

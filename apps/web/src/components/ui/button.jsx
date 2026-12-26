@@ -3,17 +3,17 @@ import { cva } from "class-variance-authority";
 import { cn } from "../../lib/utils";
 
 const variants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] disabled:pointer-events-none disabled:opacity-45",
+  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e50914] disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
-        default: "bg-[#2563eb] text-white hover:bg-[#1d4ed8]",
+        default: "bg-[#e50914] text-white hover:bg-[#c40812]",
         outline:
-          "border border-[#cbd5e1] bg-white text-[#0f172a] hover:bg-[#f8fafc] hover:border-[#94a3b8]",
-        ghost: "bg-transparent text-[#334155] hover:bg-[#f1f5f9]",
+          "border border-white/25 bg-white/10 text-white hover:bg-white/20 hover:border-white/45",
+        ghost: "bg-transparent text-neutral-200 hover:bg-white/10 hover:text-white",
         danger: "bg-[#dc2626] text-white hover:bg-[#b91c1c]",
         "danger-outline":
-          "border border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] hover:border-[#f87171]",
+          "border border-red-500/45 bg-red-500/15 text-red-300 hover:bg-red-500/25 hover:border-red-400",
       },
       size: {
         sm: "px-3 py-1.5 text-xs",

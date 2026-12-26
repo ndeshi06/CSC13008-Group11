@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Check, CheckCircle2, Copy, QrCode, Ticket } from "lucide-react";
 import { StatusBadge } from "../ui/status-badge";
 import { formatDateTimeHoChiMinh } from "../../lib/booking-flow";
+import { ShowtimeSummary } from "./showtime-summary";
 import { buildQrSvgModel } from "../../lib/qr-code";
 
 function TicketQrGraphic({ payload, seatLabel }) {
@@ -53,7 +54,7 @@ function TicketQrGraphic({ payload, seatLabel }) {
   );
 }
 
-export function TicketList({ tickets = [], seatLabelById = {}, bookingCode }) {
+export function TicketList({ tickets = [], seatLabelById = {}, bookingCode, showtime }) {
   const [copiedTicketId, setCopiedTicketId] = useState(null);
 
   async function handleCopyQr(ticket) {
@@ -108,6 +109,8 @@ export function TicketList({ tickets = [], seatLabelById = {}, bookingCode }) {
                 </StatusBadge>
               </div>
 
+              <ShowtimeSummary showtime={showtime} />
+
               {bookingCode && (
                 <p className="ticket-meta-line">
                   Mã đặt chỗ: <strong>{bookingCode}</strong>
@@ -120,12 +123,11 @@ export function TicketList({ tickets = [], seatLabelById = {}, bookingCode }) {
                 </p>
               )}
 
-              <div className="ticket-payload-row">
-                <span className="ticket-payload-label">
-                  <QrCode size={13} aria-hidden="true" /> Mã QR ký số:
-                </span>
+              <details className="ticket-payload-row">
+                <summary className="ticket-payload-label">Không quét được mã QR?</summary>
+                <p className="ticket-meta-line">Đưa mã dạng chữ này cho nhân viên soát vé:</p>
                 <code className="ticket-payload-code">{ticket.qrPayload}</code>
-              </div>
+              </details>
 
               <button
                 type="button"

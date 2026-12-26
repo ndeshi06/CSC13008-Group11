@@ -289,7 +289,7 @@ test.describe("Real Core API + PostgreSQL Integration E2E (no business API mocks
       }),
     ).toBeVisible();
 
-    await expect(page.getByText(/175\.000/)).toBeVisible();
+    await expect(page.locator(".seat-total-price")).toContainText("175.000");
 
     await expect(
       page.getByLabel(/Thời gian giữ ghế còn lại/i),
@@ -432,7 +432,7 @@ test.describe("Real Core API + PostgreSQL Integration E2E (no business API mocks
     expect(c2Row.booking_id).toBe(bookings[1].id);
   });
 
-  test("rejects real 422 INVALID_SEAT_SELECTION single-seat gap without persisting booking in PostgreSQL", async ({
+  test("blocks a single-seat gap in the UI and never persists a booking in PostgreSQL", async ({
     page,
   }) => {
     await page.goto(`/booking/${SHOWTIME_2D_ID}/seats`);
@@ -447,14 +447,7 @@ test.describe("Real Core API + PostgreSQL Integration E2E (no business API mocks
       page.getByText(/để trống 1 ghế lẻ/i),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Giữ ghế (1)" }).click();
-
-    await expect(
-      page.getByRole("heading", {
-        level: 2,
-        name: "Lựa chọn ghế chưa hợp lệ",
-      }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Giữ ghế (1)" })).toBeDisabled();
 
     const bookingsCount = await testDb("bookings")
       .count("* as count")

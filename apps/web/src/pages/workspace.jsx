@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { useLocation, useMatches, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, UsersRound } from "lucide-react";
+import { Banknote, ChevronDown, Ticket, TrendingUp, UsersRound } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { AdminCinemas } from "../components/workspace/admin-cinemas";
+import {
+  AdminOverview,
+  ManagerOverview,
+  PeriodSwitcher,
+  StaffOverview,
+} from "../components/workspace/workspace-overviews";
 import { apiGet, apiMutation, generateIdempotencyKey } from "../lib/api";
+import { PERIOD_OPTIONS, getHoChiMinhDateStr } from "../lib/workspace-period";
 import { useAuth } from "../state/auth-context";
 
 function privateScope(user) {
@@ -83,7 +90,7 @@ function editableRecord(item, pageKey) {
 }
 
 function RecordDetails({ item, pageKey, choices }) {
-  const cinemaLabel = choices.cinemas?.find((cinema) => cinema.value === item.cinemaId)?.label ?? item.cinemaId;
+  const cinemaLabel = choices.cinemas?.find((cinema) => cinema.value === item.cinemaId)?.label ?? (choices.cinemas ? "Không rõ cụm rạp" : "Đang tải…");
   const rows = {
     cinemas: [["Địa chỉ", item.address], ["Thành phố", item.city]],
     genres: [],
@@ -396,7 +403,7 @@ function Showtimes({ page, role }) {
         onSave={(data) => mutation.mutateAsync({ data, method: "POST" })}
       />}
     </details>}
-    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => { const attendeesOpen = selected === item.id; return <article className="workspace-record" key={item.id}><div className="workspace-record-head"><h2>{item.roomName} · {new Date(item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</h2><span className={`booking-status workspace-showtime-status status-${item.status}`}>{labels[item.status] ?? item.status}</span></div><p>{item.movieId} · {item.format} · từ {money.format(item.fromPrice)} đ</p><p className="muted">{item.id}</p>
+    {list.isPending ? <p role="status">Đang tải suất chiếu…</p> : list.isError ? <p role="alert" className="form-alert">{list.error.message}</p> : <><div className="workspace-records">{list.data.data.map((item) => { const attendeesOpen = selected === item.id; return <article className="workspace-record" key={item.id} data-showtime-id={item.id}><div className="workspace-record-head"><h2>{item.movieTitle ?? "Suất chiếu"}</h2><span className={`booking-status workspace-showtime-status status-${item.status}`}>{labels[item.status] ?? item.status}</span></div><p>{dateTime.format(new Date(item.startsAt))} · {item.roomName}{item.cinemaName ? ` · ${item.cinemaName}` : ""}</p><p className="muted">{item.format} · từ {money.format(item.fromPrice)} đ</p>
       {role !== "staff" && item.status === "draft" && <Button disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, method: "PATCH_STATUS", data: { status: "on_sale" } })}>Mở bán</Button>}
       {(role === "staff" || role === "manager") && <Button className={`attendees-toggle${attendeesOpen ? " is-open" : ""}`} variant="outline" type="button" aria-expanded={attendeesOpen} aria-controls={`attendees-${item.id}`} onClick={() => setSelected((current) => current === item.id ? "" : item.id)}><UsersRound size={17} aria-hidden="true" /><span>{attendeesOpen ? "Ẩn danh sách khách" : "Danh sách khán giả"}</span><ChevronDown className="attendees-chevron" size={16} aria-hidden="true" /></Button>}
       {attendeesOpen && <div className="attendees-panel" id={`attendees-${item.id}`}><Attendees showtimeId={item.id} /></div>}
@@ -446,8 +453,9 @@ function BookingRecords({ page }) {
       {!list.data.data.length ? <div className="empty-panel"><h2>Chưa có booking</h2><p>Booking trong phạm vi rạp sẽ hiển thị tại đây.</p></div> :
         <div className="workspace-records">{list.data.data.map((booking) => <article className="workspace-record" key={booking.id}>
           <div className="workspace-record-head"><h2>{booking.bookingCode}</h2><span className="booking-status">{labels[booking.status] ?? booking.status}</span></div>
+          {booking.showtime && <p>{booking.showtime.movieTitle} · {dateTime.format(new Date(booking.showtime.startsAt))} · {booking.showtime.roomName} · {booking.showtime.cinemaName}</p>}
           <p>{booking.seatIds.length} ghế · {money.format(booking.total)} đ</p>
-          <p className="muted">Mã suất chiếu: {booking.showtimeId} · {dateTime.format(new Date(booking.createdAt))}</p>
+          <p className="muted">Đặt lúc {dateTime.format(new Date(booking.createdAt))}</p>
           <Button variant="outline" aria-expanded={selectedId === booking.id} onClick={() => setSelectedId(selectedId === booking.id ? null : booking.id)}>
             {selectedId === booking.id ? "Đóng chi tiết" : "Xem chi tiết"}
           </Button>
@@ -493,37 +501,200 @@ function Attendees({ showtimeId }) {
 function Reports({ page }) {
   const { user } = useAuth();
   const scope = privateScope(user);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-  const [from, setFrom] = useState(today); const [to, setTo] = useState(today);
-  const report = useQuery({ queryKey: ["workspace", ...scope, "reports", from, to], queryFn: ({ signal }) => apiGet("/reports/summary", { params: { from, to }, signal, authenticated: true }) });
-  return <section className="workspace-section"><div className="page-heading"><p className="eyebrow">CINEMA / BÁO CÁO</p><h1>{page.title}</h1><p>{page.feature}</p></div><div className="workspace-filters"><label>Từ ngày<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>Đến ngày<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></div>
-    {report.isPending ? <p role="status">Đang tổng hợp báo cáo…</p> : report.isError ? <p role="alert" className="form-alert">{report.error.message}</p> : <div className="report-cards"><article><span>Doanh thu</span><strong>{money.format(report.data.revenue)} đ</strong></article><article><span>Vé đã bán</span><strong>{report.data.ticketsSold}</strong></article><article><span>Tỉ lệ lấp đầy</span><strong>{(report.data.occupancyRate * 100).toFixed(1)}%</strong></article></div>}
-  </section>;
-}
+  const isAdmin = user?.role === "admin";
+  const [nowMs] = useState(() => Date.now());
+  const today = getHoChiMinhDateStr(nowMs, 0);
+  const [from, setFrom] = useState(() => getHoChiMinhDateStr(nowMs, -6));
+  const [to, setTo] = useState(today);
+  const [cinemaId, setCinemaId] = useState("");
+  const [movieId, setMovieId] = useState("");
 
-function CheckIn({ page }) {
-  const [qrPayload, setQrPayload] = useState(""); const [result, setResult] = useState(null); const [error, setError] = useState("");
-  const mutation = useMutation({ mutationFn: () => apiMutation("/staff/tickets/check-in", { body: { qrPayload }, headers: { "Idempotency-Key": generateIdempotencyKey() } }),
-    onSuccess: setResult, onError: (e) => setError({
-      CHECKIN_WINDOW_CLOSED: "Chỉ có thể soát vé từ 30 phút trước đến 15 phút sau giờ bắt đầu.",
-      SHOWTIME_NOT_ACTIVE: "Suất chiếu đã hủy hoặc kết thúc, không thể soát vé.",
-    }[e.code] ?? e.message) });
-  return <section className="container auth-page"><div className="page-heading"><p className="eyebrow">CINEMA / SOÁT VÉ</p><h1>{page.title}</h1><p>{page.feature}</p></div><form className="auth-form" onSubmit={(event) => { event.preventDefault(); setError(""); setResult(null); mutation.mutate(); }}><label htmlFor="ticket-qr">Mã QR vé</label><textarea id="ticket-qr" rows="3" required value={qrPayload} onChange={(e) => setQrPayload(e.target.value)} /><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Đang xác thực…" : "Xác thực và check-in"}</Button>{error && <p role="alert" className="form-error">{error}</p>}{result && <p role="status" className="form-success">Check-in thành công · ghế {result.seat}</p>}</form></section>;
+  const activePreset =
+    PERIOD_OPTIONS.find(
+      (opt) => to === today && from === getHoChiMinhDateStr(nowMs, -(opt.days - 1)),
+    )?.key ?? "";
+
+  function applyPreset(presetKey) {
+    const opt = PERIOD_OPTIONS.find((item) => item.key === presetKey);
+    if (!opt) return;
+    setFrom(getHoChiMinhDateStr(nowMs, -(opt.days - 1)));
+    setTo(today);
+  }
+
+  const cinemasQuery = useQuery({
+    queryKey: ["workspace", ...scope, "report-cinemas"],
+    queryFn: ({ signal }) =>
+      apiGet("/admin/cinemas", { params: { page: 1, pageSize: 100 }, signal, authenticated: true }),
+    enabled: isAdmin,
+  });
+
+  const moviesQuery = useQuery({
+    queryKey: ["public", "report-movies"],
+    queryFn: ({ signal }) => apiGet("/movies", { params: { page: 1, pageSize: 100 }, signal }),
+  });
+
+  const reportParams = {
+    from,
+    to,
+    ...(isAdmin && cinemaId ? { cinemaId } : {}),
+    ...(movieId ? { movieId } : {}),
+  };
+
+  const report = useQuery({
+    queryKey: ["workspace", ...scope, "reports", from, to, isAdmin ? cinemaId : "", movieId],
+    queryFn: ({ signal }) =>
+      apiGet("/reports/summary", { params: reportParams, signal, authenticated: true }),
+  });
+
+  const occupancyPct = Math.round((report.data?.occupancyRate ?? 0) * 1000) / 10;
+  const activePresetLabel =
+    PERIOD_OPTIONS.find((opt) => opt.key === activePreset)?.label.toLowerCase() ??
+    "khoảng ngày đã chọn";
+
+  return (
+    <section className="workspace-section overview-page">
+      <header className="overview-hero">
+        <div className="overview-hero-copy">
+          <p className="eyebrow">CINEMA / BÁO CÁO</p>
+          <h1>{page.title}</h1>
+          <p className="overview-subtitle">{page.feature}</p>
+        </div>
+        <PeriodSwitcher value={activePreset} onChange={applyPreset} from={from} to={to} />
+      </header>
+
+      <div className="workspace-filters">
+        <label htmlFor="report-from">
+          Từ ngày
+          <input
+            id="report-from"
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </label>
+        <label htmlFor="report-to">
+          Đến ngày
+          <input
+            id="report-to"
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </label>
+        {isAdmin && (
+          <label htmlFor="report-cinema">
+            Cụm rạp
+            <select
+              id="report-cinema"
+              value={cinemaId}
+              onChange={(e) => setCinemaId(e.target.value)}
+            >
+              <option value="">Tất cả cụm rạp</option>
+              {(cinemasQuery.data?.data ?? []).map((cinema) => (
+                <option key={cinema.id} value={cinema.id}>
+                  {cinema.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label htmlFor="report-movie">
+          Phim
+          <select
+            id="report-movie"
+            value={movieId}
+            onChange={(e) => setMovieId(e.target.value)}
+          >
+            <option value="">Tất cả phim</option>
+            {(moviesQuery.data?.data ?? []).map((movie) => (
+              <option key={movie.id} value={movie.id}>
+                {movie.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {(cinemaId || movieId || activePreset !== "7d") && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setCinemaId("");
+              setMovieId("");
+              applyPreset("7d");
+            }}
+          >
+            Đặt lại
+          </Button>
+        )}
+      </div>
+
+      {report.isPending ? (
+        <p role="status">Đang tổng hợp báo cáo…</p>
+      ) : report.isError ? (
+        <p role="alert" className="form-alert">
+          {report.error.message}
+        </p>
+      ) : (
+        <div className="overview-kpi-grid" aria-label="Chỉ số báo cáo doanh thu">
+          <article className="overview-kpi-card is-primary">
+            <div className="overview-kpi-head">
+              <span>Doanh thu ({activePresetLabel})</span>
+              <span className="overview-kpi-icon" aria-hidden="true">
+                <Banknote size={18} />
+              </span>
+            </div>
+            <strong>{money.format(report.data.revenue)} đ</strong>
+            <p className="overview-kpi-meta">Tổng doanh thu vé & combo đã xác nhận thanh toán</p>
+          </article>
+
+          <article className="overview-kpi-card">
+            <div className="overview-kpi-head">
+              <span>Vé đã bán</span>
+              <span className="overview-kpi-icon is-amber" aria-hidden="true">
+                <Ticket size={18} />
+              </span>
+            </div>
+            <strong>{report.data.ticketsSold} vé</strong>
+            <p className="overview-kpi-meta">Số ghế thuộc các đơn đặt vé đã xác nhận</p>
+          </article>
+
+          <article className="overview-kpi-card">
+            <div className="overview-kpi-head">
+              <span>Tỉ lệ lấp đầy</span>
+              <span className="overview-kpi-icon is-emerald" aria-hidden="true">
+                <TrendingUp size={18} />
+              </span>
+            </div>
+            <strong>{occupancyPct.toFixed(1)}%</strong>
+            <div className="overview-progress" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, occupancyPct)}%` }} />
+            </div>
+            <p className="overview-kpi-meta">Tỉ lệ ghế bán ra trên tổng sức chứa suất chiếu</p>
+          </article>
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function Component() {
   const page = useMatches().at(-1)?.handle ?? { title: "Vận hành", feature: "" };
   const { pathname } = useLocation();
-  const pathKey = pathname.split("/").filter(Boolean).at(-1) ?? "";
-  const staff = pathname.startsWith("/staff");
-  const manager = pathname.startsWith("/manager");
-  const admin = pathname.startsWith("/admin");
-  if (staff && pathname === "/staff") return <CheckIn page={page} />;
-  if (pathKey === "showtimes" || manager && pathname === "/manager") return <Showtimes page={page} role={staff ? "staff" : manager ? "manager" : "admin"} />;
-  if (pathKey === "reports" || admin && !pathKey) return <Reports page={page} />;
-  if (pathKey === "bookings") return <BookingRecords page={page} />;
-  if (pathKey === "cinemas") return <AdminCinemas page={page} />;
-  if (pathKey === "users") return <JsonRecords pageKey="users" page={page} endpoint="/admin/users" canEdit={true} editSuffix="/access" allowDelete={false} allowCreate={false} />;
-  if (resources[pathKey]) return <JsonRecords pageKey={pathKey} page={page} endpoint={resources[pathKey].endpoint} />;
-  return <JsonRecords pageKey={null} page={page} endpoint="/management/bookings" canEdit={false} />;
+  const segments = pathname.split("/").filter(Boolean);
+  const roleBase = segments[0] ?? "";
+  const sectionKey = segments[1] ?? "";
+  const staff = roleBase === "staff";
+  const manager = roleBase === "manager";
+  const admin = roleBase === "admin";
+
+  if (admin && !sectionKey) return <AdminOverview page={page} />;
+  if (manager && !sectionKey) return <ManagerOverview page={page} />;
+  if (staff && !sectionKey) return <StaffOverview page={page} />;
+  if (sectionKey === "showtimes") return <Showtimes page={page} role={staff ? "staff" : manager ? "manager" : "admin"} />;
+  if (sectionKey === "reports") return <Reports page={page} />;
+  if (sectionKey === "bookings") return <BookingRecords page={page} />;
+  if (sectionKey === "cinemas") return <AdminCinemas page={page} />;
+  if (sectionKey === "users") return <JsonRecords pageKey="users" page={page} endpoint="/admin/users" canEdit={true} editSuffix="/access" allowDelete={false} allowCreate={false} />;
+  if (resources[sectionKey]) return <JsonRecords pageKey={sectionKey} page={page} endpoint={resources[sectionKey].endpoint} />;
+  return <AdminOverview page={page} />;
 }

@@ -17,6 +17,7 @@ import { Button } from "../components/ui/button";
 import { StatusBadge } from "../components/ui/status-badge";
 import {
   BookingStepHeader,
+  HoldRecoveryPanel,
   MissingHoldPanel,
 } from "../components/booking/booking-header";
 import { BookingSummarySidebar } from "../components/booking/booking-summary-sidebar";
@@ -39,6 +40,7 @@ import {
 import { isUnrecoverableBookingAccessError } from "../lib/payment-flow";
 import { useDocumentVisibility, useHoldCountdown } from "../lib/booking-hooks";
 import { formatCurrencyVnd, formatTimeHoChiMinh } from "../lib/seat-booking";
+import { useHoldRecovery } from "../lib/use-hold-recovery";
 import { isUuid } from "../lib/validation";
 import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
@@ -121,6 +123,8 @@ export function Component() {
       : null);
 
   const booking = activeHold?.booking ?? null;
+  // Trang này giữ đơn trong history state nên tải lại không làm mất ghế của khách vãng lai.
+  const { isRecovering } = useHoldRecovery(normalizedShowtimeId, { warnGuestOnLeave: false });
   const bookingId = booking?.id;
   const guestToken = activeHold?.guestToken ?? null;
   const showtimeMeta = activeHold?.showtimeMeta ?? state.showtimeMeta ?? null;
@@ -543,6 +547,7 @@ export function Component() {
 
       return cancelBooking(booking.id, {
         idempotencyKey: cancelKeyRef.current,
+        onlyHold: true,
         ...paymentAuthOptions,
       });
     },
@@ -670,7 +675,7 @@ export function Component() {
         showtimeId={normalizedShowtimeId || showtimeId}
         activeStep="payment"
         title="Thanh toán"
-        description="Bước 4 / 4 · Thanh toán qua SePay; trạng thái xác nhận và vé luôn lấy từ Core API."
+        description="Bước 4 / 4 · Thanh toán qua SePay, vé điện tử hiện ra ngay khi được xác nhận."
         backTo={`/booking/${encodeURIComponent(normalizedShowtimeId || showtimeId)}/checkout`}
         backLabel="Quay lại thông tin đặt vé"
         booking={booking}
@@ -678,7 +683,13 @@ export function Component() {
         showtimeMeta={showtimeMeta}
       />
 
-      {!validShowtimeId ||
+      {validShowtimeId &&
+      isRecovering &&
+      !booking &&
+      !cancelledHoldSummary &&
+      !expiredAfterSuccessSummary ? (
+        <HoldRecoveryPanel />
+      ) : !validShowtimeId ||
       (!booking && !cancelledHoldSummary && !expiredAfterSuccessSummary) ? (
         <MissingHoldPanel
           showtimeId={normalizedShowtimeId || showtimeId}
@@ -700,7 +711,7 @@ export function Component() {
                     <strong>
                       {expiredAfterSuccessSummary.booking.bookingCode}
                     </strong>{" "}
-                    đang ở trạng thái hết thời gian giữ ghế trên máy chủ. Hệ
+                    đã hết thời gian giữ ghế. Hệ
                     thống chưa xác nhận vé thành công — vui lòng kiểm tra lại
                     tại mục Tra cứu vé.
                   </p>
@@ -841,7 +852,7 @@ export function Component() {
                 <div className="payment-state-banner is-success">
                   <CheckCircle2 size={24} aria-hidden="true" />
                   <div>
-                    <h2>Đặt vé đã được máy chủ xác nhận</h2>
+                    <h2>Đặt vé thành công</h2>
                     <p>
                       Thanh toán đã hoàn tất và vé điện tử đã sẵn sàng cho mã
                       đặt chỗ <strong>{booking.bookingCode}</strong>.
@@ -927,19 +938,18 @@ export function Component() {
                 <div className="booking-card-header">
                   <h2>Khởi tạo phiên thanh toán</h2>
                   <p>
-                    Core API sẽ tạo phiên thanh toán với tổng tiền đã được máy
-                    chủ chốt là{" "}
-                    <strong>{formatCurrencyVnd(booking.total)}</strong>. Thời
-                    hạn phiên không vượt quá thời gian giữ ghế hiện tại.
+                    Số tiền cần thanh toán là{" "}
+                    <strong>{formatCurrencyVnd(booking.total)}</strong>. Hãy
+                    hoàn tất trước khi hết thời gian giữ ghế.
                   </p>
                 </div>
 
                 <div className="payment-notice-box">
                   <CreditCard size={18} aria-hidden="true" />
                   <p>
-                    Hệ thống hỗ trợ thanh toán qua SePay Sandbox. Giao dịch chỉ
-                    được tính là thành công khi Core API xác nhận trạng thái
-                    đặt vé <code>confirmed</code>.
+                    Thanh toán qua cổng SePay (môi trường thử nghiệm, không trừ
+                    tiền thật). Vé được phát hành sau khi thanh toán được xác
+                    nhận.
                   </p>
                 </div>
 
@@ -1004,7 +1014,7 @@ export function Component() {
                   </div>
 
                   <div>
-                    <dt>Số tiền (Core API)</dt>
+                    <dt>Số tiền</dt>
                     <dd className="seat-total-price">
                       {formatCurrencyVnd(paymentSession.amount)}
                     </dd>
@@ -1038,7 +1048,7 @@ export function Component() {
                             className="seat-spin"
                             aria-hidden="true"
                           />
-                          Đang chờ Core API xác nhận vé
+                          Đang chờ xác nhận vé
                         </>
                       ) : (
                         "Đã dừng đồng bộ tự động"
@@ -1053,12 +1063,10 @@ export function Component() {
                     Array.isArray(paymentSession.checkoutFields) &&
                     paymentSession.checkoutFields.length > 0 ? (
                       <div className="payment-sim-panel">
-                        <h3>Thanh toán qua SePay Sandbox</h3>
+                        <h3>Thanh toán qua SePay</h3>
                         <p>
-                          Số tiền thanh toán được lấy từ Core API. Cổng SePay
-                          Sandbox sẽ mở ở tab mới — hãy giữ nguyên tab này và
-                          quay lại sau khi hoàn tất để tự động nhận hoá đơn và
-                          vé điện tử.
+                          Cổng SePay sẽ mở ở tab mới. Hãy giữ nguyên tab này và
+                          quay lại sau khi thanh toán để nhận vé điện tử.
                         </p>
 
                         <form
@@ -1099,13 +1107,10 @@ export function Component() {
                       <div className="payment-state-banner is-warning">
                         <AlertCircle size={22} aria-hidden="true" />
                         <div>
-                          <h3>Cổng thanh toán chưa được cấu hình đầy đủ</h3>
+                          <h3>Cổng thanh toán tạm thời chưa sẵn sàng</h3>
                           <p>
-                            Phiên thanh toán đã được tạo nhưng dịch vụ thanh
-                            toán chưa trả về thông tin biểu mẫu SePay. Hãy kiểm
-                            tra cấu hình <code>SEPAY_MERCHANT_ID</code> và{" "}
-                            <code>SEPAY_SECRET_KEY</code> trong môi trường chạy
-                            Payment Service.
+                            Chưa mở được trang thanh toán SePay cho đơn này. Vui
+                            lòng thử lại sau hoặc liên hệ rạp để được hỗ trợ.
                           </p>
                         </div>
                       </div>
@@ -1128,15 +1133,12 @@ export function Component() {
                       />
                       <div>
                         <h3>
-                          Thanh toán đã ghi nhận · Đang chờ máy chủ xác nhận
-                          đặt vé
+                          Thanh toán đã ghi nhận · Đang chờ xác nhận đặt vé
                         </h3>
                         <p>
-                          Hệ thống đang kiểm tra trạng thái đơn đặt chỗ{" "}
-                          <strong>{booking.bookingCode}</strong> với Core API
-                          (tối đa 30 giây). Vé điện tử sẽ chỉ hiển thị khi máy
-                          chủ chuyển trạng thái sang{" "}
-                          <strong>Đã xác nhận</strong>.
+                          Đang xác nhận đơn{" "}
+                          <strong>{booking.bookingCode}</strong> (tối đa 30
+                          giây). Vé điện tử sẽ tự hiện ra khi xong.
                         </p>
                       </div>
                     </div>
@@ -1192,7 +1194,7 @@ export function Component() {
                       <div>
                         <h3>Đang chờ hệ thống hoàn tất xác nhận</h3>
                         <p>
-                          Cổng thanh toán đã báo hoàn tất nhưng máy chủ vẫn
+                          Cổng thanh toán đã báo hoàn tất nhưng hệ thống vẫn
                           đang xử lý xác nhận cho mã đặt chỗ{" "}
                           <strong>{booking.bookingCode}</strong>. Hệ thống chưa
                           xác nhận vé thành công — bạn hãy kiểm tra lại trạng

@@ -51,16 +51,21 @@ export function isValidEmail(value) {
   return trimmed.length > 0 && trimmed.length <= 254 && EMAIL_PATTERN.test(trimmed);
 }
 
+// Khách hay gõ hoặc dán số có khoảng trắng, dấu chấm, gạch ngang.
+export function normalizePhone(value) {
+  return String(value ?? "").replace(/[\s.()-]/g, "");
+}
+
 export function isValidPhone(value) {
   if (typeof value !== "string") return false;
-  return PHONE_PATTERN.test(value.trim());
+  return PHONE_PATTERN.test(normalizePhone(value));
 }
 
 export function validateContactForm({ fullName = "", email = "", phone = "" } = {}) {
   const errors = {};
   const trimmedName = String(fullName).trim();
   const trimmedEmail = String(email).trim();
-  const trimmedPhone = String(phone).trim();
+  const trimmedPhone = normalizePhone(phone);
 
   if (trimmedName.length < 2) {
     errors.fullName = "Họ và tên phải có ít nhất 2 ký tự.";

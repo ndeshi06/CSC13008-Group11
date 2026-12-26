@@ -1,17 +1,19 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSeatInventory, getSeatMapTime } from '../src/booking/booking-repository.js';
+import { getSeatInventory, getSeatMapTime, readShowtimeSummary } from '../src/booking/booking-repository.js';
 import { getSeatMap } from '../src/booking/seat-map-service.js';
 
 vi.mock('../src/booking/booking-repository.js', () => ({
   getSeatInventory: vi.fn(),
   getSeatMapTime: vi.fn(),
+  readShowtimeSummary: vi.fn(),
 }));
 
 describe('getSeatMap', () => {
   const showtimeId = '5db5b71b-e7bd-4708-a970-000000000020';
   const at = new Date('2026-12-25T10:00:00.000Z');
   const cinemaId = 'cinema-001';
+  const showtime = { id: showtimeId, movieTitle: 'Chuyến tàu đêm', startsAt: '2026-12-26T12:00:00.000Z' };
 
   let db;
   let trx;
@@ -27,6 +29,7 @@ describe('getSeatMap', () => {
 
     getSeatMapTime.mockResolvedValue({ at, cinemaId });
     getSeatInventory.mockResolvedValue([]);
+    readShowtimeSummary.mockResolvedValue(showtime);
   });
 
   it('returns an empty seat map with showtime metadata', async () => {
@@ -35,6 +38,7 @@ describe('getSeatMap', () => {
     expect(result).toEqual({
       showtimeId,
       cinemaId,
+      showtime,
       version: at.getTime(),
       updatedAt: at.toISOString(),
       seats: [],
@@ -42,6 +46,7 @@ describe('getSeatMap', () => {
 
     expect(getSeatMapTime).toHaveBeenCalledWith(trx, showtimeId);
     expect(getSeatInventory).toHaveBeenCalledWith(trx, showtimeId, at);
+    expect(readShowtimeSummary).toHaveBeenCalledWith(trx, showtimeId);
   });
 
   it('maps inventory fields into the seat map response', async () => {

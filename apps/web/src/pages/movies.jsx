@@ -25,6 +25,7 @@ import {
   formatDuration,
   formatReleaseDate,
   getMovieStatusLabel,
+  searchKey,
 } from "../lib/movie-format";
 
 const PAGE_SIZE = 12;
@@ -54,12 +55,10 @@ function useDebouncedValue(value, delayMs = 300) {
   return debounced;
 }
 
-function MovieCard({ movie, catalogUrl, selectedDate }) {
+function MovieCard({ movie, catalogUrl }) {
   const detailState = { fromCatalog: catalogUrl };
   const isEnded = movie.status === "ended";
-  const showtimesHref = selectedDate
-    ? `/showtimes?movieId=${encodeURIComponent(movie.id)}&date=${encodeURIComponent(selectedDate)}`
-    : `/showtimes?movieId=${encodeURIComponent(movie.id)}`;
+  const showtimesHref = `/movies/${encodeURIComponent(movie.id)}#movie-showtimes`;
 
   return (
     <article className="movie-card">
@@ -267,7 +266,7 @@ export function Component() {
 
   const rawMovies = useMemo(() => {
     if (!hasDateFilter) return data?.data ?? [];
-    const normalizedQ = filters.q.toLocaleLowerCase("vi");
+    const normalizedQ = searchKey(filters.q);
     const normalizedGenre = filters.genre.toLocaleLowerCase("vi");
     return (allMoviesForDateQuery.data ?? []).filter((movie) => {
       if (filters.status && movie.status !== filters.status) return false;
@@ -277,7 +276,7 @@ export function Component() {
       ) {
         return false;
       }
-      if (normalizedQ && !(movie.title ?? "").toLocaleLowerCase("vi").includes(normalizedQ)) {
+      if (normalizedQ && !searchKey(movie.title).includes(normalizedQ)) {
         return false;
       }
       return true;

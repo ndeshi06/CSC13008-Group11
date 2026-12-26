@@ -13,6 +13,7 @@ import {
 import { Button } from "../components/ui/button";
 import {
   BookingStepHeader,
+  HoldRecoveryPanel,
   MissingHoldPanel,
 } from "../components/booking/booking-header";
 import { useHoldCountdown } from "../lib/booking-hooks";
@@ -22,6 +23,7 @@ import {
   buildComboPatchItems,
   describeFlowApiError,
 } from "../lib/booking-flow";
+import { useHoldRecovery } from "../lib/use-hold-recovery";
 import { isUuid, validateContactForm } from "../lib/validation";
 import { useAuth } from "../state/auth-context";
 import { BOOKING_ACTIONS, useBooking } from "../state/booking-store";
@@ -40,6 +42,8 @@ export function Component() {
     state.activeHold?.booking?.showtimeId?.toLowerCase() === normalizedShowtimeId
       ? state.activeHold
       : null;
+
+  const { isRecovering } = useHoldRecovery(normalizedShowtimeId);
 
   const showtimeMeta = activeHold?.showtimeMeta ?? state.showtimeMeta ?? null;
 
@@ -171,7 +175,7 @@ export function Component() {
         showtimeId={normalizedShowtimeId || showtimeId}
         activeStep="checkout"
         title="Thông tin đặt vé"
-        description="Bước 3 / 4 · Nhập thông tin nhận vé và xác nhận báo giá chính thức từ máy chủ."
+        description="Bước 3 / 4 · Nhập thông tin nhận vé và kiểm tra tổng tiền."
         backTo={`/booking/${encodeURIComponent(normalizedShowtimeId || showtimeId)}/combos`}
         backLabel="Quay lại chọn bắp nước"
         booking={activeHold?.booking}
@@ -179,7 +183,9 @@ export function Component() {
         showtimeMeta={showtimeMeta}
       />
 
-      {!validShowtimeId || !activeHold ? (
+      {validShowtimeId && isRecovering ? (
+        <HoldRecoveryPanel />
+      ) : !validShowtimeId || !activeHold ? (
         <MissingHoldPanel
           showtimeId={normalizedShowtimeId || showtimeId}
           validShowtimeId={validShowtimeId}
@@ -195,7 +201,8 @@ export function Component() {
                   <div className="seat-alert-body">
                     <h2>Thông tin đơn đặt vé đã được chốt</h2>
                     <p>
-                      Đơn đặt vé đang ở trạng thái <strong>{activeHold.booking.status}</strong>{" "}
+                      Đơn đặt vé{" "}
+                      {activeHold.booking.status === "confirmed" ? "đã được xác nhận" : "đang chờ thanh toán"}{" "}
                       nên không thể chỉnh sửa thêm. Hãy chuyển sang bước tiếp theo để theo dõi
                       thanh toán hoặc xem vé.
                     </p>
@@ -375,7 +382,7 @@ export function Component() {
                     disabled={patchMutation.isPending || countdown?.expired}
                   >
                     {patchMutation.isPending
-                      ? "Đang xác nhận với máy chủ…"
+                      ? "Đang xác nhận…"
                       : "Xác nhận thông tin & sang thanh toán"}
                     {!patchMutation.isPending && <ArrowRight size={16} aria-hidden="true" />}
                   </Button>

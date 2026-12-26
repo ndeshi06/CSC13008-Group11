@@ -468,7 +468,7 @@ export function describeBookingApiError(error) {
     return {
       title: "Dịch vụ giữ ghế chưa được kích hoạt",
       message:
-        "Core API hiện trả về 501 (NOT_IMPLEMENTED) do module lưu trữ booking đang chờ tích hợp.",
+        "Tính năng giữ ghế đang tạm ngưng. Vui lòng thử lại sau.",
       detailsList,
       requestId,
     };
