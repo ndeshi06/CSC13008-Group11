@@ -1,21 +1,23 @@
 \chapter{Quy trình làm việc nhóm}
 
 \section{Phân công công việc}
-Nhóm chia việc theo các chức năng sẽ trình bày trong buổi demo. Mỗi bạn phụ trách một nhóm chức năng để khi ghép lại có thể chạy các luồng chính của hệ thống.
+Nhóm phân công theo vai trò: quản lý nhóm và API, backend, frontend và QA/Tester.
 
 \begin{table}[H]
-\centering
-\small
-\begin{tabularx}{\textwidth}{|p{2.3cm}|X|X|}
-\hline
-\rowcolor{headerblue} Thành viên & Phần phụ trách & Phần demo \\ \hline
-Thịnh & Admin, manager và staff. & Các chức năng quản lý và vận hành rạp. \\ \hline
-Khoa & Giao diện chính và luồng khách đặt vé. & Mô tả giao diện, luồng khách vãng lai đặt vé (thành công). \\ \hline
-Nguyên & Lọc/tìm phim theo rạp, lịch sử vé và tra cứu vé. & Tìm phim, xem vé đã đặt và tra cứu bằng mã đặt chỗ. \\ \hline
-Tuấn & Luồng đặt vé, payment và notification. & Thông báo thanh toán thành công hoặc hủy thanh toán; đăng ký/đăng nhập; thông báo đặt vé thành công hoặc hủy vé. \\ \hline
-\end{tabularx}
-\caption{Phân công phần việc và nội dung demo}
+	\centering
+	\small
+	\begin{tabularx}{\textwidth}{|p{2.3cm}|p{3.5cm}|X|}
+		\hline
+		\rowcolor{headerblue} Thành viên & Vai trò & Phần phụ trách \\ \hline
+		Thịnh & Trưởng nhóm, phụ trách API & Lập kế hoạch, giao việc, theo dõi tiến độ; thiết kế và quản lý API giao tiếp giữa backend và frontend. \\ \hline
+		Nguyên & Lập trình backend core & Xây dựng cơ sở dữ liệu và xử lý nghiệp vụ chính: phim, rạp, suất chiếu, đặt vé, thanh toán và tài khoản. \\ \hline
+		Khoa & Lập trình frontend & Xây dựng giao diện người dùng và trang quản trị; kết nối giao diện với backend thông qua API. \\ \hline
+		Tuấn & QA/Tester & Viết test case, kiểm thử chức năng, API và các luồng chính; ghi nhận lỗi và kiểm tra lại sau khi sửa. \\ \hline
+	\end{tabularx}
+	\caption{Phân công công việc trong nhóm}
 \end{table}
+
+\noindent{Bảng trên chỉ thể hiện phần việc phụ trách chính của từng thành viên. Trong quá trình thực hiện, các thành viên có thể luân phiên và hỗ trợ lẫn nhau, đảm nhận vai trò fullstack khi cần.}
 
 \section{Quá trình phối hợp}
 

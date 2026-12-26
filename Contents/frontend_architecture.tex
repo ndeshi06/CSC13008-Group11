@@ -215,8 +215,3 @@ State được phân tách thành \textbf{4 lớp theo vai trò} dựa trên ngu
 \caption{Phân loại và nơi lưu trữ từng loại State ở tầng Front-end}
 \label{tab:state-storage}
 \end{table}
-
-\paragraph{Tóm tắt nguyên tắc.}
-\textbf{Core API là nguồn chân lý duy nhất} cho trạng thái ghế, báo giá chính thức, thanh toán và vé điện tử. Về bảo mật phiên, các token phía JavaScript (\feid{accessToken}, \feid{guestToken}, \feid{lookupToken}) chỉ lưu trong RAM/Context (không ghi lên URL hay Web Storage), còn refresh token nằm trong cookie \texttt{HttpOnly}; toàn bộ cache riêng tư và dữ liệu đặt vé đều được xóa sạch ngay khi đổi danh tính người dùng.
-
-\endgroup
