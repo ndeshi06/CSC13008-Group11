@@ -3,22 +3,42 @@
 
 
 \section{Kiểm thử hệ thống}
-Nhóm cần kiểm tra hệ thống ở nhiều mức. Unit test dùng để kiểm tra các quy tắc nhỏ như tính giá, chọn ghế và validation. API test kiểm tra request hợp lệ cũng như các lỗi thường gặp. Component test kiểm tra form và các thành phần giao diện. Cuối cùng, Playwright có thể chạy lại các luồng như đăng nhập, đặt vé và tra cứu vé trên ứng dụng.
+
+Hệ thống được tiếp cận kiểm thử ở nhiều mức nhằm đánh giá tính đúng đắn của các thành phần và khả năng đáp ứng các luồng nghiệp vụ chính.
+
+\begin{itemize}
+	\item \textbf{Unit Test:} Kiểm tra các đơn vị xử lý nghiệp vụ độc lập, tập trung vào những quy tắc như tính giá vé, lựa chọn ghế và kiểm tra tính hợp lệ của dữ liệu đầu vào (validation).
+	
+	\item \textbf{API Test:} Đánh giá hoạt động của các API thông qua việc kiểm tra request và response, bao gồm cả trường hợp hợp lệ và các tình huống lỗi như dữ liệu không hợp lệ, chưa xác thực, không đủ quyền truy cập hoặc xảy ra xung đột nghiệp vụ.
+	
+	\item \textbf{Component Test:} Kiểm tra tính đúng đắn của các thành phần giao diện, đặc biệt là biểu mẫu (form), cơ chế kiểm tra dữ liệu đầu vào và các trạng thái tương tác.
+	
+	\item \textbf{End-to-End Test:} Sử dụng Playwright để kiểm thử các luồng nghiệp vụ xuyên suốt trên trình duyệt, tiêu biểu như đăng nhập, đặt vé và tra cứu vé.
+\end{itemize}
+
+Các mức kiểm thử trên giúp đánh giá hệ thống từ từng thành phần riêng lẻ đến các quy trình nghiệp vụ hoàn chỉnh. Trong đó, kết quả định lượng về độ bao phủ mã nguồn của API được trình bày tại Mục tiếp theo.
+
 \section{Số liệu coverage hiện có}
+
+Độ bao phủ mã nguồn (Code Coverage) được sử dụng để đánh giá mức độ mã nguồn được thực thi trong quá trình kiểm thử. Kết quả đo coverage của API được minh họa trong Hình~\ref{fig:api-coverage}.
+
 \begin{figure}[H]
 	\centering
 	\includegraphics[width=1\textwidth]{images/6.2.1.1.png}
-	\caption{Kết quả code coverage của API}
+	\caption{Kết quả đo độ bao phủ mã nguồn của API}
+	\label{fig:api-coverage}
 \end{figure}
-Line coverage của API là 81,55\% (1.455/1.784 dòng), còn branch coverage là 68,24\% (958/1.390 nhánh).
+
+Kết quả cho thấy Line Coverage đạt 81,55\% (1.455/1.784 dòng), trong khi Branch Coverage đạt 68,24\% (958/1.390 nhánh).
+
+Line Coverage trên 80\% cho thấy phần lớn các dòng lệnh trong phạm vi đo lường đã được thực thi. Tuy nhiên, Branch Coverage thấp hơn đáng kể, phản ánh việc một số nhánh điều kiện vẫn chưa được kiểm thử đầy đủ. Đây là điểm cần tiếp tục cải thiện, đặc biệt đối với các nghiệp vụ có nhiều trạng thái và tình huống ngoại lệ như giữ ghế, xử lý thanh toán, kiểm tra quyền truy cập và tiếp nhận webhook.
+
+Nhìn chung, kết quả coverage cho thấy các luồng xử lý chính đã được kiểm thử ở mức tương đối tốt. Tuy nhiên, cần bổ sung các trường hợp kiểm thử cho những nhánh chưa được bao phủ nhằm nâng cao khả năng phát hiện lỗi và độ tin cậy của hệ thống.
 
 \section{Đo hiệu năng}
 \label{sec:lighthouse-desktop}
 
-Nhóm sử dụng Autocannon để đánh giá hiệu năng của các API
-lịch chiếu và trạng thái ghế, đồng thời sử dụng Lighthouse
-để đánh giá hiệu năng tải trang chủ. Kết quả đo được tổng hợp
-trong Bảng~\ref{tab:performance}.
+Nhóm tiến hành đánh giá hiệu năng ở hai khía cạnh: thời gian phản hồi của API và hiệu năng tải trang trên trình duyệt. Autocannon được sử dụng để đo hiệu năng của API lịch chiếu và API trạng thái ghế, trong khi Lighthouse được sử dụng để đánh giá hiệu năng trang chủ. Kết quả thực nghiệm được tổng hợp trong Bảng~\ref{tab:performance}.
 
 \begin{table}[H]
 	\centering
@@ -53,26 +73,65 @@ trong Bảng~\ref{tab:performance}.
 	\label{tab:performance}
 \end{table}
 
-Các phép đo được thực hiện trên môi trường Docker Compose local (CPU Intel Core i5-10300H, 8 CPU logic) với dữ liệu demo gồm 42 suất chiếu phù hợp điều kiện truy vấn (tối đa 20 kết quả/trang). Mỗi endpoint API được đo bằng Autocannon trong 20 giây với 10 kết nối đồng thời. Lighthouse chạy ở chế độ desktop (Chrome 158, 1350$\times$940, RTT 40 ms, băng thông 10.240 Kbps, CPU slowdown 1$\times$).
+Các phép đo được thực hiện trên môi trường Docker Compose cục bộ với cấu hình phần cứng CPU Intel Core i5-10300H, gồm 8 CPU logic. Dữ liệu thử nghiệm là dữ liệu demo với 42 suất chiếu thỏa mãn điều kiện truy vấn; số lượng kết quả tối đa trên mỗi trang được giới hạn ở 20.
 
-Nhìn chung, các API đạt độ trễ thấp và không phát sinh lỗi; dung lượng bundle trang chủ nằm trong giới hạn đề ra. Tuy nhiên, chỉ số CLS đạt 0,243 vẫn cao hơn ngưỡng khuyến nghị 0,1 do dịch chuyển bố cục khi tải trang.
+Đối với kiểm thử API, mỗi endpoint được đo bằng Autocannon trong thời gian 20 giây với 10 kết nối đồng thời. Đối với kiểm thử giao diện, Lighthouse được chạy ở chế độ Desktop trên Chrome 158, với độ phân giải 1350$\times$940, RTT 40 ms, băng thông 10.240 Kbps và hệ số giới hạn CPU (CPU slowdown) 1$\times$.
+
+Từ kết quả thực nghiệm, có thể rút ra một số nhận xét:
+
+\begin{itemize}
+	\item \textbf{Hiệu năng API:} Cả hai endpoint đều có thời gian phản hồi trung bình thấp hơn đáng kể so với mục tiêu đề ra. Trong thời gian đo, hệ thống không ghi nhận request lỗi. Kết quả cho thấy các API đáp ứng tốt trong điều kiện thử nghiệm hiện tại.
+	
+	\item \textbf{Hiệu năng tải trang:} Điểm Performance của Lighthouse đạt 80/100, vừa đáp ứng mục tiêu đề ra. Các chỉ số FCP, LCP và TBT lần lượt đạt 0,3 giây, 1,8 giây và 0 ms. Tuy nhiên, CLS đạt 0,243, cao hơn ngưỡng khuyến nghị 0,1, cho thấy bố cục trang vẫn xuất hiện hiện tượng dịch chuyển trong quá trình tải nội dung.
+	
+	\item \textbf{Kích thước tài nguyên:} Bundle trang chủ có dung lượng 172,7 KB gzip, thấp hơn giới hạn 250 KB. Điều này cho thấy dung lượng tài nguyên JavaScript và CSS cần tải trên trang chủ nằm trong phạm vi mục tiêu của nhóm.
+\end{itemize}
+
+Nhìn chung, các API và kích thước bundle đều đạt mục tiêu đề ra. Tuy nhiên, chỉ số CLS vẫn cần được cải thiện nhằm hạn chế hiện tượng dịch chuyển bố cục khi tải trang. Bên cạnh đó, do các phép đo được thực hiện trên tập dữ liệu demo và cấu hình thử nghiệm giới hạn, kết quả chưa đủ để đại diện cho hiệu năng của hệ thống trong môi trường triển khai thực tế với quy mô dữ liệu và số lượng người dùng lớn hơn.
 
 \section{Phân tích truy vấn bằng EXPLAIN ANALYZE}
-\texttt{EXPLAIN ANALYZE} cho PostgreSQL vừa thực thi truy vấn vừa in ra kế hoạch mà database đã chọn. Kết quả cho biết số dòng ước tính và số dòng thực tế ở từng bước, các kiểu scan/join, thời gian lập kế hoạch và thời gian thực thi. Nhờ đó, nhóm có thể xem truy vấn có dùng index ở các điều kiện phù hợp hay không và phát hiện bước nào tốn thời gian.
 
-Nhóm chạy lệnh này trên database demo sau khi nạp dữ liệu. Bảng dưới đây ghi thời gian thực thi lấy từ query plan. Truy vấn lịch chiếu gồm phần lấy 20 dòng của trang đầu và phần đếm tổng số kết quả; truy vấn sơ đồ ghế lấy trạng thái của các ghế thuộc một suất chiếu mẫu.
+Nhóm sử dụng lệnh \texttt{EXPLAIN ANALYZE} của PostgreSQL để phân tích kế hoạch thực thi và đánh giá chi phí xử lý của các truy vấn tại tầng cơ sở dữ liệu.
+
+Khác với \texttt{EXPLAIN}, chỉ cung cấp kế hoạch thực thi dự kiến, \texttt{EXPLAIN ANALYZE} thực sự thực thi truy vấn và trả về các thông tin như số dòng ước tính, số dòng thực tế tại từng bước, phương thức truy cập dữ liệu (Scan), phương thức kết hợp dữ liệu (Join), thời gian lập kế hoạch (Planning Time) và thời gian thực thi (Execution Time).
+
+Thông qua các thông tin này, nhóm có thể đánh giá việc sử dụng chỉ mục (Index) tại các điều kiện truy vấn, đồng thời xác định những bước xử lý có chi phí đáng kể để xem xét khả năng tối ưu.
+
+Các phép đo được thực hiện trên database demo sau khi nạp dữ liệu thử nghiệm. Nhóm tập trung phân tích ba truy vấn nghiệp vụ: truy vấn lấy danh sách lịch chiếu ở trang đầu, truy vấn đếm tổng số lịch chiếu thỏa mãn điều kiện lọc và truy vấn lấy trạng thái ghế của một suất chiếu mẫu. Kết quả được tổng hợp trong Bảng~\ref{tab:explain-analyze}.
 
 \begin{table}[H]
-\centering
-\small
-\begin{tabularx}{\textwidth}{|p{3.6cm}|p{2.1cm}|p{2.1cm}|X|}
-\hline
-\rowcolor{headerblue} Truy vấn & Planning time & Execution time & Quan sát từ query plan \\ \hline
-Lịch chiếu, trang đầu & 1,549 ms & 1,769 ms & Dùng top-N heapsort để lấy 20 dòng. Dữ liệu demo trả về 42 suất phù hợp. \\ \hline
-Đếm tổng lịch chiếu & 0,615 ms & 1,565 ms & Đếm 42 suất phù hợp trước khi phân trang. \\ \hline
-Sơ đồ ghế một suất & 1,052 ms & 0,316 ms & Trả 96 ghế; dùng index theo room cho seats và khóa chính showtime\_seats khi nối trạng thái ghế. \\ \hline
-\end{tabularx}
-\caption{Một số kết quả EXPLAIN ANALYZE trên database demo}
+	\centering
+	\small
+	\begin{tabularx}{\textwidth}{|p{3.6cm}|p{2.1cm}|p{2.1cm}|X|}
+		\hline
+		\rowcolor{headerblue}
+		Truy vấn & Planning Time & Execution Time & Quan sát từ query plan \\ \hline
+		
+		Lịch chiếu, trang đầu
+		& 1,549 ms
+		& 1,769 ms
+		& Sử dụng Top-N Heapsort để lấy 20 kết quả đầu tiên. Dữ liệu demo có 42 suất chiếu thỏa mãn điều kiện truy vấn. \\ \hline
+		
+		Đếm tổng lịch chiếu
+		& 0,615 ms
+		& 1,565 ms
+		& Thực hiện đếm 42 suất chiếu thỏa mãn điều kiện lọc trước khi phân trang. \\ \hline
+		
+		Sơ đồ ghế một suất
+		& 1,052 ms
+		& 0,316 ms
+		& Trả về 96 ghế; sử dụng index theo room đối với bảng seats và khóa chính của showtime\_seats khi kết hợp dữ liệu trạng thái ghế. \\ \hline
+	\end{tabularx}
+	\caption{Kết quả phân tích một số truy vấn bằng EXPLAIN ANALYZE}
+	\label{tab:explain-analyze}
 \end{table}
 
-Ở query lịch chiếu, database dùng index để tìm phim theo khóa chính và dùng index theo phòng khi kiểm tra loại ghế có giá áp dụng. Với bảng nhỏ như rooms, cinemas và pricing\_rules, query plan chọn sequential scan; điều này hợp lý với lượng dữ liệu demo hiện tại vì đọc tuần tự bảng nhỏ có chi phí thấp. Truy vấn sơ đồ ghế lấy ghế theo room và nối inventory bằng khóa (showtime\_id, seat\_id). Thời gian đo chỉ phản ánh dataset demo hiện tại.
+Từ kết quả phân tích query plan, có thể nhận thấy PostgreSQL lựa chọn các phương thức truy cập dữ liệu phù hợp với đặc điểm của từng truy vấn.
+
+Đối với truy vấn lịch chiếu, hệ quản trị cơ sở dữ liệu sử dụng chỉ mục để tìm phim theo khóa chính và chỉ mục theo phòng khi kiểm tra loại ghế có áp dụng quy tắc giá tương ứng. Phương thức Top-N Heapsort được sử dụng để lựa chọn 20 kết quả đầu tiên theo yêu cầu phân trang.
+
+Đối với các bảng có quy mô dữ liệu nhỏ như \texttt{rooms}, \texttt{cinemas} và \texttt{pricing\_rules}, query plan lựa chọn Sequential Scan thay vì Index Scan. Đây là lựa chọn hợp lý trong điều kiện dữ liệu thử nghiệm hiện tại, do việc đọc tuần tự một bảng nhỏ có thể có chi phí thấp hơn so với truy cập thông qua chỉ mục.
+
+Đối với truy vấn sơ đồ ghế, hệ thống lấy danh sách ghế theo phòng và kết hợp với dữ liệu trạng thái trong bảng \texttt{showtime\_seats} thông qua khóa tương ứng gồm \texttt{showtime\_id} và \texttt{seat\_id}. Truy vấn trả về 96 ghế với thời gian thực thi 0,316 ms.
+
+Nhìn chung, các kết quả cho thấy việc thiết kế khóa và chỉ mục đã hỗ trợ các truy vấn nghiệp vụ chính trong phạm vi dữ liệu thử nghiệm. Tuy nhiên, các số liệu trên chỉ phản ánh hiệu năng của database demo tại thời điểm đo. Khi quy mô dữ liệu tăng lên, cần tiếp tục phân tích query plan và thực hiện benchmark để đánh giá nhu cầu bổ sung hoặc điều chỉnh chỉ mục.
