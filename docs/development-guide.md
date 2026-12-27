@@ -147,3 +147,12 @@ npm run preview
 
 `preview` phục vụ build tại `http://127.0.0.1:4173`. Host triển khai SPA cần
 rewrite đường dẫn frontend về `index.html` để tải trực tiếp và refresh route.
+Swagger UI ở đường dẫn `/api-docs`, đọc contract từ `/docs/openapi.json`; Vite
+phục vụ sẵn file OpenAPI trong `dev`, `preview` và `build`.
+
+## Triển khai cloud
+
+Bản demo công khai chạy trên Vercel (SPA/Swagger UI) và Render (Core API,
+Payment, Notification, PostgreSQL 17). Xem
+[Hướng dẫn triển khai Vercel + Render](deployment.md) để biết URL, biến môi
+trường, migration/seed, cách deploy lại và các giới hạn của gói miễn phí.

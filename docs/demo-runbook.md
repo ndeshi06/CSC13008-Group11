@@ -36,19 +36,25 @@ container chạy dài cần `healthy`.
 
 ## URL và tài khoản
 
-| Thành phần | URL local |
-| --- | --- |
-| Frontend | http://localhost:9080 |
-| Core API health | http://localhost:9080/api/v1/health |
-| Core API trực tiếp | http://localhost:13000/api/v1/health |
-| Core OpenAPI | http://localhost:9080/docs/openapi.json |
-| Payment health | http://localhost:13001/health |
-| Mailpit | http://localhost:18025 |
+| Thành phần | URL local | URL công khai (Vercel + Render) |
+| --- | --- | --- |
+| Frontend (SPA) | http://localhost:9080 | https://cinema-group11.vercel.app |
+| Swagger UI | http://localhost:9080/api-docs | https://cinema-group11.vercel.app/api-docs |
+| Core API health | http://localhost:9080/api/v1/health | https://cinema-group11.vercel.app/api/v1/health |
+| Core API trực tiếp | http://localhost:13000/api/v1/health | https://cinema-core-api-0cjh.onrender.com/api/v1/health |
+| Core OpenAPI | http://localhost:9080/docs/openapi.json | https://cinema-group11.vercel.app/docs/openapi.json |
+| Payment health | http://localhost:13001/health | https://cinema-payment-service-rssu.onrender.com/health |
+| Notification health | trong container (`http://127.0.0.1:3002/health`) | https://cinema-notification-service-l4hz.onrender.com/health |
+| Mailpit | http://localhost:18025 | — |
 
-Notification Service chỉ mở trong mạng Docker Compose; kiểm tra health từ trong
-container (`http://127.0.0.1:3002/health`). Đây là service-to-service, không phải
-URL trình duyệt. Các URL trên là local, repository hiện không cấu hình URL cloud
-công khai.
+Notification Service chỉ mở trong mạng Docker Compose ở bản local; kiểm tra health
+từ trong container (`http://127.0.0.1:3002/health`). Đây là service-to-service,
+không phải URL trình duyệt. Bản cloud dùng Vercel cho SPA/Swagger và rewrite
+`/api/v1/*` sang Core API trên Render, không phụ thuộc máy demo. Web service free
+của Render ngủ sau khoảng 15 phút không có request nên lần gọi đầu có thể chậm.
+Cấu hình, cách deploy và giới hạn free tier xem
+[Hướng dẫn triển khai](deployment.md) và mục
+[Bản demo công khai](../README.md#bản-demo-công-khai).
 
 | Vai trò | Tài khoản | Mật khẩu lấy từ |
 | --- | --- | --- |
@@ -121,46 +127,45 @@ Payment, Notification, ba database và Mailpit là `healthy`. Mở frontend, t�
 `/showtimes`, đăng nhập customer/admin/manager/staff và kiểm tra Mailpit trước
 khi bắt đầu trình chiếu.
 
-## SePay Sandbox và ngrok
+## SePay Sandbox và Render
 
-1. Trong Cổng thanh toán SePay, chọn Sandbox. Điền `SEPAY_MERCHANT_ID`,
-   `SEPAY_SECRET_KEY` và `SEPAY_IPN_SECRET` Sandbox vào root `.env` rồi chạy lại
-   script demo. Ba biến này thuộc Payment Service.
+1. Trong Cổng thanh toán SePay, chọn Sandbox. Với bản local, điền
+   `SEPAY_MERCHANT_ID`, `SEPAY_SECRET_KEY` và `SEPAY_IPN_SECRET` Sandbox vào root
+   `.env` rồi chạy lại script demo. Với bản cloud, cấu hình cùng ba biến này trên
+   Render Payment Service. Ba biến này thuộc Payment Service.
 2. `DEMO_PUBLIC_APP_URL` mặc định là `http://localhost:9080` và được dùng cho CORS,
    liên kết email và URL quay lại từ checkout. Điền `DEMO_SEPAY_SUCCESS_URL` nếu
-   cần chỉ định riêng địa chỉ frontend quay lại. Kiểm tra URL này trên trình
-   duyệt dùng để thanh toán. Tham số kết quả do Payment Service tạo.
-3. Đăng nhập ngrok và lưu Traffic Policy sau vào file cục bộ `payment-ipn.yml`.
-   Chính sách chỉ cho phép POST tới đường dẫn IPN của Payment Service.
-   [ngrok Traffic Policy](https://ngrok.com/docs/gateway/traffic-policy/actions/deny)
-
-   ```yaml
-   on_http_request:
-     - expressions:
-         - "req.method != 'POST' || req.url.path != '/webhooks/sepay'"
-       actions:
-         - type: deny
-           config:
-             status_code: 404
-   ```
-
-4. Chạy tunnel trên máy có thể truy cập cổng Payment của demo.
+   cần chỉ định riêng địa chỉ frontend quay lại. Trên cloud, `PUBLIC_APP_URL` và
+   `CORS_ORIGINS` đã đặt là `https://cinema-group11.vercel.app`; kiểm tra URL này
+   trên trình duyệt dùng để thanh toán. Tham số kết quả do Payment Service tạo.
+3. Endpoint IPN công khai của bản cloud là
+   `POST https://cinema-payment-service-rssu.onrender.com/webhooks/sepay`. Tại
+   **Cổng thanh toán → Cấu hình → IPN**, đặt URL này, chọn xác thực bằng Secret Key
+   và dùng cùng `SEPAY_IPN_SECRET` với biến môi trường trên Render. Nếu thử IPN với
+   Payment Service chạy local, cần đưa cổng Payment ra một reverse proxy HTTPS công
+   khai; bản cloud không cần tunnel. [Tài liệu IPN SePay](https://developer.sepay.vn/vi/cong-thanh-toan/IPN)
+4. Trước khi chạy giao dịch, POST thử không có `X-Secret-Key` và xác nhận ứng dụng
+   trả HTTP 401:
 
    ```bash
-   ngrok http http://127.0.0.1:13001 --traffic-policy-file payment-ipn.yml --inspect=false
+   curl -i -X POST https://cinema-payment-service-rssu.onrender.com/webhooks/sepay \
+     -H 'Content-Type: application/json' -d '{}'
    ```
 
-5. Tại **Cổng thanh toán → Cấu hình → IPN**, đặt URL thành
-   `https://<ngrok-domain>/webhooks/sepay`, chọn xác thực bằng Secret Key và dùng
-   cùng `SEPAY_IPN_SECRET`. Trước khi chạy giao dịch, POST thử không có
-   `X-Secret-Key` và xác nhận ứng dụng trả HTTP 401. Dùng môi trường và giao dịch
-   thử nghiệm của Sandbox. [Tài liệu IPN SePay](https://developer.sepay.vn/vi/cong-thanh-toan/IPN)
-6. Thử thanh toán thành công và hủy trên hai booking khác nhau. Với thanh toán
+   Kết quả mong đợi là `401 INVALID_IPN_SECRET`. Dùng môi trường và giao dịch thử
+   nghiệm của Sandbox.
+5. Thử thanh toán thành công và hủy trên hai booking khác nhau. Với thanh toán
    thành công, kiểm tra IPN HTTP 200 trong cổng SePay, booking `confirmed`,
-   payment `succeeded`, trang kết quả, một bộ vé và email QR trong Mailpit.
-   Gửi lại IPN từ Sandbox để kiểm tra vé và email không bị tạo thêm. Ghi trạng
-   thái trả về, số lượng bản ghi và kết quả hủy vào báo cáo. Che token trong URL,
-   header, dữ liệu cá nhân và QR khi lưu bằng chứng. Dừng tunnel sau khi kiểm tra.
+   payment `succeeded`, trang kết quả, một bộ vé và email QR. Gửi lại IPN để kiểm
+   tra vé và email không bị tạo thêm. Ở bản local, xem email QR trong Mailpit; ở bản
+   cloud, Render free chặn cổng SMTP nên email sẽ lỗi `ESOCKET` và được worker thử
+   lại, trong khi vé QR vẫn được phát. Ghi trạng thái trả về, số lượng bản ghi và
+   kết quả hủy vào báo cáo. Che token trong URL, header, dữ liệu cá nhân và QR khi
+   lưu bằng chứng. Dừng reverse proxy cục bộ sau khi kiểm tra nếu có dùng.
+6. Ghi chú cho bản cloud hiện tại: luồng xác nhận đã được kiểm tra bằng IPN SePay
+   ký hợp lệ gửi trực tiếp tới Payment Service trên Render. Cần cập nhật URL IPN
+   trên dashboard SePay thành URL ở bước 3 để giao dịch hosted checkout tự động
+   gọi callback; nếu chưa cập nhật, dashboard sẽ không tự gửi IPN tới Render.
 
 ## Ghi nhận xác minh local
 
@@ -199,6 +204,18 @@ mở offline và không hiển thị password, `.env`, token, API key hoặc d�
 nhân thật. Lưu video vào nơi nhóm thống nhất, không commit nếu file vượt giới
 hạn dung lượng Git; đưa link nội bộ vào PR.
 
-Môi trường đã xác minh là local Docker Compose. Chưa có URL cloud để bàn giao.
-Lần smoke check W4-06 chưa thử giao dịch SePay Sandbox, đăng ký/xác minh email
-mới, checkout trên giao diện hoặc thao tác check-in.
+Ngày 2026-12-28, bản demo cloud được triển khai trên Vercel và Render:
+`https://cinema-group11.vercel.app` phục vụ SPA/Swagger UI và rewrite
+`/api/v1/*` sang Core API trên Render; ba web service và PostgreSQL 17 chạy tại
+Singapore. Kiểm tra qua URL công khai cho HTTP 200 với `/`, `/showtimes`,
+`/api-docs` (Swagger UI render), `/docs/openapi.json`, Core API health, Payment
+health và Notification health; catalog trả 30 phim; đăng nhập Customer, Admin,
+Manager, Staff hoạt động. Luồng giữ ghế → cập nhật liên hệ → tạo payment session →
+IPN SePay ký hợp lệ gửi trực tiếp tới Payment Render → booking `confirmed` → 2 vé
+QR đã chạy thành công; payment webhook outbox ghi `sent`. Notification nhận bản
+tin nhưng gửi email thất bại `ESOCKET` do Render chặn SMTP. Log Render xác nhận
+rate limit đăng nhập tách theo IP client qua chuỗi proxy Vercel/Render. Chưa xác
+minh callback tự động từ dashboard SePay, thanh toán trên trang hosted checkout,
+đăng ký/xác minh email mới hoặc check-in qua giao diện cloud. PostgreSQL free hết
+hạn ngày 2027-01-26; web service free ngủ sau khoảng 15 phút không có request.
+Chi tiết xem [Hướng dẫn triển khai](deployment.md).

@@ -34,13 +34,14 @@ nguyên. [Issue #57](https://github.com/ndeshi06/CSC13008-Group11/issues/57)
   booking bằng IPN giả lập, email vé QR qua Mailpit, webhook
   sai chữ ký hoặc gửi trùng, retry, hết hạn và khôi phục Payment Service.
 
-## SePay Sandbox và ngrok
+## SePay Sandbox qua HTTPS tunnel
 
-- Ngrok chuyển được POST đến đúng route IPN. POST thiếu secret được Payment
-  Service từ chối với HTTP 401. Request tới đường dẫn ngoài policy trả HTTP 404.
+- HTTPS tunnel chuyển được POST đến đúng route IPN. POST thiếu secret được
+  Payment Service từ chối với HTTP 401. Request tới đường dẫn ngoài policy trả
+  HTTP 404.
 - Checkout mở tại `pay-sandbox.sepay.vn`. Sau khi merchant cập nhật URL IPN,
   chạy một giao dịch giả lập mới. Trình duyệt quay về trang kết quả demo với
-  `checkout=success`. Payment Service nhận IPN qua ngrok và ghi
+  `checkout=success`. Payment Service nhận IPN qua tunnel HTTPS và ghi
   `PAYMENT_PROCESSED`. Core API trả payment `succeeded`, booking `confirmed`
   và một vé QR. Mailpit nhận đúng một email.
 - Gửi lại IPN cho giao dịch đã xác nhận. Secret sai trả HTTP 401. IPN trùng
