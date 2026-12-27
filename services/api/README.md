@@ -20,6 +20,8 @@ Full request/response schemas are in [Core OpenAPI](../../docs/api/openapi.json)
 
 Core uses PostgreSQL 17 and Knex migrations. Configure `DATABASE_URL` or `PGHOST`/`PGUSER`/`PGDATABASE`, `JWT_SECRET`, `GUEST_TOKEN_SECRET`, `TICKET_QR_SECRET`, `PAYMENT_WEBHOOK_SECRET`, the service API keys, and the Ed25519 service private key. Secrets must be unique per environment and at least 32 bytes where required. Auth and checkout behavior is described in [service contracts](../../docs/service-contracts.md).
 
+`TRUST_PROXY_HOPS` is empty by default for local development. Set it to the number of trusted reverse-proxy hops when Core API runs behind proxies (for example, `4` for the current Vercel rewrite to Render deployment) so `express-rate-limit` keys clients by forwarded client IP instead of the shared proxy address. Do not enable it locally without matching proxy topology.
+
 ## Run and verify
 
 From the repository root:
