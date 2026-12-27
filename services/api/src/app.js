@@ -43,6 +43,17 @@ const bookingStatuses = new Map([
 ]);
 
 function trackRequest(req, res, next) {
+  if (process.env.DEBUG_PROXY_HEADERS === 'true') {
+    console.log(JSON.stringify({
+      event: 'debug.proxy_headers',
+      xff: req.headers['x-forwarded-for'] ?? null,
+      xVercelForwardedFor: req.headers['x-vercel-forwarded-for'] ?? null,
+      xRealIp: req.headers['x-real-ip'] ?? null,
+      trueClientIp: req.headers['true-client-ip'] ?? null,
+      forwarded: req.headers['forwarded'] ?? null,
+      socket: req.socket.remoteAddress ?? null,
+    }));
+  }
   const requestId = randomUUID();
   const startedAt = performance.now();
 
