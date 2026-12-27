@@ -86,7 +86,9 @@ export function PublicLayout() {
         <div className="footer-inner">
           <Brand />
           <p>Điện ảnh kết nối những khoảnh khắc.</p>
-          <span>Đồ án CSC13008 · Nhóm 11</span>
+          <span>
+            Đồ án CSC13008 · Nhóm 11 · <Link to="/api-docs">Tài liệu API</Link>
+          </span>
         </div>
       </footer>
     </>

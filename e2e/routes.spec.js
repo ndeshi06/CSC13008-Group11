@@ -1050,3 +1050,11 @@ test("home page uses the window width and keeps the phone menu on one row", asyn
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
 });
+
+test("Swagger UI renders the OpenAPI contract at /api-docs", async ({ page }) => {
+  await page.goto("/api-docs");
+  await expect(page.locator(".swagger-ui .info .title")).toContainText(
+    "Cinema Ticket Booking",
+  );
+  await expect(page.locator(".swagger-ui")).toContainText("/api/v1");
+});

@@ -128,6 +128,12 @@ export function createApp({
     handler: (_req, res) => sendError(res, 429, 'RATE_LIMITED', 'Too many requests.'),
   });
 
+  const trustProxyHops = process.env.TRUST_PROXY_HOPS ?? '';
+  if (/^[1-9]\d*$/.test(trustProxyHops)) {
+    const hops = Number(trustProxyHops);
+    if (Number.isSafeInteger(hops) && hops <= 10) app.set('trust proxy', hops);
+  }
+
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(trackRequest);

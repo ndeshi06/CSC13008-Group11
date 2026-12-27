@@ -2,7 +2,7 @@
 
 Ứng dụng đặt vé xem phim của Nhóm 11, gồm React SPA, Core API, Payment Service,
 Notification Service và PostgreSQL. Các service được triển khai và quản lý bằng
-Docker Compose.
+Docker Compose; bản demo công khai chạy trên Vercel và Render.
 
 ## 1. Bắt đầu nhanh
 
@@ -57,8 +57,41 @@ cũ. Kiểm tra `docker compose ls -a` trước khi dừng project cũ đang chi
 | ----------------- | --------------------------------------------------------------------------------------------------------- |
 | Ứng dụng          | [http://localhost:8080](http://localhost:8080?utm_source=chatgpt.com)                                     |
 | Kiểm tra Core API | [http://localhost:8080/api/v1/health](http://localhost:8080/api/v1/health?utm_source=chatgpt.com)         |
+| Swagger UI        | [http://localhost:8080/api-docs](http://localhost:8080/api-docs?utm_source=chatgpt.com)                   |
 | Tài liệu Core API | [http://localhost:8080/docs/openapi.json](http://localhost:8080/docs/openapi.json?utm_source=chatgpt.com) |
 | Mailpit           | [http://localhost:8025](http://localhost:8025?utm_source=chatgpt.com)                                     |
+
+### **Bản demo công khai (Vercel + Render)**
+
+Bản demo cloud chạy độc lập với máy local: React SPA và Swagger UI được phục vụ
+trên Vercel, còn Core API, Payment Service, Notification Service và PostgreSQL 17
+chạy trên Render (khu vực Singapore):
+
+| Thành phần                | URL công khai                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Ứng dụng (SPA)            | [https://cinema-group11.vercel.app](https://cinema-group11.vercel.app)                                 |
+| Swagger UI                | [https://cinema-group11.vercel.app/api-docs](https://cinema-group11.vercel.app/api-docs)               |
+| Kiểm tra Core API         | [https://cinema-group11.vercel.app/api/v1/health](https://cinema-group11.vercel.app/api/v1/health)     |
+| OpenAPI JSON              | [https://cinema-group11.vercel.app/docs/openapi.json](https://cinema-group11.vercel.app/docs/openapi.json) |
+| Core API trực tiếp        | [https://cinema-core-api-0cjh.onrender.com/api/v1/health](https://cinema-core-api-0cjh.onrender.com/api/v1/health)       |
+| Payment Service health    | [https://cinema-payment-service-rssu.onrender.com/health](https://cinema-payment-service-rssu.onrender.com/health)       |
+| Notification Service health | [https://cinema-notification-service-l4hz.onrender.com/health](https://cinema-notification-service-l4hz.onrender.com/health) |
+
+`vercel.json` cấu hình Vercel build `apps/web`, phục vụ `/docs/openapi.json` và
+rewrite `/api/v1/*` sang Core API trên Render. Nhờ cùng origin, cookie refresh
+`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` hoạt động qua bản demo mà
+không cần cấu hình tunnel. Chi tiết kiến trúc, biến môi trường, migration/seed,
+cách deploy và giới hạn của gói miễn phí nằm trong
+[Hướng dẫn triển khai](docs/deployment.md).
+
+Tài khoản demo dùng các email như mục
+[Dữ liệu phục vụ các kịch bản demo](#dữ-liệu-phục-vụ-các-kịch-bản-demo); mật
+khẩu cloud được cấp riêng ngoài repository và không ghi vào tài liệu. Với bản
+local, dùng các biến `DEMO_*` trong `.env`. Ở bản cloud, Render chặn cổng SMTP
+nên email giao dịch sẽ thất bại và được worker thử lại; booking, thanh toán, vé
+QR và tra cứu vẫn hoạt động. Web service free ngủ sau khoảng 15 phút không có
+request nên request đầu tiên có thể chậm; PostgreSQL free của bản demo hết hạn
+ngày 2027-01-26.
 
 ### **Cấu hình môi trường**
 
@@ -114,7 +147,7 @@ Docker Compose nội suy biến ngoài ý muốn.
 
 Sau khi thay đổi `.env`, chạy lại `bash scripts/demo-compose.sh` cho stack demo
 hoặc `docker compose up -d --build --wait` cho development. Xem cấu hình
-IPN và URL quay lại trong [runbook demo](docs/demo-runbook.md#sepay-sandbox-và-ngrok).
+IPN và URL quay lại trong [runbook demo](docs/demo-runbook.md#sepay-sandbox-và-render).
 
 Payment Service và Notification Service chạy nội bộ trong Docker Compose.
 
@@ -484,10 +517,12 @@ biến môi trường shell `W405_CORE_API_PORT`, `W405_PAYMENT_PORT` và
 | Admin      | `/admin/cinemas`, `/admin/rooms`, `/admin/movies`, `/admin/showtimes`, `/admin/users`, `/admin/reports`                                         |
 | Manager    | `/manager/showtimes`, `/manager/bookings`, `/manager/reports`                                                                                   |
 | Staff      | `/staff/showtimes/:showtimeId/attendees`                                                                                                        |
+| Tài liệu   | `/api-docs` (Swagger UI), `/docs/openapi.json`                                                                                                  |
 
 ## **9. Tài liệu**
 
 - [Runbook demo W4-06](https://docs/demo-runbook.md?utm_source=chatgpt.com): dữ liệu và tài khoản demo, URL, kịch bản trình diễn và kết quả kiểm tra.
+- [Hướng dẫn triển khai Vercel + Render](docs/deployment.md): kiến trúc cloud, biến môi trường, migration/seed và giới hạn gói miễn phí.
 - [Hướng dẫn phát triển và kiểm thử](https://docs/development-guide.md?utm_source=chatgpt.com): chạy frontend/API riêng, database, migration và test.
 - [OpenAPI Core API](https://docs/api/openapi.json?utm_source=chatgpt.com)
 - [OpenAPI Payment Service](https://docs/api/payment-openapi.json?utm_source=chatgpt.com)

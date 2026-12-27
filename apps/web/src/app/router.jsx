@@ -88,6 +88,12 @@ export const router = createBrowserRouter([
       { path: "*", lazy: () => import("../pages/not-found") },
     ],
   },
+  {
+    path: "/api-docs",
+    ErrorBoundary: RouteError,
+    HydrateFallback: RouteLoading,
+    lazy: () => import("../pages/api-docs"),
+  },
   ...[
     ["admin", "Quản trị", adminPages],
     ["manager", "Quản lý rạp", managerPages],
