@@ -7,6 +7,7 @@ RUN npm ci --workspace @cinema/web --include=dev
 
 COPY apps/web/index.html apps/web/vite.config.js ./apps/web/
 COPY apps/web/src/ ./apps/web/src/
+COPY docs/api/openapi.json ./docs/api/openapi.json
 ENV VITE_API_BASE_URL=/api/v1
 RUN npm run build
 
