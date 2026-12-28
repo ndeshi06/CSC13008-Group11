@@ -42,10 +42,11 @@ Render (khu vực Singapore, gói free) chạy ba Docker web service và một P
 | PostgreSQL 17 | `cinema-db` (`dpg-dcom8oei0phs73bjn0jg-a`) | — | — |
 
 Notification Service trên Render bật `EMBEDDED_MAILPIT=true`: Docker image chứa
-binary Mailpit, entrypoint khởi động Mailpit nội bộ ở `127.0.0.1:1025` (SMTP) và
-`127.0.0.1:8025` (UI), chờ Mailpit sẵn sàng rồi mới chạy service. Log của Mailpit
-được ghi ra `/dev/null` vì probe nội bộ của Render gửi HTTP `HEAD` tới mọi cổng
-đang lắng nghe, khiến SMTP log lỗi cú pháp mỗi giây. Express proxy
+binary Mailpit, entrypoint khởi động Mailpit với HTTP ở `127.0.0.1:8025` và SMTP
+trên Unix socket `/tmp/mailpit-smtp.sock`, chờ Mailpit sẵn sàng rồi mới chạy
+service. Worker tự kết nối socket này qua `MAIL_SMTP_SOCKET`; không mở cổng SMTP
+TCP nên probe nội bộ của Render (gửi HTTP `HEAD` tới mọi cổng TCP đang lắng nghe)
+không thể chạm vào SMTP và không còn sinh log/toast lỗi cú pháp. Express proxy
 UI/API Mailpit ra root của service và yêu cầu HTTP Basic Auth; `/health` và
 `/internal/*` vẫn là endpoint riêng của service. Local Docker Compose không đặt
 biến này và vẫn dùng container Mailpit riêng như trước.
@@ -108,8 +109,8 @@ keypair riêng. Các biến dưới đây được cấu hình trong Render Dash
 - `NODE_ENV=production`, `NOTIFICATION_HOST=0.0.0.0`,
   `NOTIFICATION_PORT=10000`.
 - `NOTIFICATION_SERVICE_API_KEY`, `CORE_SERVICE_PUBLIC_KEY`.
-- `EMBEDDED_MAILPIT=true`, `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`,
-  `MAIL_FROM`: chạy Mailpit ngay trong container Notification.
+- `EMBEDDED_MAILPIT=true`, `MAIL_FROM`: chạy Mailpit ngay trong container
+  Notification; worker gửi thư qua Unix socket nội bộ do entrypoint tự tạo.
 - `MAILPIT_UI_USER`, `MAILPIT_UI_PASSWORD` (tối thiểu 12 ký tự): bảo vệ UI/API
   Mailpit bằng HTTP Basic Auth. `MAILPIT_UI_URL` tùy chọn, mặc định
   `http://127.0.0.1:8025`.
@@ -180,9 +181,9 @@ Ngày 2026-12-28, các kiểm tra qua URL công khai đều đạt:
 - POST `/webhooks/sepay` thiếu `X-Secret-Key` trả 401 `INVALID_IPN_SECRET`.
 - Rate limit đăng nhập tách đúng theo IP client sau khi cấu hình
   `TRUST_PROXY_HOPS=4`; log Render không còn cảnh báo `ERR_ERL_*`.
-- Mailpit nhúng trong Notification Service nhận thư qua SMTP nội bộ
-  `127.0.0.1:1025`; UI ở root service yêu cầu Basic Auth, trả 401 khi thiếu
-  thông tin và 200 sau khi đăng nhập; `/health` vẫn công khai. Email xác thực /
+- Mailpit nhúng trong Notification Service nhận thư qua SMTP nội bộ trên Unix
+  socket `/tmp/mailpit-smtp.sock`; UI ở root service yêu cầu Basic Auth, trả 401
+  khi thiếu thông tin và 200 sau khi đăng nhập; `/health` vẫn công khai. Email xác thực /
   đặt lại mật khẩu và email booking được worker chuyển trạng thái `sent` và hiển
   thị trong hộp thư Mailpit trên Render.
 

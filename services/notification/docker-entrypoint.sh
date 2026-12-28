@@ -3,12 +3,15 @@ set -eu
 
 MAILPIT_PID=""
 if [ "${EMBEDDED_MAILPIT:-}" = "true" ]; then
-  # Render probes every local listener with HTTP HEAD requests, which the SMTP
-  # listener would otherwise log as syntax errors every second.
+  # Render probes every local TCP listener with HTTP HEAD requests. Keep SMTP on
+  # a Unix socket so probes cannot reach it and trigger syntax-error logs/toasts.
+  MAIL_SMTP_SOCKET="${MAIL_SMTP_SOCKET:-/tmp/mailpit-smtp.sock}"
+  export MAIL_SMTP_SOCKET
+  rm -f "$MAIL_SMTP_SOCKET"
+
   /usr/local/bin/mailpit \
     --listen 127.0.0.1:8025 \
-    --smtp 127.0.0.1:1025 \
-    --log-file /dev/null \
+    --smtp "unix:${MAIL_SMTP_SOCKET}:600" \
     --disable-version-check &
   MAILPIT_PID=$!
 
