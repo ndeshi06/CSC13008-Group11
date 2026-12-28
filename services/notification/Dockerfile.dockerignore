@@ -8,3 +8,4 @@
 !services/notification/src/**
 !services/notification/db/
 !services/notification/db/**
+!services/notification/docker-entrypoint.sh

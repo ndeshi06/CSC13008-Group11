@@ -16,6 +16,7 @@ hay tunnel.
 | Payment Service | Render | https://cinema-payment-service-rssu.onrender.com/health |
 | Payment IPN endpoint | Render | https://cinema-payment-service-rssu.onrender.com/webhooks/sepay |
 | Notification Service | Render | https://cinema-notification-service-l4hz.onrender.com/health |
+| Mailpit UI + API (nhúng trong Notification) | Render | https://cinema-notification-service-l4hz.onrender.com/ (HTTP Basic Auth) |
 | PostgreSQL 17 | Render | Không mở công khai; xem mục bảo mật bên dưới |
 
 Vercel phục vụ build của `apps/web`, file `/docs/openapi.json` và cấu hình trong
@@ -40,8 +41,18 @@ Render (khu vực Singapore, gói free) chạy ba Docker web service và một P
 | Notification | `cinema-notification-service` (`srv-dcom9rl6e07s73b8ml50`) | `services/notification/Dockerfile` | `/health` |
 | PostgreSQL 17 | `cinema-db` (`dpg-dcom8oei0phs73bjn0jg-a`) | — | — |
 
-Các service Render đang theo nhánh `feat/cloud-deploy-urls` với
-`autoDeployTrigger: off`. Sau khi push code, cần deploy thủ công trên Render
+Notification Service trên Render bật `EMBEDDED_MAILPIT=true`: Docker image chứa
+binary Mailpit, entrypoint khởi động Mailpit với HTTP ở `127.0.0.1:8025` và SMTP
+trên Unix socket `/tmp/mailpit-smtp.sock`, chờ Mailpit sẵn sàng rồi mới chạy
+service. Worker tự kết nối socket này qua `MAIL_SMTP_SOCKET`; không mở cổng SMTP
+TCP nên probe nội bộ của Render (gửi HTTP `HEAD` tới mọi cổng TCP đang lắng nghe)
+không thể chạm vào SMTP và không còn sinh log/toast lỗi cú pháp. Express proxy
+UI/API Mailpit ra root của service và yêu cầu HTTP Basic Auth; `/health` và
+`/internal/*` vẫn là endpoint riêng của service. Local Docker Compose không đặt
+biến này và vẫn dùng container Mailpit riêng như trước.
+
+Các service Render đang theo nhánh `main` với `autoDeployTrigger: off`. Sau khi
+push code, cần deploy thủ công trên Render
 Dashboard (Manual Deploy → Deploy latest commit) hoặc gọi API:
 
 ```bash
@@ -98,10 +109,14 @@ keypair riêng. Các biến dưới đây được cấu hình trong Render Dash
 - `NODE_ENV=production`, `NOTIFICATION_HOST=0.0.0.0`,
   `NOTIFICATION_PORT=10000`.
 - `NOTIFICATION_SERVICE_API_KEY`, `CORE_SERVICE_PUBLIC_KEY`.
-- `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM`. Gói free của Render chặn cổng SMTP
-  25/465/587; cấu hình hiện tại dùng `127.0.0.1:1025` (Mailpit local) nên email
-  thất bại với `ESOCKET` và được worker thử lại. Muốn gửi email thật cần phương
-  án gửi qua API nhà cung cấp email hoặc hạ tầng cho phép outbound SMTP.
+- `EMBEDDED_MAILPIT=true`, `MAIL_FROM`: chạy Mailpit ngay trong container
+  Notification; worker gửi thư qua Unix socket nội bộ do entrypoint tự tạo.
+- `MAILPIT_UI_USER`, `MAILPIT_UI_PASSWORD` (tối thiểu 12 ký tự): bảo vệ UI/API
+  Mailpit bằng HTTP Basic Auth. `MAILPIT_UI_URL` tùy chọn, mặc định
+  `http://127.0.0.1:8025`.
+- Gói free của Render vẫn chặn SMTP ra ngoài (25/465/587), vì vậy Mailpit nhúng
+  chỉ nhận thư nội bộ trong container để xem demo, không gửi mail thật. Muốn gửi
+  email thật cần nhà cung cấp qua HTTPS API (hoặc hạ tầng cho phép SMTP).
 
 ## 3. Database, migration và seed
 
@@ -164,15 +179,17 @@ Ngày 2026-12-28, các kiểm tra qua URL công khai đều đạt:
   gửi trực tiếp tới Payment Service trên Render → booking `confirmed` → 2 vé QR
   đã thành công; payment webhook outbox ghi `sent`.
 - POST `/webhooks/sepay` thiếu `X-Secret-Key` trả 401 `INVALID_IPN_SECRET`.
-- Notification nhận bản tin `booking-confirmed` nhưng gửi email thất bại
-  `ESOCKET` do Render chặn SMTP; Core notification outbox ghi `sent`.
 - Rate limit đăng nhập tách đúng theo IP client sau khi cấu hình
   `TRUST_PROXY_HOPS=4`; log Render không còn cảnh báo `ERR_ERL_*`.
+- Mailpit nhúng trong Notification Service nhận thư qua SMTP nội bộ trên Unix
+  socket `/tmp/mailpit-smtp.sock`; UI ở root service yêu cầu Basic Auth, trả 401
+  khi thiếu thông tin và 200 sau khi đăng nhập; `/health` vẫn công khai. Email xác thực /
+  đặt lại mật khẩu và email booking được worker chuyển trạng thái `sent` và hiển
+  thị trong hộp thư Mailpit trên Render.
 
 Chưa xác minh trong lần triển khai này: callback tự động từ dashboard SePay
 (hiện mới kiểm tra bằng IPN ký hợp lệ gửi trực tiếp), thanh toán trên trang hosted
-checkout, đăng ký/xác minh email mới qua Mailpit/cloud (SMTP bị chặn) và check-in
-qua giao diện cloud.
+checkout và check-in qua giao diện cloud.
 
 ## 5. Giới hạn và lưu ý vận hành
 
@@ -182,8 +199,11 @@ qua giao diện cloud.
 - **Cold start:** web service free ngủ sau khoảng 15 phút không có request; request
   đầu tiên có thể mất vài chục giây và có thể timeout ở lớp gọi ngoài. Các service
   dùng chung hạn mức 750 instance-hours/tháng của tài khoản free.
-- **SMTP bị chặn:** email giao dịch thất bại `ESOCKET` và nằm trong outbox/retry;
-  booking, vé QR, tra cứu và báo cáo không bị ảnh hưởng. Mailpit chỉ dùng local.
+- **Mailpit nhúng chỉ là hộp thư demo:** Render free chặn SMTP ra ngoài nên
+  email không rời khỏi container và không gửi thật tới khách. Hộp thư Mailpit
+  lưu trong RAM, mất khi service ngủ sau ~15 phút không có request, restart hoặc
+  redeploy; cần mở UI ngay sau khi gửi nếu muốn xem. Không bật Mailpit công khai
+  khi chưa có Basic Auth và không dùng cho production.
 - **SePay IPN:** cần đăng ký URL
   `https://cinema-payment-service-rssu.onrender.com/webhooks/sepay` trong SePay
   Dashboard với cùng `SEPAY_IPN_SECRET` để hosted checkout tự gọi IPN. Redirect

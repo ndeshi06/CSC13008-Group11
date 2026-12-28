@@ -45,7 +45,7 @@ container chạy dài cần `healthy`.
 | Core OpenAPI | http://localhost:9080/docs/openapi.json | https://cinema-group11.vercel.app/docs/openapi.json |
 | Payment health | http://localhost:13001/health | https://cinema-payment-service-rssu.onrender.com/health |
 | Notification health | trong container (`http://127.0.0.1:3002/health`) | https://cinema-notification-service-l4hz.onrender.com/health |
-| Mailpit | http://localhost:18025 | — |
+| Mailpit | http://localhost:18025 | https://cinema-notification-service-l4hz.onrender.com/ (Basic Auth) |
 
 Notification Service chỉ mở trong mạng Docker Compose ở bản local; kiểm tra health
 từ trong container (`http://127.0.0.1:3002/health`). Đây là service-to-service,
@@ -157,9 +157,11 @@ khi bắt đầu trình chiếu.
 5. Thử thanh toán thành công và hủy trên hai booking khác nhau. Với thanh toán
    thành công, kiểm tra IPN HTTP 200 trong cổng SePay, booking `confirmed`,
    payment `succeeded`, trang kết quả, một bộ vé và email QR. Gửi lại IPN để kiểm
-   tra vé và email không bị tạo thêm. Ở bản local, xem email QR trong Mailpit; ở bản
-   cloud, Render free chặn cổng SMTP nên email sẽ lỗi `ESOCKET` và được worker thử
-   lại, trong khi vé QR vẫn được phát. Ghi trạng thái trả về, số lượng bản ghi và
+   tra vé và email không bị tạo thêm. Ở bản local, xem email QR trong Mailpit tại
+   `http://localhost:18025`; ở bản cloud, mở Mailpit nhúng tại root Notification
+   Service bằng tài khoản Basic Auth (`MAILPIT_UI_USER` / `MAILPIT_UI_PASSWORD`
+   trên Render). Hộp thư cloud lưu trong RAM nên xem ngay sau khi gửi; vé QR vẫn
+   được phát. Ghi trạng thái trả về, số lượng bản ghi và
    kết quả hủy vào báo cáo. Che token trong URL, header, dữ liệu cá nhân và QR khi
    lưu bằng chứng. Dừng reverse proxy cục bộ sau khi kiểm tra nếu có dùng.
 6. Ghi chú cho bản cloud hiện tại: luồng xác nhận đã được kiểm tra bằng IPN SePay

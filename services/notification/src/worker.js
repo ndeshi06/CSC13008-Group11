@@ -1,4 +1,5 @@
 
+import net from 'node:net';
 import nodemailer from 'nodemailer';
 import QRCode from 'qrcode';
 
@@ -82,15 +83,49 @@ function messageFor(row) {
   };
 }
 
-export function createNotificationWorker({ db, env = process.env, transport } = {}) {
-  const mailer = transport ?? nodemailer.createTransport({
+function createMailer(env) {
+  const auth = env.MAIL_USER
+    ? { auth: { user: env.MAIL_USER, pass: env.MAIL_PASSWORD } }
+    : {};
+
+  if (env.MAIL_SMTP_SOCKET) {
+    return nodemailer.createTransport({
+      host: 'localhost',
+      port: 25,
+      secure: false,
+      ...auth,
+      getSocket(_options, callback) {
+        const socket = net.connect(env.MAIL_SMTP_SOCKET);
+        let settled = false;
+
+        const onError = (error) => {
+          if (settled) return;
+          settled = true;
+          socket.destroy();
+          callback(error);
+        };
+
+        socket.once('error', onError);
+        socket.once('connect', () => {
+          if (settled) return;
+          settled = true;
+          socket.removeListener('error', onError);
+          callback(null, { connection: socket });
+        });
+      },
+    });
+  }
+
+  return nodemailer.createTransport({
     host: env.MAIL_HOST ?? '127.0.0.1',
     port: Number(env.MAIL_PORT ?? 1025),
     secure: false,
-    ...(env.MAIL_USER
-      ? { auth: { user: env.MAIL_USER, pass: env.MAIL_PASSWORD } }
-      : {}),
+    ...auth,
   });
+}
+
+export function createNotificationWorker({ db, env = process.env, transport } = {}) {
+  const mailer = transport ?? createMailer(env);
 
   let running = false;
 

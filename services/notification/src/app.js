@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
 import { z } from 'zod';
+import { createMailpitUiFromEnv } from './mailpit-proxy.js';
 import { authenticateCore } from './security.js';
 
 const ticketSchema = z.object({
@@ -70,9 +71,9 @@ export class NotificationError extends Error {
 }
 
 const app = express();
+export const mailpitUi = createMailpitUiFromEnv();
 
 app.disable('x-powered-by');
-app.use(helmet());
 
 app.use((req, res, next) => {
   res.locals.requestId = randomUUID();
@@ -80,6 +81,9 @@ app.use((req, res, next) => {
   next();
 });
 
+if (mailpitUi) app.use(mailpitUi.middleware);
+
+app.use(helmet());
 app.use(express.json({ limit: '32kb' }));
 
 app.get('/', (_req, res) => res.json({
