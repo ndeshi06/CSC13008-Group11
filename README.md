@@ -76,6 +76,7 @@ chạy trên Render (khu vực Singapore):
 | Core API trực tiếp        | [https://cinema-core-api-0cjh.onrender.com/api/v1/health](https://cinema-core-api-0cjh.onrender.com/api/v1/health)       |
 | Payment Service health    | [https://cinema-payment-service-rssu.onrender.com/health](https://cinema-payment-service-rssu.onrender.com/health)       |
 | Notification Service health | [https://cinema-notification-service-l4hz.onrender.com/health](https://cinema-notification-service-l4hz.onrender.com/health) |
+| Mailpit cloud (Basic Auth) | [https://cinema-notification-service-l4hz.onrender.com/](https://cinema-notification-service-l4hz.onrender.com/) |
 
 `vercel.json` cấu hình Vercel build `apps/web`, phục vụ `/docs/openapi.json` và
 rewrite `/api/v1/*` sang Core API trên Render. Nhờ cùng origin, cookie refresh
@@ -87,11 +88,13 @@ cách deploy và giới hạn của gói miễn phí nằm trong
 Tài khoản demo dùng các email như mục
 [Dữ liệu phục vụ các kịch bản demo](#dữ-liệu-phục-vụ-các-kịch-bản-demo); mật
 khẩu cloud được cấp riêng ngoài repository và không ghi vào tài liệu. Với bản
-local, dùng các biến `DEMO_*` trong `.env`. Ở bản cloud, Render chặn cổng SMTP
-nên email giao dịch sẽ thất bại và được worker thử lại; booking, thanh toán, vé
-QR và tra cứu vẫn hoạt động. Web service free ngủ sau khoảng 15 phút không có
-request nên request đầu tiên có thể chậm; PostgreSQL free của bản demo hết hạn
-ngày 2027-01-26.
+local, dùng các biến `DEMO_*` trong `.env`. Ở bản cloud, Mailpit được nhúng trong
+Notification Service và bảo vệ bằng HTTP Basic Auth (`MAILPIT_UI_USER` /
+`MAILPIT_UI_PASSWORD` trên Render); email giao dịch được ghi vào hộp thư Mailpit
+trong container thay vì gửi ra ngoài, và hộp thư sẽ mất khi service ngủ/restart.
+Booking, thanh toán, vé QR và tra cứu vẫn hoạt động. Web service free ngủ sau
+khoảng 15 phút không có request nên request đầu tiên có thể chậm; PostgreSQL free
+của bản demo hết hạn ngày 2027-01-26.
 
 ### **Cấu hình môi trường**
 
